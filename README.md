@@ -57,13 +57,9 @@
 
 ## วิธีอัปเดตเมื่อมีเวอร์ชันใหม่
 
-- **กรณีติดตั้งด้วย `git clone`:**
-  1. เปิด Terminal เข้าไปในโฟลเดอร์ `one-click-extensions`
-  2. รันคำสั่ง:
-     ```powershell
-     git pull
-     ```
-  3. เปิดหน้า `chrome://extensions` หรือ `brave://extensions` แล้วกดปุ่ม **Reload (`↺`)** ที่การ์ดส่วนขยาย
+- **กรณีติดตั้งด้วย `git clone` (แนะนำ):**
+  1. ดับเบิลคลิกไฟล์ **`update.bat`** ในโฟลเดอร์ `one-click-extensions` *(หรือเปิด Terminal แล้วรัน `git pull`)*
+  2. เปิดหน้า `chrome://extensions` หรือ `brave://extensions` แล้วกดปุ่ม **Reload (`↺`)** ที่การ์ดส่วนขยาย
 - **กรณีดาวน์โหลดเป็น ZIP:**
   1. ดาวน์โหลด ZIP ใหม่แล้วแตกไฟล์วางทับโฟลเดอร์เดิม
   2. กดปุ่ม **Reload (`↺`)** ที่การ์ดส่วนขยายในหน้า Extensions
