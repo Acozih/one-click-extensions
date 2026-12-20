@@ -1,0 +1,443 @@
+/* ขยายชื่อสินค้าให้แสดงครบทุกบรรทัดและลากคลุมข้อความได้สะดวก */
+.tts-full-title {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  -webkit-line-clamp: unset !important;
+  line-clamp: unset !important;
+  -webkit-box-orient: initial !important;
+  display: block !important;
+  max-height: none !important;
+  height: auto !important;
+  word-break: break-word !important;
+  overflow-wrap: anywhere !important;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  cursor: text !important;
+  line-height: 1.4 !important;
+}
+
+/* ปลดล็อกความสูงของกล่องที่ครอบชื่อสินค้า ไม่ให้ตัดข้อความ */
+.tts-card-auto {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+/* แถบปุ่มคัดลอกด่วนใต้ชื่อสินค้า */
+.tts-copy-bar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 4px !important;
+  margin-top: 4px !important;
+  margin-bottom: 4px !important;
+  user-select: none !important;
+  box-sizing: border-box !important;
+}
+
+.tts-copy-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  margin: 0 !important;
+  padding: 2px 7px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+  color: #0f766e !important;
+  background: #f0fdfa !important;
+  border: 1px solid #99f6e4 !important;
+  border-radius: 4px !important;
+  box-shadow: none !important;
+  text-transform: none !important;
+  text-decoration: none !important;
+  box-sizing: border-box !important;
+  cursor: pointer !important;
+  transition: background 0.15s ease, border-color 0.15s ease !important;
+  font-family: inherit !important;
+}
+
+.tts-copy-btn:hover {
+  background: #ccfbf1 !important;
+  border-color: #2dd4bf !important;
+}
+
+.tts-copy-btn.tts-copied {
+  color: #ffffff !important;
+  background: #0d9488 !important;
+  border-color: #0d9488 !important;
+}
+
+.tts-copy-btn.tts-search-btn {
+  color: #1d4ed8 !important;
+  background: #eff6ff !important;
+  border-color: #bfdbfe !important;
+}
+
+.tts-copy-btn.tts-search-btn:hover {
+  background: #dbeafe !important;
+  border-color: #60a5fa !important;
+}
+
+.tts-copy-btn.tts-admeta-btn {
+  color: #b91c1c !important;
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+}
+
+.tts-copy-btn.tts-admeta-btn:hover {
+  background: #fee2e2 !important;
+  border-color: #f87171 !important;
+}
+
+.tts-copy-btn.tts-case-btn {
+  color: #6d28d9 !important;
+  background: #f5f3ff !important;
+  border-color: #ddd6fe !important;
+}
+
+.tts-copy-btn.tts-case-btn:hover {
+  background: #ede9fe !important;
+  border-color: #a78bfa !important;
+}
+
+/* เมนูลอยเลือก ZONE เคส */
+.tts-zone-popup {
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18) !important;
+  padding: 8px !important;
+  min-width: 175px !important;
+  max-width: 240px !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif !important;
+  user-select: none !important;
+}
+
+.tts-zone-popup-title {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: #475569 !important;
+  margin-bottom: 6px !important;
+  padding-bottom: 4px !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+.tts-zone-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 4px !important;
+}
+
+.tts-zone-item {
+  padding: 4px 6px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: #5b21b6 !important;
+  background: #f5f3ff !important;
+  border: 1px solid #ddd6fe !important;
+  border-radius: 5px !important;
+  cursor: pointer !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  margin: 0 !important;
+  line-height: 1.3 !important;
+}
+
+.tts-zone-item:hover {
+  background: #ede9fe !important;
+  border-color: #8b5cf6 !important;
+}
+
+.tts-zone-item.tts-zone-active {
+  color: #ffffff !important;
+  background: #7c3aed !important;
+  border-color: #6d28d9 !important;
+}
+
+.tts-zone-divider {
+  margin: 7px 0 6px 0 !important;
+  border-top: 1px solid #e2e8f0 !important;
+}
+
+.tts-zone-copy-single {
+  display: block !important;
+  width: 100% !important;
+  padding: 6px 8px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  color: #0f766e !important;
+  background: #f0fdfa !important;
+  border: 1px solid #99f6e4 !important;
+  border-radius: 6px !important;
+  cursor: pointer !important;
+  text-align: center !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  line-height: 1.3 !important;
+}
+
+.tts-zone-copy-single:hover:not(:disabled) {
+  background: #ccfbf1 !important;
+  border-color: #2dd4bf !important;
+}
+
+.tts-zone-copy-single:disabled {
+  color: #94a3b8 !important;
+  background: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  cursor: not-allowed !important;
+}
+
+.tts-zone-open-link {
+  display: block !important;
+  width: 100% !important;
+  margin-top: 6px !important;
+  padding: 4px 6px !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  color: #334155 !important;
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 5px !important;
+  cursor: pointer !important;
+  text-align: center !important;
+  box-sizing: border-box !important;
+}
+
+.tts-zone-open-link:hover {
+  background: #e2e8f0 !important;
+}
+
+/* โหมดการ์ดแบบไม่ขยายความสูง (สำหรับหน้าแชทที่ล็อกความสูง เช่น Shopee) */
+.tts-card-relative {
+  position: relative !important;
+  isolation: isolate !important;
+}
+
+.tts-copy-bar.tts-copy-bar-overlay {
+  position: absolute !important;
+  right: 6px !important;
+  bottom: 4px !important;
+  margin: 0 !important;
+  z-index: 1 !important;
+  max-width: calc(100% - 12px) !important;
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  padding: 2px 3px !important;
+  border-radius: 5px !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08) !important;
+  box-sizing: border-box !important;
+}
+
+.tts-copy-bar.tts-copy-bar-overlay .tts-copy-btn {
+  padding: 1px 5px !important;
+  font-size: 10px !important;
+  white-space: nowrap !important;
+}
+
+/* แถบปุ่มสำหรับแถบ "ผู้ซื้อกำลังสอบถาม" ด้านบนซ้ายของ Shopee (ขยับหลบปุ่ม แนะนำ ฝั่งขวา) */
+.tts-copy-bar.tts-copy-bar-overlay.tts-copy-bar-shopee-inquiry {
+  right: 78px !important;
+  bottom: 4px !important;
+}
+
+/* แถบปุ่มสำหรับการ์ด "สินค้า" เดี่ยวในแชท Shopee (วางมุมขวาบนข้างคำว่า สินค้า ไม่บังราคาและ 2-5 วัน) */
+.tts-copy-bar.tts-copy-bar-overlay.tts-copy-bar-shopee-top {
+  top: 7px !important;
+  right: 10px !important;
+  bottom: auto !important;
+  max-width: calc(100% - 62px) !important;
+  opacity: 1 !important;
+}
+
+/* การ์ด Shopee แบบหลายชิ้นซ้อนกัน: โปร่งแสงบางๆ เพื่อให้อ่านราคาข้างใต้ได้ ชัดเต็มที่เมื่อเอาเมาส์ชี้ */
+.tts-card-hover-reveal .tts-copy-bar.tts-copy-bar-overlay:not(.tts-copy-bar-shopee-top):not(.tts-copy-bar-shopee-inquiry) {
+  opacity: 0.2 !important;
+  transition: opacity 0.15s ease !important;
+}
+
+.tts-card-hover-reveal:hover .tts-copy-bar.tts-copy-bar-overlay:not(.tts-copy-bar-shopee-top):not(.tts-copy-bar-shopee-inquiry),
+.tts-copy-bar.tts-copy-bar-overlay:hover {
+  opacity: 1 !important;
+}
+
+/* แถวปุ่มสำหรับแถบสินค้าด้านขวาของ Shopee (วางใต้ราคา เหนือปุ่ม รายละเอียด/แนะนำ/ส่ง) */
+.tts-copy-bar.tts-copy-bar-shopee-row {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  gap: 4px !important;
+  margin: 4px 0 4px 0 !important;
+  padding: 2px 12px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.tts-copy-bar.tts-copy-bar-shopee-row .tts-copy-btn {
+  padding: 1px 6px !important;
+  font-size: 10.5px !important;
+  white-space: nowrap !important;
+}
+
+/* กล่องลอยแสดงชื่อเต็มแบบลากคลุมข้อความได้ */
+.tts-floating-popup {
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  max-width: 420px !important;
+  min-width: 240px !important;
+  background: #ffffff !important;
+  color: #111827 !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18) !important;
+  padding: 10px 12px !important;
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+}
+
+.tts-floating-popup-text {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  cursor: text !important;
+  word-break: break-word !important;
+  margin-bottom: 8px !important;
+}
+
+.tts-floating-popup-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.tts-close-btn {
+  color: #64748b !important;
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+}
+
+.tts-close-btn:hover {
+  background: #e2e8f0 !important;
+}
+
+/* ปุ่มลอย "เลือกเคส" สำหรับ Zaapi (ลากย้ายและยุบ-กางได้) */
+.tts-zaapi-dock {
+  position: fixed !important;
+  right: 24px;
+  bottom: 88px;
+  width: fit-content !important;
+  height: fit-content !important;
+  z-index: 2147483646 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 4px 6px !important;
+  background: #ffffff !important;
+  border: 1px solid #c4b5fd !important;
+  border-radius: 9999px !important;
+  box-shadow: 0 4px 14px rgba(109, 40, 217, 0.18) !important;
+  user-select: none !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif !important;
+}
+
+.tts-zaapi-dock.is-dragging {
+  opacity: 0.85 !important;
+  cursor: grabbing !important;
+}
+
+.tts-zaapi-drag-handle {
+  font-size: 12px !important;
+  color: #94a3b8 !important;
+  cursor: grab !important;
+  padding: 0 2px !important;
+  line-height: 1 !important;
+}
+
+.tts-zaapi-main-btn {
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: #6d28d9 !important;
+  background: #f5f3ff !important;
+  border: 1px solid #ddd6fe !important;
+  border-radius: 9999px !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  margin: 0 !important;
+  line-height: 1.3 !important;
+}
+
+.tts-zaapi-main-btn:hover {
+  background: #ede9fe !important;
+  border-color: #a78bfa !important;
+}
+
+.tts-zaapi-main-btn.tts-copied {
+  color: #ffffff !important;
+  background: #0d9488 !important;
+  border-color: #0d9488 !important;
+}
+
+.tts-zaapi-toggle-btn {
+  width: 22px !important;
+  height: 22px !important;
+  padding: 0 !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: #64748b !important;
+  background: #f1f5f9 !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 9999px !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+  line-height: 1 !important;
+}
+
+.tts-zaapi-toggle-btn:hover {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+.tts-zaapi-mini-btn {
+  display: none !important;
+  padding: 4px 9px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+  background: #7c3aed !important;
+  border: none !important;
+  border-radius: 9999px !important;
+  cursor: pointer !important;
+  margin: 0 !important;
+  line-height: 1.3 !important;
+}
+
+.tts-zaapi-mini-btn:hover {
+  background: #6d28d9 !important;
+}
+
+.tts-zaapi-dock.is-collapsed {
+  padding: 3px !important;
+}
+
+.tts-zaapi-dock.is-collapsed .tts-zaapi-drag-handle,
+.tts-zaapi-dock.is-collapsed .tts-zaapi-main-btn,
+.tts-zaapi-dock.is-collapsed .tts-zaapi-toggle-btn {
+  display: none !important;
+}
+
+.tts-zaapi-dock.is-collapsed .tts-zaapi-mini-btn {
+  display: inline-flex !important;
+}

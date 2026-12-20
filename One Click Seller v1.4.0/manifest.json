@@ -1,0 +1,66 @@
+{
+  "manifest_version": 3,
+  "name": "One Click Seller",
+  "version": "1.7.0",
+  "description": "แสดงชื่อสินค้าเต็มในการ์ดแชท TikTok / Shopee / Lazada Seller ลากคลุมคัดลอกบางส่วนได้ง่าย พร้อมปุ่มคัดลอก ค้นหา และเปิด Admeta อัตโนมัติ",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["storage"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ตั้งค่า One Click Seller",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://seller-th.tiktok.com/*",
+        "https://seller.tiktok.com/*",
+        "https://seller.shopee.co.th/*",
+        "https://seller.shopee.com/*",
+        "https://sellercenter.lazada.co.th/*",
+        "https://sellercenter.lazada.com/*",
+        "https://im.lazada.co.th/*",
+        "https://chat.lazada.co.th/*"
+      ],
+      "css": ["styles.css"],
+      "js": ["content.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://admeta.me/admin/*"
+      ],
+      "js": ["admeta.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://sites.google.com/*",
+        "https://*.googleusercontent.com/*",
+        "https://www.gstatic.com/*"
+      ],
+      "js": ["case_picker.js"],
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true,
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://app.zaapi.com/*"
+      ],
+      "css": ["styles.css"],
+      "js": ["zaapi_case.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

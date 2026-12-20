@@ -1,0 +1,22 @@
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+
+# Archives / build artifacts
+*.zip
+*.crx
+*.pem
+
+# Secrets / local env
+.env
+.env.*
+*.secret
+
+# Logs / temp
+*.log
+tmp/
+temp/

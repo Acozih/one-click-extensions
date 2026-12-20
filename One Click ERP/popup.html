@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>One Click ERP</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      width: 340px;
+      margin: 0;
+      padding: 12px;
+      color: #1f2937;
+      background: #f8fafc;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #00695c;
+    }
+    .version-badge {
+      font-size: 11px;
+      font-weight: 700;
+      color: #00695c;
+      background: #e0f2f1;
+      border: 1px solid #80cbc4;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748b;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .status-box {
+      font-size: 12px;
+      line-height: 1.45;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #f1f5f9;
+      color: #334155;
+      white-space: pre-line;
+    }
+    .status-box.ok {
+      background: #e8f5e9;
+      color: #1b5e20;
+      border: 1px solid #a5d6a7;
+    }
+    .status-box.warn {
+      background: #fff8e1;
+      color: #8d4b00;
+      border: 1px solid #ffcc80;
+    }
+    .status-box.info {
+      background: #e3f2fd;
+      color: #0d47a1;
+      border: 1px solid #90caf9;
+    }
+    .status-box.err {
+      background: #ffebee;
+      color: #b71c1c;
+      border: 1px solid #ef9a9a;
+    }
+    .warnings-list {
+      margin: 6px 0 0 16px;
+      padding: 0;
+      font-size: 11.5px;
+    }
+    .warnings-list li {
+      margin-bottom: 2px;
+    }
+    .order-grid {
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .order-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 3px;
+    }
+    .order-label {
+      color: #64748b;
+      flex-shrink: 0;
+    }
+    .order-val {
+      font-weight: 600;
+      color: #0f172a;
+      text-align: right;
+      word-break: break-word;
+    }
+    .empty-text {
+      font-size: 12px;
+      color: #94a3b8;
+      text-align: center;
+      padding: 8px 0;
+    }
+    .meta-row {
+      font-size: 11.5px;
+      color: #475569;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding: 6px 10px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+    }
+    .btn {
+      width: 100%;
+      padding: 9px 12px;
+      margin-bottom: 8px;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+    .btn:last-child {
+      margin-bottom: 0;
+    }
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background: #00897b;
+      color: #ffffff;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: #00796b;
+    }
+    .btn-secondary {
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">One Click ERP</div>
+    <span id="versionBadge" class="version-badge">v2.32</span>
+  </div>
+
+  <div class="card">
+    <div class="card-title">สถานะล่าสุด</div>
+    <div id="statusBox" class="status-box">กำลังโหลดข้อมูล...</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">ออเดอร์ที่ Copy ล่าสุด</div>
+    <div id="orderSummary" class="order-grid">
+      <div class="empty-text">ยังไม่มีออเดอร์ที่ Copy</div>
+    </div>
+  </div>
+
+  <div class="meta-row">
+    <span>ประวัติออเดอร์ที่ทำแล้ว (✓)</span>
+    <strong id="completedCount">0 รายการ</strong>
+  </div>
+
+  <button id="btnRepaste" class="btn btn-primary" type="button">⚡ ส่งวางออเดอร์ล่าสุดอีกครั้ง</button>
+  <button id="btnClearCompleted" class="btn btn-secondary" type="button">ล้างประวัติทำแล้ว (✓)</button>
+
+  <script src="shared/utils.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

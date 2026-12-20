@@ -1,0 +1,1552 @@
+// ==================== Automated Regression Test Suite (v2.32) ====================
+// วิธีรัน: node tests/parser.test.js
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+
+function createBaseEnv(options = {}) {
+  const storageData = {};
+  const storageListeners = [];
+  const elements = new Map();
+
+  const makeSimpleEl = (tag, id = '') => {
+    const el = {
+      tagName: tag.toUpperCase(),
+      id,
+      dataset: {},
+      style: {},
+      attributes: {},
+      children: [],
+      innerText: '',
+      _innerHTML: '',
+      title: '',
+      setAttribute(k, v) { this.attributes[k] = String(v); },
+      getAttribute(k) { return this.attributes[k] ?? null; },
+      appendChild(child) {
+        this.children.push(child);
+        if (child.id) elements.set(child.id, child);
+        return child;
+      },
+      insertBefore(child) {
+        this.children.unshift(child);
+        if (child.id) elements.set(child.id, child);
+        return child;
+      },
+      remove() { if (this.id) elements.delete(this.id); },
+      addEventListener() {},
+      removeEventListener() {},
+      getBoundingClientRect: () => ({ left: 100, top: 10, width: 200, height: 32, right: 300, bottom: 42 }),
+      scrollIntoView() {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      contains: (other) => other === el
+    };
+    Object.defineProperty(el, 'innerHTML', {
+      get() { return this._innerHTML; },
+      set(v) { this._innerHTML = String(v || ''); }
+    });
+    return el;
+  };
+
+  global.window = {
+    location: {
+      hostname: options.hostname || 'app.zaapi.com',
+      href: options.href || 'https://app.zaapi.com/th/tickets',
+      pathname: options.pathname || '/th/tickets'
+    },
+    innerWidth: 1200,
+    innerHeight: 800,
+    addEventListener() {},
+    getComputedStyle: () => ({ backgroundImage: '', backgroundColor: '' })
+  };
+
+  const body = makeSimpleEl('body');
+  body.innerText = options.bodyText || '';
+  global.document = {
+    body,
+    visibilityState: options.visibilityState || 'visible',
+    createElement: (tag) => makeSimpleEl(tag),
+    getElementById: (id) => elements.get(id) || null,
+    querySelectorAll: (sel) => (typeof options.querySelectorAll === 'function' ? options.querySelectorAll(sel) : []),
+    addEventListener() {}
+  };
+
+  global.localStorage = {
+    _map: {},
+    getItem(k) { return this._map[k] ?? null; },
+    setItem(k, v) { this._map[k] = String(v); }
+  };
+
+  global.chrome = {
+    storage: {
+      local: {
+        async get(keys) {
+          if (typeof keys === 'string') return { [keys]: storageData[keys] };
+          if (Array.isArray(keys)) {
+            const out = {};
+            for (const k of keys) out[k] = storageData[k];
+            return out;
+          }
+          return { ...storageData };
+        },
+        async set(obj) {
+          const changes = {};
+          for (const [k, v] of Object.entries(obj)) {
+            changes[k] = { oldValue: storageData[k], newValue: v };
+            storageData[k] = v;
+          }
+          for (const fn of storageListeners) fn(changes, 'local');
+        },
+        async remove(keys) {
+          const list = Array.isArray(keys) ? keys : [keys];
+          for (const k of list) delete storageData[k];
+        }
+      },
+      onChanged: {
+        addListener(fn) { storageListeners.push(fn); }
+      }
+    }
+  };
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
+  const jsFiles = manifest.content_scripts[0].js.filter(f => f !== 'bootstrap.js');
+  for (const rel of jsFiles) {
+    const code = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    eval(code);
+  }
+
+  return { IHC: window.IHC_EXT, storageData, manifest };
+}
+
+let passed = 0;
+let failed = 0;
+
+async function runTest(name, fn) {
+  try {
+    await fn();
+    passed++;
+    console.log(`  PASS  ${name}`);
+  } catch (err) {
+    failed++;
+    console.error(`  FAIL  ${name}`);
+    console.error(`        ${err.message}`);
+  }
+}
+
+(async () => {
+  console.log('Running IHC One Click Extension Regression Tests...\n');
+
+  // 1. Manifest & Version & Module Contract
+  await runTest('1. Manifest load order, version v2.32, and window.IHC_EXT exports', () => {
+    const { IHC, manifest } = createBaseEnv();
+    assert.strictEqual(manifest.manifest_version, 3);
+    assert.deepStrictEqual(manifest.content_scripts[0].js, [
+      'shared/utils.js',
+      'shared/ui_bar.js',
+      'form/ihc_filler.js',
+      'platforms/zaapi.js',
+      'bootstrap.js'
+    ]);
+    assert.strictEqual(IHC.EXT_VERSION, 'v2.32');
+    assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
+    assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
+    assert.ok(IHC.zaapi && typeof IHC.zaapi.extractChatOrderData === 'function');
+    assert.ok(IHC.formFiller && typeof IHC.formFiller.checkOrderPriceConsistency === 'function');
+    assert.ok(IHC.formFiller && typeof IHC.formFiller.findRowPlusButton === 'function');
+    assert.ok(IHC.formFiller && typeof IHC.formFiller.markActiveFormTab === 'function');
+  });
+
+  // 2. normalizeThai & mapUpgradeCategoryToSection (KEYBOARD guard)
+  await runTest('2. normalizeThai split sara-am & KEYBOARD not mapped to MAINBOARD', () => {
+    const { IHC } = createBaseEnv();
+    assert.strictEqual(IHC.normalizeThai('ส\u0E4Dานักงานใหญ่ ต\u0E4Dาบล อ\u0E4Dาเภอ'), 'สำนักงานใหญ่ ตำบล อำเภอ');
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('KEYBOARD'), 'KEYBOARD');
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('MAINBOARD'), 'MAINBOARD');
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('M.2'), 'STORAGE');
+  });
+
+  // 3. DEC26-D4-018: Comset + ทดแทน CASE (with & without arrow) + Monitor addon + Juristic VAT
+  await runTest('3. DEC26-D4-018 Comset upgrade, arrowless replace, addon 2,490, Juristic VAT', () => {
+    const { IHC } = createBaseEnv();
+    const msg = `DEC26-D4-018 INTEL I5 / RTX 4060
+฿19,990
+
+รายการปรับแต่ง:
+ทดแทน CASE iHAVECPU IHC R03 (BLACK)(mATX) (1Y)
++2,490.- MONITOR (จอมอนิเตอร์) ACER 24" ซื้อเพิ่ม
+
+ยอดรวมสุทธิ: ฿22,480
+
+ลูกค้า: สมชาย ใจดี
+ที่อยู่: 123/45 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540 0812345678
+
+ขอใบกำกับภาษี
+บริษัท ทดสอบ จ\u0E4Dากัด (ส\u0E4Dานักงานใหญ่) 0899998888
+99/1 ถ.สุขุมวิท ต\u0E4Dาบลบางพลี อ\u0E4Dาเภอบางพลี จังหวัดสมุทรปราการ 10540
+เลขประจำตัวผู้เสียภาษี 0105555123456
+acc@test.co.th`;
+
+    const r = IHC.zaapi.extractChatOrderData(msg);
+    assert.strictEqual(r.setCode, 'DEC26-D4-018');
+    assert.strictEqual(r.isDiyBuild, false);
+    assert.strictEqual(r.isSeparateItem, false);
+    assert.strictEqual(r.phone, '0812345678');
+    assert.strictEqual(r.address, '123/45');
+    assert.strictEqual(r.upgrades.length, 1);
+    assert.strictEqual(r.upgrades[0].sectionName, 'CASE');
+    assert.strictEqual(r.upgrades[0].isReplace, true);
+    assert.strictEqual(r.upgrades[0].productName, 'iHAVECPU IHC R03 (BLACK)(mATX) (1Y)');
+    assert.strictEqual(r.addonItems.length, 1);
+    assert.strictEqual(r.addonItems[0].unitPrice, 2490);
+    assert.strictEqual(r.vat.hasVat, true);
+    assert.strictEqual(r.vat.isJuristic, true);
+    assert.strictEqual(r.vat.companyName, 'บริษัท ทดสอบ จำกัด');
+    assert.strictEqual(r.vat.branch, '(สำนักงานใหญ่)');
+    assert.strictEqual(r.vat.phone, '0899998888');
+    assert.strictEqual(r.vat.address, '99/1 ถ.สุขุมวิท');
+    assert.strictEqual(r.vat.tambon, 'บางพลี');
+    assert.strictEqual(r.vat.amphoe, 'บางพลี');
+  });
+
+  // 4. DEC26-D4-002: Individual VAT 10-digit phone (after name AND after postal code)
+  await runTest('4. DEC26-D4-002 Individual VAT phone after name & after postal code', () => {
+    const { IHC } = createBaseEnv();
+    const base = `DEC26-D4-002 AMD RYZEN 5 5500GT
+฿16,990
+
+รายการปรับแต่ง:
+ทดแทน CASE → iHAVECPU IHC R03 (BLACK)(mATX) (1Y)
++2,090.- MONITOR (จอมอนิเตอร์) ACER EK221Q G3BI - 21.5 IPS FHD 120Hz (3Y) ซื้อเพิ่ม
+
+ยอดรวมสุทธิ: ฿19,080
+มัดจำ: ฿3,000
+ยอดคงเหลือ: ฿16,080
+
+ลูกค้า: วัฒนศักดิ์ อิ๊ดเหล็ง 0991928244
+ที่อยู่: ร้าน ธีรภัทร์ ค้าส่ง 24 หมู่ 9 ต.หนองตาคง อ.โป่งน้ำร้อน จ.จันทบุรี 22140
+
+VAT
+นาย วัฒนศักดิ์ อิ๊ดเหล็ง 0991928244
+24 หมู่ 9 ต.หนองตาคง อ.โป่งน้ำร้อน จ.จันทบุรี 22140
+เลขประจำตัวผู้เสียภาษี 1239900137520
+normalman90@gmail.com`;
+
+    const variant2 = base
+      .replace('นาย วัฒนศักดิ์ อิ๊ดเหล็ง 0991928244', 'นาย วัฒนศักดิ์ อิ๊ดเหล็ง')
+      .replace('\n24 หมู่ 9 ต.หนองตาคง อ.โป่งน้ำร้อน จ.จันทบุรี 22140', '\n24 หมู่ 9 ต.หนองตาคง อ.โป่งน้ำร้อน จ.จันทบุรี 22140 0991928244');
+
+    for (const txt of [base, variant2]) {
+      const r = IHC.zaapi.extractChatOrderData(txt);
+      assert.strictEqual(r.phone, '0991928244');
+      assert.strictEqual(r.vat.isJuristic, false);
+      assert.strictEqual(r.vat.firstName, 'นาย วัฒนศักดิ์');
+      assert.strictEqual(r.vat.lastName, 'อิ๊ดเหล็ง');
+      assert.strictEqual(r.vat.phone, '0991928244');
+      assert.strictEqual(r.vat.taxId, '1239900137520');
+      assert.strictEqual(r.vat.address, '24 หมู่ 9');
+      assert.strictEqual(r.vat.postalCode, '22140');
+    }
+  });
+
+  // 5. DEC26AMD-D5-037: SSD upgrade separated from COMBO gift item
+  await runTest('5. DEC26AMD-D5-037 separates SSD upgrade from COMBO gift addon', () => {
+    const { IHC } = createBaseEnv();
+    const msg = `DEC26AMD-D5-037 AMD RYZEN 7 7800X3D
+฿52,990
+
+รายการปรับแต่ง:
++8,100.- RAM → APACER NOX 32GB (16×2) DDR5 5200MHz
+(AH5U32G52C522MBAA-2) (LT)
++3,250.- MONITOR (จอมอนิเตอร์)ACER NITRO VG240Y W3BMIIPX - 23.8 IPS FHD
+240Hz (3Y) ซื้อเพิ่ม
++2,100.- SSD → KINGSTON NV3 1TB PCIe 4/NVMe M.2 2280 (SNV3S/1000G) (5Y)
+COMBO (คอมโบเซ็ต) iHAVECPU GAMING BUNDLE KIT V.2 (IHC-102) ของแถม
+
+ยอดรวมสุทธิ: ฿66,440
+มัดจำ: ฿20,000
+ยอดคงเหลือ: ฿46,440
+
+เสื้อ : M
+ลูกค้า : นุชดาว สิงฆาฬะ 0962082511
+ที่อยู่ : 122/3 หมู่1 ตำบลไม้ขาว อำเภอถลาง จังหวัดภูเก็ต 83110`;
+
+    const r = IHC.zaapi.extractChatOrderData(msg);
+    assert.strictEqual(r.upgrades.length, 2);
+    assert.strictEqual(r.upgrades[1].sectionName, 'STORAGE');
+    assert.strictEqual(r.upgrades[1].productName, 'KINGSTON NV3 1TB PCIe 4/NVMe M.2 2280 (SNV3S/1000G) (5Y)');
+    assert.strictEqual(r.addonItems.length, 2);
+    assert.strictEqual(r.addonItems[0].unitPrice, 3250);
+    assert.strictEqual(r.addonItems[1].productName, 'COMBO (คอมโบเซ็ต) iHAVECPU GAMING BUNDLE KIT V.2 (IHC-102)');
+    assert.strictEqual(r.addonItems[1].unitPrice, 0);
+    assert.strictEqual(r.shirtItem, 'เสื้อ : M');
+  });
+
+  // 6. DIY Yellow Note (SB-2612-01052): nested div, สเปค spelling, duplicate M.2 higher price to addon, meta stripped, sorted order
+  await runTest('6. DIY yellow note: nested div, duplicate M.2 rule, meta stripped, PC-first sort order', () => {
+    const lowerHalf = `อุปกรณ์เสริม (ซื้อเพิ่ม):
++3,890.- MICROSOFT OFFICE (ไมโครซอฟท์ออฟฟิศ) OFFICE HOME 2024 ENGLISH APAC EM MEDIALESS
+
+ยอดรวมสุทธิ: ฿59,100
+เลขที่จัดสเปก: SB-2612-01052
+จัดส่ง
+กนกอร นรชาญ 0987396159
+ที่อยู่ เลขที่ 429 ถนนบอนด์สตรีท ตำบลบางพูด อำเภอปากเกร็ด จังหวัดนนทบุรี 11120`;
+
+    const fullYellowNote = `L26120300003
+สเปคจัดประกอบ DIY
+
+• ฿10,990.- CPU (ซีพียู) INTEL 1700 CORE I7-14700F 2.1GHz 20C 28T (TRAY) (3Y)
+• ฿2,690.- MAINBOARD (เมนบอร์ด)(1700) GIGABYTE B760M D3HP DDR5 (REV.1.0) (3Y)
+• ฿8,490.- RAM (แรม) APACER PANTHER 16GB (16×1) DDR5 5200MHz (AH5U16G52C5227BAA-1) (LT)
+• ฿7,990.- VGA (การ์ดจอ) GIGABYTE GEFORCE RTX 3050 WINDFORCE OC V2 6G (3Y)
+• ฿8,990.- M.2 (เอสเอสดี) KINGSTON NV3 2TB PCIe 4/NVMe M.2 2280 (SNV3S/2000G) (5Y)
+• ฿3,490.- M.2 (เอสเอสดี) LEXAR NM790 512GB PCIe/NVMe GEN4×4 (LNM790X512G-RNNNG) (5Y)
+• ฿1,990.- PSU (อุปกรณ์จ่ายไฟ) CORSAIR CX750 - 750W (5Y)
+• ฿1,290.- CASE (เคส) GIGABYTE C103 GLASS AutoRGB (BLACK)(ATX) (1Y)
+• ฿850.- AIR COOLER (ซิงค์ลม) ID-COOLING SE-214-XT-V2 PLUS (2Y)
+• ฿7,390.- OS (ระบบปฏิบัติการ) WINDOWS 11 PRO (ENG/64 BIT/FPP/USB/HAV-00163)
+• ฿1,050.- WIRELESS PCIe ADAPTER (การ์ดไวไฟ) ASUS WIRELESS PCI EXPRESS PCE-AX3000 DUAL BAND WIFI6 BT5.0 (BULK PACK)
+21:05
+ความคิดเห็นภายใน
+
+` + lowerHalf;
+
+    function makeBubble(text, top, children = []) {
+      return {
+        innerText: text,
+        style: {},
+        getBoundingClientRect: () => ({ left: 450, top, width: 320, height: 400 }),
+        contains: (other) => other === this || children.some(c => c === other || c.contains(other))
+      };
+    }
+    const innerChild = makeBubble(lowerHalf, 300, []);
+    const outerYellow = makeBubble(fullYellowNote, 100, [innerChild]);
+
+    const { IHC } = createBaseEnv({
+      querySelectorAll: () => [outerYellow, innerChild]
+    });
+
+    const entries = IHC.zaapi.findAllOrderBubbleEntries();
+    assert.strictEqual(entries.length, 1);
+    assert.strictEqual(entries[0].el, outerYellow);
+
+    const r = IHC.zaapi.extractChatOrderData(entries[0].text);
+    assert.strictEqual(r.isDiyBuild, true);
+    assert.strictEqual(r.diyComponents.length, 8);
+    const storageMain = r.diyComponents.find(c => c.sectionName === 'STORAGE');
+    assert.strictEqual(storageMain.unitPrice, 3490);
+
+    assert.strictEqual(r.addonItems.length, 4);
+    assert.strictEqual(r.addonItems[0].unitPrice, 8990); // M.2 Kingston 2TB
+    assert.ok(r.addonItems[1].productName.startsWith('WIRELESS PCIe ADAPTER'));
+    assert.ok(!r.addonItems[1].productName.includes('21:05'));
+    assert.ok(!r.addonItems[1].productName.includes('ความคิดเห็นภายใน'));
+    assert.ok(r.addonItems[2].productName.startsWith('OS (ระบบปฏิบัติการ)'));
+    assert.ok(r.addonItems[3].productName.startsWith('MICROSOFT OFFICE'));
+  });
+
+  // 7. Notebook SKU separate item + Size : L -> เสื้อ : L
+  await runTest('7. Notebook order forced to separate item mode with extras & Size : L', () => {
+    const notebookMsg = `NOTEBOOK (โน้ตบุ๊ค) HP HYPERX OMEN 15-GB0085AX (SHADOW
+BLACK) (2Y)
+SKU-260748738
+฿41,990.00
+
++250.- KEYBOARD (คีย์บอร์ด) FANTECH K514 (EN/TH)
++199.- MOUSE PAD (แผ่นรองเมาส์) iHAVECPU MP012 FIRE WAR (900 ×
+400 × 3 mm)
+
+= 42,439 // ชำระแล้ว
+
+Size : L
+สุภวัฒน์ กมลภพ
+064-790-2472
+204 หมู่14 ต.ห้วยแย้ อ.หนองบัวระเหว จ.ชัยภูมิ 36250`;
+
+    const bubbleEl = {
+      innerText: notebookMsg,
+      style: {},
+      getBoundingClientRect: () => ({ left: 450, top: 300, width: 320, height: 280 }),
+      contains: (other) => other === bubbleEl
+    };
+    const { IHC } = createBaseEnv({ querySelectorAll: () => [bubbleEl] });
+
+    const found = IHC.zaapi.findAllOrderBubbleTexts();
+    assert.strictEqual(found.length, 1);
+
+    const r = IHC.zaapi.extractChatOrderData(found[0]);
+    assert.strictEqual(r.isDiyBuild, false);
+    assert.strictEqual(r.isSeparateItem, true);
+    assert.strictEqual(r.setCode, '');
+    assert.strictEqual(r.totalAmount, '42,439');
+    assert.strictEqual(r.shirtItem, 'เสื้อ : L');
+    assert.strictEqual(r.separateItems.length, 3);
+    assert.strictEqual(r.separateItems[0].unitPrice, 41990);
+    assert.strictEqual(r.separateItems[1].unitPrice, 250);
+    assert.strictEqual(r.separateItems[2].unitPrice, 199);
+  });
+
+  // 8. Hover highlight & Price Mismatch Check
+  await runTest('8. Hover highlight styles/restores bubble & Price Mismatch Check detects discrepancy', () => {
+    const subtotalEl = {
+      innerText: 'รวมราคาสินค้า: 55,000',
+      children: [],
+      getBoundingClientRect: () => ({ left: 50, top: 500, width: 160, height: 24, right: 210, bottom: 524 })
+    };
+    const { IHC } = createBaseEnv({
+      hostname: '203.154.78.194',
+      href: 'http://203.154.78.194:3000/sale-order/create',
+      querySelectorAll: () => [subtotalEl]
+    });
+
+    const dummyBubble = { style: { outline: '' }, scrollIntoView() {} };
+    IHC.zaapi.highlightBubbleElement(dummyBubble);
+    assert.ok(dummyBubble.style.outline.includes('#00897b'));
+    IHC.zaapi.clearHighlightedBubble();
+    assert.strictEqual(dummyBubble.style.outline, '');
+
+    const warnings = [];
+    IHC.formFiller.checkOrderPriceConsistency({
+      totalAmount: '59,100',
+      depositAmount: '20,000',
+      codAmount: '30,000'
+    }, warnings);
+    assert.ok(warnings.some(w => w.includes('มัดจำ+ปลายทาง')));
+    assert.ok(warnings.some(w => w.includes('ยอดสินค้าฟอร์ม')));
+  });
+
+  // 9. VAT Juristic vs Individual detection (Tax ID 0-prefix, EN Co., Ltd., gov/org, vs Individual 1-8 prefix)
+  await runTest('9. VAT Juristic detection via 0-prefixed Tax ID & expanded TH/EN keywords', () => {
+    const { IHC } = createBaseEnv();
+    const makeVatMsg = (entityLine, taxId) => `DEC26-D4-018 SPEC
+฿19,990
+ยอดรวมสุทธิ: ฿19,990
+ลูกค้า: สมชาย ใจดี 0812345678
+ที่อยู่: 12/3 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540
+
+VAT
+${entityLine}
+12/3 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540
+เลขประจำตัวผู้เสียภาษี ${taxId}`;
+
+    // 1) English company name with 0-prefixed Tax ID -> Juristic
+    const rEn = IHC.zaapi.extractChatOrderData(makeVatMsg('ABC TECH CO., LTD.', '0105560012345'));
+    assert.strictEqual(rEn.vat.isJuristic, true);
+
+    // 2) Entity with no Thai keyword but Tax ID starts with 0 -> Juristic
+    const rTax0 = IHC.zaapi.extractChatOrderData(makeVatMsg('XYZ GROUP THAILAND', '0994000123456'));
+    assert.strictEqual(rTax0.vat.isJuristic, true);
+
+    // 3) Government / Cooperative keyword -> Juristic
+    const rGov = IHC.zaapi.extractChatOrderData(makeVatMsg('เทศบาลเมืองบางพลี', '0994000999999'));
+    assert.strictEqual(rGov.vat.isJuristic, true);
+
+    // 4) Individual with 1-prefixed national ID -> Individual
+    const rInd = IHC.zaapi.extractChatOrderData(makeVatMsg('นาย สมชาย ใจดี', '1100800123456'));
+    assert.strictEqual(rInd.vat.isJuristic, false);
+    assert.strictEqual(rInd.vat.firstName, 'นาย สมชาย');
+    assert.strictEqual(rInd.vat.lastName, 'ใจดี');
+  });
+
+  // 10. DEC26-D4-048: Labeled ชื่อ / ชื่อ-นามสกุล / ผู้รับ, multi-line address, เบอร์โทร :, and unlabeled fallback
+  await runTest('10. DEC26-D4-048 labeled name/address/phone & unlabeled multi-line address fallback', () => {
+    const { IHC } = createBaseEnv();
+
+    // 1) Exact failing real-world message DEC26-D4-048
+    const msg = `DEC26-D4-048 INTEL I5-12400F 2.5GHz 6C/12T / H610M / RTX 5060 8GB / 16GB
+DDR4 3200MHz / M.2 500GB / 650W (80+BRONZE) / HS
+฿33,990
+
+รายการปรับแต่ง:
+ทดแทน CASE → iHAVECPU K609 (WHITE)(ATX) (1Y)
+
+ยอดรวมสุทธิ: ฿33,990 // ชำระเงินแล้ว
+
+เสื้อ : XL
+ชื่อ : นายภทรพล ปานมี
+ที่อยู่ : 900/8 บ้านพัก อบจ.สงขลา (แฟลต)  ถนนสงขลา-ระโนด ตำบลพะวง  อำเภอเมือง จังหวัด
+สงขลา รหัสไปรษณีย์ 90100
+เบอร์โทร : 0950906740`;
+
+    const r = IHC.zaapi.extractChatOrderData(msg);
+    assert.strictEqual(r.setCode, 'DEC26-D4-048');
+    assert.strictEqual(r.upgrades.length, 1);
+    assert.strictEqual(r.upgrades[0].sectionName, 'CASE');
+    assert.strictEqual(r.upgrades[0].productName, 'iHAVECPU K609 (WHITE)(ATX) (1Y)');
+    assert.strictEqual(r.upgrades[0].isReplace, true);
+    assert.strictEqual(r.shirtItem, 'เสื้อ : XL');
+    assert.strictEqual(r.firstName, 'นายภทรพล');
+    assert.strictEqual(r.lastName, 'ปานมี');
+    assert.strictEqual(r.phone, '0950906740');
+    assert.strictEqual(r.address, '900/8 บ้านพัก อบจ.สงขลา (แฟลต) ถนนสงขลา-ระโนด');
+    assert.strictEqual(r.tambon, 'พะวง');
+    assert.strictEqual(r.amphoe, 'เมือง');
+    assert.strictEqual(r.province, 'สงขลา');
+    assert.strictEqual(r.postalCode, '90100');
+    assert.strictEqual(r.totalAmount, '33,990');
+    assert.strictEqual(r.depositAmount, '33,990');
+    assert.strictEqual(r.codAmount, '0');
+
+    // 2) Variation: ชื่อ-นามสกุล : นาย ภทรพล ปานมี (Thai title separated by space) & เบอร์ติดต่อ :
+    const rTitleSpace = IHC.zaapi.extractChatOrderData(
+      msg
+        .replace('ชื่อ : นายภทรพล ปานมี', 'ชื่อ-นามสกุล : นาย ภทรพล ปานมี')
+        .replace('เบอร์โทร : 0950906740', 'เบอร์ติดต่อ : 095-090-6740')
+    );
+    assert.strictEqual(rTitleSpace.firstName, 'นาย ภทรพล');
+    assert.strictEqual(rTitleSpace.lastName, 'ปานมี');
+    assert.strictEqual(rTitleSpace.phone, '0950906740');
+    assert.strictEqual(rTitleSpace.address, '900/8 บ้านพัก อบจ.สงขลา (แฟลต) ถนนสงขลา-ระโนด');
+    assert.strictEqual(rTitleSpace.province, 'สงขลา');
+    assert.strictEqual(rTitleSpace.postalCode, '90100');
+
+    // 3) Variation: ผู้รับ: สมชาย ใจดี & เบอร์มือถือ :
+    const rReceiver = IHC.zaapi.extractChatOrderData(
+      msg
+        .replace('ชื่อ : นายภทรพล ปานมี', 'ผู้รับ: สมชาย ใจดี')
+        .replace('เบอร์โทร : 0950906740', 'เบอร์มือถือ : 081 234 5678')
+    );
+    assert.strictEqual(rReceiver.firstName, 'สมชาย');
+    assert.strictEqual(rReceiver.lastName, 'ใจดี');
+    assert.strictEqual(rReceiver.phone, '0812345678');
+    assert.strictEqual(rReceiver.tambon, 'พะวง');
+    assert.strictEqual(rReceiver.amphoe, 'เมือง');
+    assert.strictEqual(rReceiver.province, 'สงขลา');
+    assert.strictEqual(rReceiver.postalCode, '90100');
+
+    // 4) Variation: unlabeled name + 2-line address (with ที่อยู่ :) + เบอร์โทร :
+    const rUnlabeledWithAddrPrefix = IHC.zaapi.extractChatOrderData(
+      msg.replace('ชื่อ : นายภทรพล ปานมี', 'นายภทรพล ปานมี')
+    );
+    assert.strictEqual(rUnlabeledWithAddrPrefix.firstName, 'นายภทรพล');
+    assert.strictEqual(rUnlabeledWithAddrPrefix.lastName, 'ปานมี');
+    assert.strictEqual(rUnlabeledWithAddrPrefix.phone, '0950906740');
+    assert.strictEqual(rUnlabeledWithAddrPrefix.address, '900/8 บ้านพัก อบจ.สงขลา (แฟลต) ถนนสงขลา-ระโนด');
+    assert.strictEqual(rUnlabeledWithAddrPrefix.tambon, 'พะวง');
+    assert.strictEqual(rUnlabeledWithAddrPrefix.amphoe, 'เมือง');
+    assert.strictEqual(rUnlabeledWithAddrPrefix.province, 'สงขลา');
+    assert.strictEqual(rUnlabeledWithAddrPrefix.postalCode, '90100');
+
+    // 5) Variation: unlabeled name + 2-line unlabeled address + เบอร์โทร :
+    const rUnlabeledPlain = IHC.zaapi.extractChatOrderData(
+      msg
+        .replace('ชื่อ : นายภทรพล ปานมี', 'นาย ภทรพล ปานมี')
+        .replace('ที่อยู่ : 900/8', '900/8')
+    );
+    assert.strictEqual(rUnlabeledPlain.firstName, 'นาย ภทรพล');
+    assert.strictEqual(rUnlabeledPlain.lastName, 'ปานมี');
+    assert.strictEqual(rUnlabeledPlain.phone, '0950906740');
+    assert.strictEqual(rUnlabeledPlain.address, '900/8 บ้านพัก อบจ.สงขลา (แฟลต) ถนนสงขลา-ระโนด');
+    assert.strictEqual(rUnlabeledPlain.postalCode, '90100');
+
+    // 6) Variation: unlabeled name + 2-line address + standalone phone at end (must never pick ที่อยู่ as name)
+    const rUnlabeledStandalonePhone = IHC.zaapi.extractChatOrderData(
+      msg
+        .replace('ชื่อ : นายภทรพล ปานมี', 'นายภทรพล ปานมี')
+        .replace('เบอร์โทร : 0950906740', '0950906740')
+    );
+    assert.strictEqual(rUnlabeledStandalonePhone.firstName, 'นายภทรพล');
+    assert.strictEqual(rUnlabeledStandalonePhone.lastName, 'ปานมี');
+    assert.strictEqual(rUnlabeledStandalonePhone.phone, '0950906740');
+    assert.strictEqual(rUnlabeledStandalonePhone.address, '900/8 บ้านพัก อบจ.สงขลา (แฟลต) ถนนสงขลา-ระโนด');
+    assert.strictEqual(rUnlabeledStandalonePhone.postalCode, '90100');
+
+    // 7) stripPhoneFromText cleanup for Thai phone labels with spacing
+    assert.strictEqual(IHC.stripPhoneFromText('เบอร์โทร : 0950906740'), '');
+    assert.strictEqual(IHC.stripPhoneFromText('เบอร์ติดต่อ : 095-090-6740'), '');
+    assert.strictEqual(IHC.stripPhoneFromText('เบอร์มือถือ : 095 090 6740'), '');
+  });
+
+  // 11. Zaapi chat timeline container excluded, "รหัสสินค้า: SKU-..." stripped, and "+50.- ค่าส่ง" skipped
+  await runTest('11. Monitor separate item: excludes timeline container, strips รหัสสินค้า: SKU-, skips +50.- ค่าส่ง', () => {
+    const monitorBubble = `MONITOR (จอมอนิเตอร์) AOC 24G50Z2/67 - 23.8 IPS FHD 240Hz(OC260Hz) (3Y)
+รหัสสินค้า: SKU-260748736
+฿3,150.00
+
++50.- ค่าส่ง
+
+= 3,200.-
+
+นายณภัทร พรมแก้ว 0950106788
+PJ PLACE, ถ. พุทธมณฑลสาย 4 ตำบล ศาลายา อำเภอ พุทธมณฑล จังหวัด นครปฐม 73170`;
+
+    const outerTimelineText = `ดูทิกเก็ตก่อนหน้า
+ทิกเก็ต #261204WZPAPH ถูกเปิดอัตโนมัติเมื่อ 16:40
+แอดครับ ผมเข้าสู่ระบบไม่ได้ อยากสั่งตัวนี้คับ
+โด๋ ศุภชัย มอบหมายทิกเก็ตให้ตนเองเมื่อ 16:45
+เพิ่มที่อยู่ สำหรับลูกค้ารายนี้
+` + monitorBubble;
+
+    function makeEl(text, top, children = []) {
+      return {
+        innerText: text,
+        style: {},
+        getBoundingClientRect: () => ({ left: 450, top, width: 340, height: 300 }),
+        contains: (other) => other === this || children.some(c => c === other || c.contains(other))
+      };
+    }
+
+    const innerBubbleEl = makeEl(monitorBubble, 300, []);
+    const outerTimelineEl = makeEl(outerTimelineText, 50, [innerBubbleEl]);
+
+    const { IHC } = createBaseEnv({
+      querySelectorAll: () => [outerTimelineEl, innerBubbleEl]
+    });
+
+    const entries = IHC.zaapi.findAllOrderBubbleEntries();
+    assert.strictEqual(entries.length, 1);
+    assert.strictEqual(entries[0].el, innerBubbleEl);
+
+    const r = IHC.zaapi.extractChatOrderData(entries[0].text);
+    assert.strictEqual(r.isSeparateItem, true);
+    assert.strictEqual(r.separateItems.length, 1);
+    assert.strictEqual(r.separateItems[0].productName, 'MONITOR (จอมอนิเตอร์) AOC 24G50Z2/67 - 23.8 IPS FHD 240Hz(OC260Hz) (3Y)');
+    assert.strictEqual(r.separateItems[0].unitPrice, 3150);
+    assert.strictEqual(r.totalAmount, '3,200');
+    assert.strictEqual(r.firstName, 'นายณภัทร');
+    assert.strictEqual(r.lastName, 'พรมแก้ว');
+    assert.strictEqual(r.phone, '0950106788');
+  });
+
+  // 12. NOV26-SNOW-011: "ที่อยู่ออกใบกำกับภาษี", "หมายเลขผู้เสียภาษี :", customer name, Bangkok unprefixed district
+  await runTest('12. NOV26-SNOW-011: ที่อยู่ออกใบกำกับภาษี + หมายเลขผู้เสียภาษี + ชื่อลูกค้า + กทม. ดินแดง', () => {
+    const { IHC } = createBaseEnv();
+    const msg = `NOV26-SNOW-011 INTEL I5-12400F 2.5GHz 6C/12T / B760 / RTX 5060 TI 8GB / 16GB DDR4
+3200MHz / M.2 1TB / 650W (80+SILVER) / HS
+฿39,990
+
+รายการปรับแต่ง:
+ทดแทน RAM → HIKSEMI FUTURE 16GB (16×1) DDR4 3200MHz BLACK (HSC416U32C2-16G) (LT)
+ทดแทน SSD → KINGSTON NV3 1TB PCIe 4/NVMe M.2 2280 (SNV3S/1000G) (5Y)
+
+อุปกรณ์เสริม (ซื้อเพิ่ม):
++4,890.- RAM (แรม) HIKSEMI FUTURE 16GB (16×1) DDR4 3200MHz BLACK (HSC416U32C2-16G) (LT)
+
+ยอดรวมสุทธิ: ฿44,880.- EC-20261297143
+
+เสื้อ XL
+คุณ ณัฐณิชา บุญศิริ
+ห้อง 5801/618 ชั้น 20 คาซ่า คอนโด อโศก-ดินแดง ดินแดง ดินแดง กรุงเทพมหานคร 10400
+โทรศัพท์ : 0610279965
+
+ที่อยู่ออกใบกำกับภาษี
+ณัฐณิชา บุญศิริ
+ห้อง 5801/618 ชั้น 20 คาซ่า คอนโด อโศก-ดินแดง ดินแดง ดินแดง กรุงเทพมหานคร 10400
+โทรศัพท์ : 0610279965
+หมายเลขผู้เสียภาษี : 1102700627005
+natnicha.boonsiri@hotmail.com
+
+---------------------
+เลขที่จัดสเปก: SB-2612-01388`;
+
+    const r = IHC.zaapi.extractChatOrderData(msg);
+    assert.strictEqual(r.setCode, 'NOV26-SNOW-011');
+    assert.strictEqual(r.totalAmount, '44,880');
+    assert.strictEqual(r.shirtItem, 'เสื้อ XL');
+    assert.strictEqual(r.firstName, 'คุณ ณัฐณิชา');
+    assert.strictEqual(r.lastName, 'บุญศิริ');
+    assert.strictEqual(r.phone, '0610279965');
+    assert.strictEqual(r.address, 'ห้อง 5801/618 ชั้น 20 คาซ่า คอนโด อโศก-ดินแดง');
+    assert.strictEqual(r.postalCode, '10400');
+    assert.strictEqual(r.province, 'กรุงเทพมหานคร');
+    assert.ok(r.rawAddress.includes('ดินแดง'));
+
+    assert.strictEqual(r.upgrades.length, 2);
+    assert.strictEqual(r.addonItems.length, 1);
+    assert.strictEqual(r.addonItems[0].unitPrice, 4890);
+
+    assert.strictEqual(r.vat.hasVat, true);
+    assert.strictEqual(r.vat.isJuristic, false);
+    assert.strictEqual(r.vat.firstName, 'ณัฐณิชา');
+    assert.strictEqual(r.vat.lastName, 'บุญศิริ');
+    assert.strictEqual(r.vat.taxId, '1102700627005');
+    assert.strictEqual(r.vat.phone, '0610279965');
+    assert.strictEqual(r.vat.email, 'natnicha.boonsiri@hotmail.com');
+    assert.strictEqual(r.vat.address, 'ห้อง 5801/618 ชั้น 20 คาซ่า คอนโด อโศก-ดินแดง');
+    assert.strictEqual(r.vat.postalCode, '10400');
+  });
+
+  // 13. Paid single Notebook with "฿26,990 (ชำระแล้ว)" (no ยอดรวมสุทธิ / no = line) -> deposit = 26,990, cod = 0
+  await runTest('13. Paid Notebook without ยอดรวมสุทธิ/= sets totalAmount/depositAmount=26,990 & cod=0 + กรุงเทพฯ', () => {
+    const { IHC } = createBaseEnv();
+    const msg = `NOTEBOOK (โน้ตบุ๊ค) ASUS TUF GAMING A15 FA506NCG-HN396W (GRAPHITE BLACK) (2Y)
+SKU-260849326
+
+฿26,990 (ชำระแล้ว)
+
+จัดส่ง
+ชนัญชิดา โสภณธนยศ
+108/378 หมู่บ้านโกลเด้นทาวน์ (ซ.6/2)
+ซอยเพชรเกษม 108 ถนนเพชรเกษม 108
+แขวงหนองค้างพลู เขตหนองแขม
+กรุงเทพฯ 10160
+โทร 0892271613`;
+
+    const r = IHC.zaapi.extractChatOrderData(msg);
+    assert.strictEqual(r.isSeparateItem, true);
+    assert.strictEqual(r.separateItems.length, 1);
+    assert.strictEqual(r.separateItems[0].unitPrice, 26990);
+    assert.strictEqual(r.totalAmount, '26,990');
+    assert.strictEqual(r.depositAmount, '26,990');
+    assert.strictEqual(r.codAmount, '0');
+    assert.strictEqual(r.firstName, 'ชนัญชิดา');
+    assert.strictEqual(r.lastName, 'โสภณธนยศ');
+    assert.strictEqual(r.phone, '0892271613');
+    assert.strictEqual(r.tambon, 'หนองค้างพลู');
+    assert.strictEqual(r.amphoe, 'หนองแขม');
+    assert.strictEqual(r.province, 'กรุงเทพมหานคร');
+    assert.strictEqual(r.postalCode, '10160');
+  });
+
+  // 14. Split 2-bubble DIY note (SB-2612-01161): merges top 8 PC items + bottom 4 items, [x3 ชิ้น], standalone สำนักงานใหญ่, truncated VAT zip fallback
+  await runTest('14. Split 2-bubble DIY note merges all 12 items [x3 ชิ้น], standalone สำนักงานใหญ่, truncated VAT zip', () => {
+    const topNote = `สเปกจัดประกอบ DIY
+-----------------
+• ฿36,570.- CPU (ซีพียู) INTEL 1851 CORE ULTRA 7 270K PLUS 3.7GHz 24C 24T (3Y) [x3 ชิ้น] (฿12,190/ชิ้น)
+• ฿31,470.- MAINBOARD (เมนบอร์ด)(1851) MSI MAG Z890 TOMAHAWK WIFI II (3Y) [x3 ชิ้น] (฿10,490/ชิ้น)
+• ฿53,970.- RAM (แรม) KINGSTON FURY BEAST 32GB (16×2) DDR5 5600MHz BLACK (KF556C40BBK2-32) (LT) [x3 ชิ้น] (฿17,990/ชิ้น)
+• ฿44,970.- VGA(การ์ดจอ) ASUS DUAL GEFORCE RTX 5050 OC EDITION - 8GB GDDR6 (DUAL-RTX5050-O8G) (3Y) [x3 ชิ้น] (฿14,990/ชิ้น)
+• ฿17,370.- M.2 (เอสเอสดี) HIKSEMI FUTURE LITE 1TB PCIe/GEN4×4 HS-SSD-FUTURE LITE 1024G) (5Y) [x3 ชิ้น] (฿5,790/ชิ้น)
+• ฿8,670.- PSU (อุปกรณ์จ่ายไฟ) COOLER MASTER MWE V3 - 850W (80+GOLD) (MPE-8506-ACAG-BTH) (5Y) [x3 ชิ้น] (฿2,890/ชิ้น)
+• ฿5,070.- CASE (เคส) OCYPUS x iHAVECPU GAMMA C72 ARGB (BLACK) (ATX) (2Y) [x3 ชิ้น] (฿1,690/ชิ้น)
+• ฿11,970.- LIQUID COOLER (ชุดน้ำปิด) ID-COOLING SL360 V2 BLACK (5Y) [x3 ชิ้น] (฿3,990/ชิ้น)`;
+
+    const bottomNote = `ความคิดเห็นภายใน
+• ฿10,170.- MONITOR (จอมอนิเตอร์) LENOVO LEGION 24-10 - 23.8 IPS FHD 240Hz (3Y) [x3 ชิ้น] (฿3,390/ชิ้น)
+• ฿3,270.- MOUSE (เมาส์) LOGITECH G502 HERO MOUSE [x3 ชิ้น] (฿1,090/ชิ้น)
+• ฿4,050.- KEYBOARD (คีย์บอร์ด) LOGITECH G213 PRODIGY (MEMBRANE) (RGB LED) (EN/TH) (2Y) [x3 ชิ้น] (฿1,350/ชิ้น)
+• ฿1,527.- CABLE (สายจอมอนิเตอร์) VENTION DISPLAY PORT TO DISPLAY PORT 16K HD 2M (HGBHH) (5Y) [x3 ชิ้น] (฿509/ชิ้น)
+-----------------
+ยอดรวมสุทธิ: ฿229,077
+-----------------
+เลขที่จัดสเปก: SB-2612-01161
+
+ข้อมูลลูกค้า:
+สมาคมผู้ประเมินค่าทรัพย์สินแห่งประเทศไทย
+อาคารสำนักงานที่ดินกรุงเทพมหานคร สาขาบางกอกน้อย ชั้น 3 ซอยจรัญสนิทวงศ์ 59 ถนนจรัญสนิทวงศ์
+บางบำหรุ บางพลัด กรุงเทพมหานคร 10700
+0616354195
+
+ข้อมูลใบกำกับภาษี:
+สมาคมผู้ประเมินค่าทรัพย์สินแห่งประเทศไทย
+สำนักงานใหญ่
+0993000174976
+อาคารสำนักงานที่ดินกรุงเทพมหานคร สาขาบางกอกน้อย ชั้น 3 ซอยจรัญสนิทวงศ์ 59 ถนนจรัญสนิทวงศ์
+บางบำหรุ บางพลัด กรุงเทพมหานคร 10`;
+
+    const topEl = {
+      innerText: topNote,
+      style: {},
+      getBoundingClientRect: () => ({ left: 450, top: 50, bottom: 420, width: 350, height: 370 }),
+      contains: (other) => other === topEl
+    };
+    const bottomEl = {
+      innerText: bottomNote,
+      style: {},
+      getBoundingClientRect: () => ({ left: 450, top: 430, bottom: 880, width: 350, height: 450 }),
+      contains: (other) => other === bottomEl
+    };
+
+    const { IHC } = createBaseEnv({
+      querySelectorAll: () => [topEl, bottomEl]
+    });
+
+    const entries = IHC.zaapi.findAllOrderBubbleEntries();
+    assert.strictEqual(entries.length, 1);
+
+    const r = IHC.zaapi.extractChatOrderData(entries[0].text);
+    assert.strictEqual(r.isDiyBuild, true);
+    assert.strictEqual(r.diyComponents.length, 9); // CPU, MB, RAM, VGA, STORAGE, PSU, CASE, COOLING, MONITOR
+    assert.ok(r.diyComponents.every(c => c.quantity === 3));
+    assert.strictEqual(r.addonItems.length, 3); // MOUSE, KEYBOARD, CABLE
+    assert.ok(r.addonItems.every(a => a.quantity === 3));
+    assert.strictEqual(r.totalAmount, '229,077');
+    assert.strictEqual(r.firstName, 'สมาคมผู้ประเมินค่าทรัพย์สินแห่งประเทศไทย');
+    assert.strictEqual(r.postalCode, '10700');
+    assert.strictEqual(r.vat.hasVat, true);
+    assert.strictEqual(r.vat.isJuristic, true);
+    assert.strictEqual(r.vat.companyName, 'สมาคมผู้ประเมินค่าทรัพย์สินแห่งประเทศไทย');
+    assert.strictEqual(r.vat.branch, 'สำนักงานใหญ่');
+    assert.strictEqual(r.vat.taxId, '0993000174976');
+    assert.strictEqual(r.vat.postalCode, '10700');
+    assert.ok(!r.vat.address.includes('สำนักงานใหญ่'));
+  });
+
+  // 15. stripTrailingAddressAdminParts strips trailing unprefixed แขวง/ตำบล + เขต/อำเภอ without damaging building/condo/street names
+  await runTest('15. stripTrailingAddressAdminParts removes trailing บางบำหรุ บางพลัด while keeping อโศก-ดินแดง & building names', () => {
+    const { IHC } = createBaseEnv();
+
+    // User's exact Bangkok case (unprefixed บางบำหรุ บางพลัด at the end, building name contains กรุงเทพมหานคร & สาขาบางกอกน้อย)
+    assert.strictEqual(
+      IHC.stripTrailingAddressAdminParts(
+        'อาคารสำนักงานที่ดินกรุงเทพมหานคร สาขาบางกอกน้อย ชั้น 3 ซอยจรัญสนิทวงศ์ 59 ถนนจรัญสนิทวงศ์ บางบำหรุ บางพลัด',
+        { tambon: 'บางบำหรุ', amphoe: 'บางพลัด', province: 'กรุงเทพมหานคร' }
+      ),
+      'อาคารสำนักงานที่ดินกรุงเทพมหานคร สาขาบางกอกน้อย ชั้น 3 ซอยจรัญสนิทวงศ์ 59 ถนนจรัญสนิทวงศ์'
+    );
+
+    // Condo name containing hyphenated district name must NOT be damaged
+    assert.strictEqual(
+      IHC.stripTrailingAddressAdminParts(
+        'ห้อง 5801/618 ชั้น 20 คาซ่า คอนโด อโศก-ดินแดง',
+        { tambon: 'ดินแดง', amphoe: 'ดินแดง', province: 'กรุงเทพมหานคร' }
+      ),
+      'ห้อง 5801/618 ชั้น 20 คาซ่า คอนโด อโศก-ดินแดง'
+    );
+
+    // Repeated unprefixed district after hyphenated condo name strips only the trailing tokens
+    assert.strictEqual(
+      IHC.stripTrailingAddressAdminParts(
+        'ห้อง 5801/618 ชั้น 20 คาซ่า คอนโด อโศก-ดินแดง ดินแดง ดินแดง',
+        { tambon: 'ดินแดง', amphoe: 'ดินแดง', province: 'กรุงเทพมหานคร' }
+      ),
+      'ห้อง 5801/618 ชั้น 20 คาซ่า คอนโด อโศก-ดินแดง'
+    );
+
+    // Comma-separated unprefixed subdistrict + district
+    assert.strictEqual(
+      IHC.stripTrailingAddressAdminParts(
+        '123/4 ถ.สุขุมวิท, คลองเตยเหนือ, วัฒนา',
+        { tambon: 'คลองเตยเหนือ', amphoe: 'วัฒนา', province: 'กรุงเทพมหานคร' }
+      ),
+      '123/4 ถ.สุขุมวิท'
+    );
+
+    // Provincial unprefixed "<tambon> เมือง" when amphoe is "เมือง<province>"
+    assert.strictEqual(
+      IHC.stripTrailingAddressAdminParts(
+        '88/9 หมู่ 2 แสนสุข เมือง ชลบุรี',
+        { tambon: 'แสนสุข', amphoe: 'เมืองชลบุรี', province: 'ชลบุรี' }
+      ),
+      '88/9 หมู่ 2'
+    );
+
+    // Guard: street name matching amphoe with space after ถนน must NOT be stripped
+    assert.strictEqual(
+      IHC.stripTrailingAddressAdminParts(
+        '123/45 ถนน บางพลัด',
+        { tambon: 'บางบำหรุ', amphoe: 'บางพลัด', province: 'กรุงเทพมหานคร' }
+      ),
+      '123/45 ถนน บางพลัด'
+    );
+  });
+
+  // 16. findRowPlusButton locates SVG icon "+" button on DIY rows (no trash) and Addon rows (with trash)
+  await runTest('16. findRowPlusButton selects SVG "+" button on DIY row (no trash) & Addon row (with trash)', () => {
+    const makeNode = (tag, left, top, width, height, text = '') => ({
+      tagName: tag.toUpperCase(),
+      innerText: text,
+      textContent: text,
+      style: {},
+      getAttribute: () => null,
+      getBoundingClientRect: () => ({ left, top, width, height, right: left + width, bottom: top + height })
+    });
+
+    // DIY row layout: [sectionInput]  [ - (SVG) ] [ qty (1) ] [ + (SVG) ]  [ price ]
+    const diyInput = makeNode('input', 20, 100, 700, 36);
+    const diyMinusBtn = makeNode('button', 740, 102, 32, 32, '');
+    const diyPlusBtn = makeNode('button', 810, 102, 32, 32, '');
+
+    // Addon row layout: [prodInput] [ price ] [ - (SVG) ] [ qty (1) ] [ + (SVG) ] [ trash (SVG) ]
+    const addonInput = makeNode('input', 20, 220, 600, 36);
+    const addonMinusBtn = makeNode('button', 740, 222, 32, 32, '');
+    const addonPlusBtn = makeNode('button', 810, 222, 32, 32, '');
+    const addonTrashBtn = makeNode('button', 860, 222, 32, 32, '');
+
+    const allBtns = [diyMinusBtn, diyPlusBtn, addonMinusBtn, addonPlusBtn, addonTrashBtn];
+    const { IHC } = createBaseEnv({
+      querySelectorAll: (sel) => (sel.includes('button') ? allBtns : [])
+    });
+
+    assert.strictEqual(IHC.formFiller.findRowPlusButton(diyInput, { hasTrashButton: false }), diyPlusBtn);
+    assert.strictEqual(IHC.formFiller.findRowPlusButton(addonInput, { hasTrashButton: true }), addonPlusBtn);
+  });
+
+  // 17. DIY compact stepper using <div>/<span> "+" (non-button), SVG span next to qty input, and direct input fallback
+  await runTest('17. DIY stepper supports div/span "+", SVG next to qty input, and direct qty input fallback', async () => {
+    const makeNode = (tag, left, top, width, height, opts = {}) => ({
+      tagName: tag.toUpperCase(),
+      innerText: opts.text || '',
+      textContent: opts.text || '',
+      value: opts.value || '',
+      children: opts.children || [],
+      style: {},
+      disabled: Boolean(opts.disabled),
+      readOnly: Boolean(opts.readOnly),
+      getAttribute: () => null,
+      querySelector: (s) => (opts.hasSvg && s === 'svg' ? { tagName: 'svg' } : null),
+      contains: (other) => other === this,
+      scrollIntoView: () => {},
+      focus: () => {},
+      dispatchEvent: () => {},
+      click: opts.onClick || (() => {}),
+      getBoundingClientRect: () => ({ left, top, width, height, right: left + width, bottom: top + height })
+    });
+
+    // Case A: DIY stepper built with <div>-</div> <input value="1"> <div>+</div> (no <button>)
+    const rowAInput = makeNode('input', 20, 100, 700, 36);
+    const rowAQty = makeNode('input', 762, 102, 34, 30, { value: '1' });
+    let divPlusClicks = 0;
+    const rowAMinusDiv = makeNode('div', 738, 102, 24, 30, { text: '-' });
+    const rowAPlusDiv = makeNode('div', 796, 102, 24, 30, {
+      text: '+',
+      onClick: () => {
+        divPlusClicks++;
+        rowAQty.value = String(parseInt(rowAQty.value, 10) + 1);
+      }
+    });
+    const rowAPrice = makeNode('input', 830, 102, 80, 30, { value: '12,190' });
+
+    // Case B: DIY stepper with SVG inside <span> (no text, no <button>) right next to <input value="1">
+    const rowBInput = makeNode('input', 20, 200, 700, 36);
+    const rowBQty = makeNode('input', 762, 202, 34, 30, { value: '1' });
+    const rowBMinusSpan = makeNode('span', 738, 202, 24, 30, { hasSvg: true });
+    const rowBPlusSpan = makeNode('span', 796, 202, 24, 30, { hasSvg: true });
+    const rowBPrice = makeNode('input', 830, 202, 80, 30, { value: '3,990' });
+
+    // Case C: Non-responsive plus icon falls back to directly setting editable qty <input> (with separate price input on right)
+    const rowCInput = makeNode('input', 20, 300, 700, 36);
+    const rowCQty = makeNode('input', 762, 302, 34, 30, { value: '1' });
+    const rowCPlusDead = makeNode('span', 796, 302, 24, 30, { text: '+' });
+    const rowCPrice = makeNode('input', 830, 302, 80, 30, { value: '5,790' });
+
+    const allNodes = [
+      rowAInput, rowAMinusDiv, rowAQty, rowAPlusDiv, rowAPrice,
+      rowBInput, rowBMinusSpan, rowBQty, rowBPlusSpan, rowBPrice,
+      rowCInput, rowCQty, rowCPlusDead, rowCPrice
+    ];
+    const allInputs = [rowAInput, rowAQty, rowAPrice, rowBInput, rowBQty, rowBPrice, rowCInput, rowCQty, rowCPrice];
+
+    const { IHC } = createBaseEnv({
+      querySelectorAll: (sel) => {
+        if (sel.startsWith('input:not')) return allInputs;
+        if (sel.includes('div') || sel.includes('span')) return allNodes;
+        return [];
+      }
+    });
+
+    // Verify Case A finds <div>+</div> and clicks it exactly 2 times -> qty = 3
+    assert.strictEqual(IHC.formFiller.findRowPlusButton(rowAInput, { hasTrashButton: false }), rowAPlusDiv);
+    await IHC.formFiller.clickRowQuantityPlus(rowAInput, 3, { hasTrashButton: false });
+    assert.strictEqual(divPlusClicks, 2);
+    assert.strictEqual(rowAQty.value, '3');
+
+    // Verify Case B finds SVG <span> immediately right of rowBQty
+    assert.strictEqual(IHC.formFiller.findRowPlusButton(rowBInput, { hasTrashButton: false }), rowBPlusSpan);
+
+    // Verify Case C falls back to setting editable qty <input> directly to "3"
+    await IHC.formFiller.clickRowQuantityPlus(rowCInput, 3, { hasTrashButton: false });
+    assert.strictEqual(rowCQty.value, '3');
+  });
+
+  // 18. buildProductSearchFallbacks (×/x + part code) & DIY price="0" input never mistaken for quantity
+  await runTest('18. Product search fallbacks (16x2->16×2, GEN4x4->GEN4×4, part code) & DIY price="0" never overwritten by qty', async () => {
+    const makeNode = (tag, left, top, width, height, opts = {}) => ({
+      tagName: tag.toUpperCase(),
+      innerText: opts.text || '',
+      textContent: opts.text || '',
+      value: opts.value || '',
+      children: [],
+      style: {},
+      disabled: false,
+      readOnly: false,
+      getAttribute: () => null,
+      querySelector: () => null,
+      contains: (other) => other === this,
+      scrollIntoView: () => {},
+      focus: () => {},
+      dispatchEvent: () => {},
+      click: opts.onClick || (() => {}),
+      getBoundingClientRect: () => ({ left, top, width, height, right: left + width, bottom: top + height })
+    });
+
+    // DIY row where qty is a <div>1</div> and the ONLY <input> on the right is price="0"
+    const prodInp = makeNode('input', 20, 100, 700, 36);
+    const qtySpan = makeNode('div', 762, 102, 34, 30, { text: '1' });
+    const minusDiv = makeNode('div', 738, 102, 24, 30, { text: '-' });
+    const plusDiv = makeNode('div', 796, 102, 24, 30, {
+      text: '+',
+      onClick: () => {
+        const next = String(parseInt(qtySpan.innerText, 10) + 1);
+        qtySpan.innerText = next;
+        qtySpan.textContent = next;
+      }
+    });
+    const priceZeroInp = makeNode('input', 830, 102, 80, 30, { value: '0' });
+
+    const { IHC } = createBaseEnv({
+      querySelectorAll: (sel) => {
+        if (sel.startsWith('input:not')) return [prodInp, priceZeroInp];
+        if (sel.includes('div') || sel.includes('span')) return [minusDiv, qtySpan, plusDiv];
+        return [];
+      }
+    });
+
+    // 1) Fallback queries for RAM (16x2 -> 16×2 + KF556C40BBK2-32) & M.2 (GEN4x4 -> GEN4×4 + HS-SSD-FUTURE LITE 1024G)
+    const ramFallbacks = IHC.formFiller.buildProductSearchFallbacks(
+      'RAM (แรม) KINGSTON FURY BEAST 32GB (16x2) DDR5 5600MHz BLACK (KF556C40BBK2-32) (LT)'
+    );
+    assert.ok(ramFallbacks.some(q => q.includes('16×2')));
+    assert.ok(ramFallbacks.includes('KF556C40BBK2-32'));
+    assert.ok(ramFallbacks.includes('KINGSTON FURY BEAST 32GB'));
+
+    const ssdFallbacks = IHC.formFiller.buildProductSearchFallbacks(
+      'M.2 (เอสเอสดี) HIKSEMI FUTURE LITE 1TB PCIe/GEN4x4 HS-SSD-FUTURE LITE 1024G) (5Y)'
+    );
+    assert.ok(ssdFallbacks.some(q => q.includes('GEN4×4')));
+    assert.ok(ssdFallbacks.some(q => q.includes('HS-SSD-FUTURE LITE 1024G')));
+    assert.ok(ssdFallbacks.includes('HIKSEMI FUTURE LITE 1TB'));
+
+    // 2) findRowQuantityElement picks qtySpan (NOT priceZeroInp), increments qty to 3, and leaves priceZeroInp = "0"
+    assert.strictEqual(IHC.formFiller.findRowQuantityElement(prodInp, { hasTrashButton: false }), qtySpan);
+    await IHC.formFiller.clickRowQuantityPlus(prodInp, 3, { hasTrashButton: false });
+    assert.strictEqual(qtySpan.innerText, '3');
+    assert.strictEqual(priceZeroInp.value, '0');
+  });
+
+  // 19. Notebook order with unprefixed provincial address (5-digit zip + house number / โทรศัพท์ :) & negative chat bubble guard
+  await runTest('19. Notebook bubble with unprefixed address (86000) & โทรศัพท์ : detected + parsed cleanly without false positives', () => {
+    const notebookOrderMsg = `NOTEBOOK (โน้ตบุ๊ค) ASUS TUF GAMING A16 FA608UMI-TU167W (JAEGER GRAY) (2Y)
+฿46,990 ชำระแล้ว EC-20261297219
+
+เสื้อ 3XL
+คุณ Yor
+116/52 ท่าตะเภา เมือง ชุมพร 86000
+โทรศัพท์ : 0876286882`;
+
+    const ordinaryChatNoZip = `สวัสดีครับ สนใจโน้ตบุ๊ครุ่นนี้ครับ
+฿46,990 มีของพร้อมส่งไหมครับ
+ขอสอบถามรายละเอียดเพิ่มเติม
+ติดต่อกลับได้เลยครับ
+0876286882`;
+
+    const ordinaryChatNotAddress = `1. ขอใบเสนอราคาครับ
+฿46,990
+3. มีรุ่นอื่นแนะนำไหมครับ
+4. รหัสอ้างอิง 12345
+5. โทรมาคุยก่อนได้ครับ 0876286882`;
+
+    const makeBubbleEl = (text, top) => {
+      const el = {
+        innerText: text,
+        style: {},
+        getBoundingClientRect: () => ({ left: 450, top, width: 320, height: 220 }),
+        contains: (other) => other === el
+      };
+      return el;
+    };
+
+    const orderEl = makeBubbleEl(notebookOrderMsg, 100);
+    const chatEl1 = makeBubbleEl(ordinaryChatNoZip, 350);
+    const chatEl2 = makeBubbleEl(ordinaryChatNotAddress, 600);
+
+    const { IHC } = createBaseEnv({
+      querySelectorAll: () => [orderEl, chatEl1, chatEl2]
+    });
+
+    const entries = IHC.zaapi.findAllOrderBubbleEntries();
+    assert.strictEqual(entries.length, 1);
+    assert.strictEqual(entries[0].el, orderEl);
+
+    const r = IHC.zaapi.extractChatOrderData(entries[0].text);
+    assert.strictEqual(r.isDiyBuild, false);
+    assert.strictEqual(r.isSeparateItem, true);
+    assert.strictEqual(r.setCode, '');
+    assert.strictEqual(r.separateItems.length, 1);
+    assert.strictEqual(
+      r.separateItems[0].productName,
+      'NOTEBOOK (โน้ตบุ๊ค) ASUS TUF GAMING A16 FA608UMI-TU167W (JAEGER GRAY) (2Y)'
+    );
+    assert.strictEqual(r.separateItems[0].unitPrice, 46990);
+    assert.strictEqual(r.totalAmount, '46,990');
+    assert.strictEqual(r.depositAmount, '46,990');
+    assert.strictEqual(r.codAmount, '0');
+    assert.strictEqual(r.shirtItem, 'เสื้อ 3XL');
+    assert.strictEqual(r.firstName, 'คุณ Yor');
+    assert.strictEqual(r.lastName, '');
+    assert.strictEqual(r.address, '116/52 ท่าตะเภา เมือง ชุมพร');
+    assert.strictEqual(r.postalCode, '86000');
+    assert.strictEqual(r.province, 'ชุมพร');
+    assert.strictEqual(r.phone, '0876286882');
+    assert.strictEqual(
+      IHC.stripTrailingAddressAdminParts(r.address, {
+        tambon: 'ท่าตะเภา',
+        amphoe: 'เมืองชุมพร',
+        province: 'ชุมพร'
+      }),
+      '116/52'
+    );
+  });
+
+  // 20. v2.29 Core utils fixes: comset phone/date guard, CPU COOLER, 0-prefix phone, address edge cases
+  await runTest('20. v2.29 core utils: comset guard, CPU COOLER, 0-prefixed phone, 5-digit house/street/comma address', () => {
+    const { IHC } = createBaseEnv();
+
+    assert.strictEqual(IHC.parseComsetCodeFromText('ติดต่อ 081-234-5678 วันที่ 25-12-2026'), '');
+    assert.strictEqual(IHC.parseComsetCodeFromText('DEC26-D4-018'), 'DEC26-D4-018');
+
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('CPU COOLER'), 'COOLING SYSTEM');
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('CPU'), 'CPU');
+
+    assert.strictEqual(
+      IHC.extractPhoneNumber('บัญชีธนาคาร 1234567890 โทร 0891234567'),
+      '0891234567'
+    );
+    assert.strictEqual(IHC.extractPhoneNumber('บัญชีธนาคาร 1234567890'), '');
+
+    const addr5Digit = IHC.extractAddressParts([
+      '12345 ถ.สุขุมวิท แขวงคลองตัน เขตคลองเตย กรุงเทพมหานคร 10110'
+    ]);
+    assert.strictEqual(addr5Digit.postalCode, '10110');
+    assert.strictEqual(addr5Digit.address, '12345 ถ.สุขุมวิท');
+    assert.strictEqual(addr5Digit.province, 'กรุงเทพมหานคร');
+
+    const addrNonthaburi = IHC.extractAddressParts([
+      '99/1 ถ.กรุงเทพ-นนทบุรี ต.บางเขน อ.เมือง จ.นนทบุรี 11000'
+    ]);
+    assert.strictEqual(addrNonthaburi.postalCode, '11000');
+    assert.strictEqual(addrNonthaburi.province, 'นนทบุรี');
+    assert.strictEqual(addrNonthaburi.address, '99/1 ถ.กรุงเทพ-นนทบุรี');
+
+    const addrComma = IHC.extractAddressParts([
+      '116/52 ต.ท่าตะเภา,อ.เมือง,จ.ชุมพร 86000'
+    ]);
+    assert.strictEqual(addrComma.address, '116/52');
+    assert.strictEqual(addrComma.tambon, 'ท่าตะเภา');
+    assert.strictEqual(addrComma.amphoe, 'เมือง');
+    assert.strictEqual(addrComma.province, 'ชุมพร');
+    assert.strictEqual(addrComma.postalCode, '86000');
+  });
+
+  // 21. v2.29 Zaapi parser fixes: Thai โน้ตบุ๊ค, ของแถม, B760M-A WIFI, (x2 ชิ้น), 100% COD, inline VAT + hyphenated Tax ID, URL ?id=12345
+  await runTest('21. v2.29 Zaapi parser: โน้ตบุ๊ค, ของแถม, B760M-A WIFI, (x2 ชิ้น), 100% COD, inline VAT + hyphen Tax ID, URL ?id=', () => {
+    const { IHC } = createBaseEnv();
+
+    // A) Thai โน้ตบุ๊ค + URL ?id=12345 + 100% COD
+    const nbCodMsg = `โน้ตบุ๊ค ASUS ROG STRIX G16 (2Y)
+https://ihavecpu.com/product?id=12345
+฿39,990
+เก็บเงินปลายทาง
+
+ลูกค้า: สมชาย ใจดี 0812345678
+ที่อยู่: 12/3 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540`;
+
+    const rNb = IHC.zaapi.extractChatOrderData(nbCodMsg);
+    assert.strictEqual(rNb.isSeparateItem, true);
+    assert.strictEqual(rNb.setCode, '');
+    assert.strictEqual(rNb.totalAmount, '39,990');
+    assert.strictEqual(rNb.depositAmount, '0');
+    assert.strictEqual(rNb.codAmount, '39,990');
+
+    // B) Comset with ของแถม เมาส์, • B760M-A WIFI, (x2 ชิ้น), inline VAT header + hyphenated 13-digit Tax ID
+    const comsetMsg = `DEC26-D4-018 INTEL I5 / RTX 4060
+฿19,990
+
+รายการปรับแต่ง:
+ทดแทน CASE → iHAVECPU IHC R03 (BLACK)(mATX) (1Y)
+ของแถม เมาส์ LOGITECH G102
+
+อุปกรณ์เสริม (ซื้อเพิ่ม):
+• B760M-A WIFI
+• ฿1,000.- MOUSE PAD (แผ่นรองเมาส์) IHC MP012 (x2 ชิ้น)
+
+ยอดรวมสุทธิ: ฿20,990
+ลูกค้า: สมหญิง ใจดี 0891234567
+ที่อยู่: 88/9 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540
+
+VAT: บริษัท เอ บี ซี จำกัด (สำนักงานใหญ่)
+88/9 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540
+เลขประจำตัวผู้เสียภาษี 0-1055-60012-34-5`;
+
+    const rCom = IHC.zaapi.extractChatOrderData(comsetMsg);
+    assert.strictEqual(rCom.setCode, 'DEC26-D4-018');
+    assert.ok(rCom.addonItems.some(a => a.productName === 'เมาส์ LOGITECH G102' && a.unitPrice === 0));
+    assert.ok(rCom.addonItems.some(a => a.productName === 'B760M-A WIFI'));
+    const padAddon = rCom.addonItems.find(a => a.productName.includes('IHC MP012'));
+    assert.ok(padAddon);
+    assert.strictEqual(padAddon.quantity, 2);
+    assert.ok(!padAddon.productName.includes('x2 ชิ้น'));
+    assert.strictEqual(rCom.vat.hasVat, true);
+    assert.strictEqual(rCom.vat.isJuristic, true);
+    assert.strictEqual(rCom.vat.companyName, 'บริษัท เอ บี ซี จำกัด');
+    assert.strictEqual(rCom.vat.branch, '(สำนักงานใหญ่)');
+    assert.strictEqual(rCom.vat.taxId, '0105560012345');
+  });
+
+  // 22. v2.29 Form filler fixes: 100% COD price check, disabled "+" button not clicked, เสื้อ L fallbacks
+  await runTest('22. v2.29 Form filler: 100% COD no false mismatch, disabled "+" not clicked, เสื้อ L no junk fallbacks', async () => {
+    let disabledClicks = 0;
+    const makeNode = (tag, left, top, width, height, opts = {}) => ({
+      tagName: tag.toUpperCase(),
+      innerText: opts.text || '',
+      textContent: opts.text || '',
+      value: opts.value || '',
+      children: [],
+      style: {},
+      disabled: Boolean(opts.disabled),
+      readOnly: Boolean(opts.readOnly),
+      getAttribute: (k) => (k === 'aria-disabled' && opts.ariaDisabled ? 'true' : null),
+      querySelector: () => null,
+      contains: (other) => other === this,
+      scrollIntoView: () => {},
+      focus: () => {},
+      dispatchEvent: () => {},
+      click: opts.onClick || (() => {}),
+      getBoundingClientRect: () => ({ left, top, width, height, right: left + width, bottom: top + height })
+    });
+
+    const prodInp = makeNode('input', 20, 100, 700, 36);
+    const qtyDiv = makeNode('div', 762, 102, 34, 30, { text: '1' });
+    const disabledPlusBtn = makeNode('button', 796, 102, 28, 30, {
+      text: '+',
+      disabled: true,
+      onClick: () => { disabledClicks++; }
+    });
+    const priceInp = makeNode('input', 830, 102, 80, 30, { value: '19,990' });
+
+    const { IHC } = createBaseEnv({
+      hostname: '203.154.78.194',
+      href: 'http://203.154.78.194:3000/sale-order/create',
+      querySelectorAll: (sel) => {
+        if (sel.startsWith('input:not')) return [prodInp, priceInp];
+        if (sel.includes('button') || sel.includes('div') || sel.includes('span')) {
+          return [qtyDiv, disabledPlusBtn];
+        }
+        return [];
+      }
+    });
+
+    // 1) 100% COD (depositAmount: '0') must NOT trigger false mismatch warning
+    const warnings = [];
+    IHC.formFiller.checkOrderPriceConsistency({
+      totalAmount: '19,990',
+      depositAmount: '0',
+      codAmount: '19,990'
+    }, warnings);
+    assert.strictEqual(warnings.length, 0);
+
+    // 2) Disabled "+" button must NOT be clicked
+    const res = await IHC.formFiller.clickRowQuantityPlus(prodInp, 3, { hasTrashButton: false });
+    assert.strictEqual(res, false);
+    assert.strictEqual(disabledClicks, 0);
+
+    // 3) buildProductSearchFallbacks('เสื้อ L') must NOT generate junk fallbacks
+    assert.deepStrictEqual(IHC.formFiller.buildProductSearchFallbacks('เสื้อ L'), ['เสื้อ L']);
+  });
+
+  // 23. v2.30: DEC26-D4-028 Comset upgrade [x2 ชิ้น] quantity & 45170 ต.เทอดไทย อ.ทุ่งเขาหลวง + Comset stepper avoids "+ อัพเกรด"
+  await runTest('23. v2.30 DEC26-D4-028 upgrade [x2 ชิ้น] qty=2, ต.เทอดไทย อ.ทุ่งเขาหลวง (45170), Comset stepper skips + อัพเกรด', async () => {
+    const msg = `FB26121200006
+
+DEC26-D4-028 INTEL I5-12400F 2.5GHz 6C/12T / H610M / RX 9050 8GB / 16GB DDR4 3200MHz / M.2 500GB / 550W (80+SILVER) / HS
+฿27,990
+
+รายการปรับแต่ง:
++4,490.- RAM → HIKSEMI FUTURE 16GB (16×1) DDR4 3200MHz BLACK (HSC416U32C2-16G) (LT) [x2 ชิ้น]
++2,100.- SSD → KINGSTON NV3 1TB PCIe 4/NVMe M.2 2280 (SNV3S/1000G) (5Y)
+
+ยอดรวมสุทธิ: ฿34,580
+มัดจำ: ฿9,500
+ยอดคงเหลือ: ฿25,080
+
+เสื้อ: L
+ลูกค้า: ธีรภัทร์ ศรีชัยวาน 0934084034
+ที่อยู่: บ้านยางโทน หมู่7 บ้านเลขที่41 ต.เทอดไทย อ.ทุ่งเขาหลวง จ.ร้อยเอ็ด 45170
+
+-----------------
+เลขที่จัดสเปก: SB-2612-05311`;
+
+    let plusClicks = 0;
+    let upgradeClicks = 0;
+    const makeNode = (tag, left, top, width, height, opts = {}) => ({
+      tagName: tag.toUpperCase(),
+      innerText: opts.text || '',
+      textContent: opts.text || '',
+      value: opts.value || '',
+      children: [],
+      style: {},
+      disabled: false,
+      readOnly: false,
+      getAttribute: () => null,
+      querySelector: () => null,
+      contains: (other) => other === this,
+      scrollIntoView: () => {},
+      focus: () => {},
+      dispatchEvent: () => {},
+      click: opts.onClick || (() => {}),
+      getBoundingClientRect: () => ({ left, top, width, height, right: left + width, bottom: top + height })
+    });
+
+    // Comset MEMORY row: [mainInput] [ - | 1 | + ] [ + อัพเกรด ] (no price input)
+    const mainMemInput = makeNode('input', 20, 100, 700, 36, { value: 'APACER NOX 16GB (8x2) DDR4 3200MHz BLACK (LT)' });
+    const minusBtn = makeNode('button', 735, 102, 26, 30, { text: '-' });
+    const qtyBox = makeNode('div', 761, 102, 30, 30, { text: '1' });
+    const plusBtn = makeNode('button', 791, 102, 26, 30, {
+      text: '+',
+      onClick: () => {
+        plusClicks++;
+        const next = String(parseInt(qtyBox.innerText, 10) + 1);
+        qtyBox.innerText = next;
+        qtyBox.textContent = next;
+      }
+    });
+    const upgradeBtn = makeNode('button', 828, 102, 85, 30, {
+      text: '+ อัพเกรด',
+      onClick: () => { upgradeClicks++; }
+    });
+
+    const { IHC } = createBaseEnv({
+      hostname: '203.154.78.194',
+      href: 'http://203.154.78.194:3000/sale-order/create',
+      querySelectorAll: (sel) => {
+        if (sel.startsWith('input:not')) return [mainMemInput];
+        if (sel.includes('button') || sel.includes('div') || sel.includes('span')) {
+          return [minusBtn, qtyBox, plusBtn, upgradeBtn];
+        }
+        return [];
+      }
+    });
+
+    // 1) Verify Zaapi parser extracts address & upgrade quantity=2 cleanly
+    const r = IHC.zaapi.extractChatOrderData(msg);
+    assert.strictEqual(r.setCode, 'DEC26-D4-028');
+    assert.strictEqual(r.address, 'บ้านยางโทน หมู่7 บ้านเลขที่41');
+    assert.strictEqual(r.tambon, 'เทอดไทย');
+    assert.strictEqual(r.amphoe, 'ทุ่งเขาหลวง');
+    assert.strictEqual(r.province, 'ร้อยเอ็ด');
+    assert.strictEqual(r.postalCode, '45170');
+    assert.strictEqual(r.upgrades.length, 2);
+    assert.strictEqual(r.upgrades[0].sectionName, 'MEMORY');
+    assert.strictEqual(r.upgrades[0].quantity, 2);
+    assert.strictEqual(r.upgrades[0].productName, 'HIKSEMI FUTURE 16GB (16x1) DDR4 3200MHz BLACK (HSC416U32C2-16G) (LT)');
+    assert.strictEqual(r.upgrades[1].sectionName, 'STORAGE');
+    assert.strictEqual(r.upgrades[1].quantity, 1);
+
+    // 2) Verify Comset main row stepper clicks "+" (not "+ อัพเกรด") and increments 1 -> 2
+    assert.strictEqual(
+      IHC.formFiller.findRowPlusButton(mainMemInput, { hasTrashButton: false, hasPriceInput: false }),
+      plusBtn
+    );
+    await IHC.formFiller.clickRowQuantityPlus(mainMemInput, 2, { hasTrashButton: false, hasPriceInput: false });
+    assert.strictEqual(plusClicks, 1);
+    assert.strictEqual(upgradeClicks, 0);
+    assert.strictEqual(qtyBox.innerText, '2');
+  });
+
+  // 24. v2.31: DEC26-D4-090 ทดแทน CS → iHAVECPU AEOLUS MK2 (BLACK) (1Y) maps to COOLING SYSTEM + HS/AIO/WC/ซิงค์/ชุดน้ำ/MON/ACC
+  await runTest('24. v2.31 DEC26-D4-090 ทดแทน CS/HS/AIO/WC/ซิงค์/ชุดน้ำ -> COOLING SYSTEM & MON/ACC mappings', () => {
+    const { IHC } = createBaseEnv();
+
+    // Direct category mapping checks
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('CS'), 'COOLING SYSTEM');
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('HS'), 'COOLING SYSTEM');
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('AIO'), 'COOLING SYSTEM');
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('WC'), 'COOLING SYSTEM');
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('ซิงค์ลม'), 'COOLING SYSTEM');
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('ชุดน้ำปิด'), 'COOLING SYSTEM');
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('MON'), 'MONITOR');
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('ACC'), 'ACCESSORY');
+    assert.strictEqual(IHC.mapUpgradeCategoryToSection('CASE'), 'CASE');
+
+    // Exact user order DEC26-D4-090
+    const msg = `FB26121600001
+
+DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3200MHz / M.2 500GB / 850W (80+GOLD) / HS
+฿49,990
+
+รายการปรับแต่ง:
++4,600.- SSD → WD BLUE SN5000 2TB PCIe/NVMe GEN4×4 (WDS200T4B0E) (5Y)
+ทดแทน CASE → iHAVECPU GLACIER V2 (BLACK) (ATX) (1Y)
+ทดแทน CS → iHAVECPU AEOLUS MK2 (BLACK) (1Y)
+
+ยอดรวมสุทธิ: ฿54,590
+มัดจำ: ฿4,590
+ยอดคงเหลือ: ฿50,000
+
+เสื้อ: 4XL
+ลูกค้า: นาย ศุรสิทธ คำแย้ม 0954644598
+ที่อยู่: บ้านเลขที่707/280 หมู่บ้าน ศศิกานต์แลนด์ ถนน พิชัยรณรงค์สงคราม ต.ปากเพรียว อ.เมืองสระบุรี จ.สระบุรี 18000`;
+
+    const r = IHC.zaapi.extractChatOrderData(msg);
+    assert.strictEqual(r.setCode, 'DEC26-D4-090');
+    assert.strictEqual(r.upgrades.length, 3);
+    assert.strictEqual(r.upgrades[0].sectionName, 'STORAGE');
+    assert.strictEqual(r.upgrades[1].sectionName, 'CASE');
+    assert.strictEqual(r.upgrades[2].sectionName, 'COOLING SYSTEM');
+    assert.strictEqual(r.upgrades[2].productName, 'iHAVECPU AEOLUS MK2 (BLACK) (1Y)');
+    assert.strictEqual(r.upgrades[2].isReplace, true);
+
+    // Arrowless replace variation: ทดแทน CS iHAVECPU AEOLUS MK2 (BLACK) (1Y)
+    const rNoArrow = IHC.zaapi.extractChatOrderData(
+      msg.replace('ทดแทน CS → iHAVECPU AEOLUS MK2 (BLACK) (1Y)', 'ทดแทน CS iHAVECPU AEOLUS MK2 (BLACK) (1Y)')
+    );
+    assert.strictEqual(rNoArrow.upgrades[2].sectionName, 'COOLING SYSTEM');
+    assert.strictEqual(rNoArrow.upgrades[2].productName, 'iHAVECPU AEOLUS MK2 (BLACK) (1Y)');
+  });
+
+  // 25. v2.32 Core utils: phone 2-4-4 & 9-digit landline (reject 8-digit), digit+ต. cut, null adminParts guard
+  await runTest('25. v2.32 Core utils: extractPhoneNumber 08-/09-/053- & reject 8-digit, 99/1 ม.2ต.เทอดไทย, null adminParts', () => {
+    const { IHC } = createBaseEnv();
+
+    assert.strictEqual(IHC.extractPhoneNumber('โทร 08-1234-5678'), '0812345678');
+    assert.strictEqual(IHC.extractPhoneNumber('เบอร์ 09-8765-4321'), '0987654321');
+    assert.strictEqual(IHC.extractPhoneNumber('โทร 053-123-456'), '053123456');
+    assert.strictEqual(IHC.extractPhoneNumber('โทร 02-123-456'), '');
+
+    const addrTight = IHC.extractAddressParts(['99/1 ม.2ต.เทอดไทย อ.ทุ่งเขาหลวง จ.ร้อยเอ็ด 45170']);
+    assert.strictEqual(addrTight.address, '99/1 ม.2');
+    assert.strictEqual(addrTight.tambon, 'เทอดไทย');
+    assert.strictEqual(addrTight.amphoe, 'ทุ่งเขาหลวง');
+    assert.strictEqual(addrTight.province, 'ร้อยเอ็ด');
+    assert.strictEqual(addrTight.postalCode, '45170');
+
+    assert.strictEqual(IHC.stripTrailingAddressAdminParts('123/4', null), '123/4');
+  });
+
+  // 26. v2.32 Zaapi parser: multi-header VAT, cross-newline Tax ID guard, B650 not price, addon qty unitPrice & บาท strip, deposit-only COD, explicit = total on Comset
+  await runTest('26. v2.32 Zaapi parser: multi-header VAT, no cross-newline Tax ID, B650 guard, addon unitPrice/บาท, deposit COD, = total', () => {
+    const { IHC } = createBaseEnv();
+
+    // A) Multi-header VAT + ห้อง 123\n081-234-5678 must not hijack Tax ID + explicit = 28,900 beats baseSetPrice + +2,000.- FAN [x2 ชิ้น] ซื้อเพิ่ม + มัดจำ without ยอดคงเหลือ
+    const comsetMsg = `DEC26-D4-099 INTEL I5-14400F / B650 EAGLE AX / RTX 4060
+฿29,990
+
+รายการปรับแต่ง:
++2,000.- FAN → iHAVECPU ARGB FAN 120MM [x2 ชิ้น] ซื้อเพิ่ม
+
+= 28,900
+มัดจำ : 5,000
+
+ลูกค้า: สมชาย ทดสอบ
+ห้อง 123
+081-234-5678
+ที่อยู่: 88/1 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540
+
+ข้อมูลออกใบกำกับภาษี
+บริษัท เทสต์ ซิสเต็ม จำกัด (สำนักงานใหญ่)
+ที่อยู่ออกใบกำกับภาษี : 99/9 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540
+เลขประจำตัวผู้เสียภาษี : 0105560098765`;
+
+    const rCom = IHC.zaapi.extractChatOrderData(comsetMsg);
+    assert.strictEqual(rCom.setCode, 'DEC26-D4-099');
+    assert.strictEqual(rCom.totalAmount, '28,900');
+    assert.strictEqual(rCom.depositAmount, '5,000');
+    assert.strictEqual(rCom.codAmount, '23,900');
+    const fanAddon = rCom.addonItems.find(a => a.productName.includes('iHAVECPU ARGB FAN 120MM'));
+    assert.ok(fanAddon);
+    assert.strictEqual(fanAddon.quantity, 2);
+    assert.strictEqual(fanAddon.unitPrice, 1000);
+    assert.strictEqual(rCom.vat.hasVat, true);
+    assert.strictEqual(rCom.vat.isJuristic, true);
+    assert.strictEqual(rCom.vat.companyName, 'บริษัท เทสต์ ซิสเต็ม จำกัด');
+    assert.strictEqual(rCom.vat.address, '99/9');
+    assert.strictEqual(rCom.vat.postalCode, '10540');
+    assert.strictEqual(rCom.vat.taxId, '0105560098765');
+
+    // B) Cross-newline "ห้อง 123\n081-234-5678" must not produce fake 13-digit Tax ID when no real Tax ID is present
+    const noTaxIdVatMsg = `DEC26-D4-100 INTEL I5 / RTX 4060
+฿25,000
+ลูกค้า: สมหญิง ทดสอบ 0891112222
+ที่อยู่: 10/1 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540
+
+ข้อมูลออกใบกำกับภาษี
+นางสาว สมหญิง ทดสอบ
+ห้อง 123
+081-234-5678
+ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540`;
+    const rNoTax = IHC.zaapi.extractChatOrderData(noTaxIdVatMsg);
+    assert.strictEqual(rNoTax.vat.hasVat, true);
+    assert.strictEqual(rNoTax.vat.taxId, '');
+
+    // C) B650 EAGLE AX must NOT be read as 650 Baht, and "• 3,500 บาท CPU ..." strips "บาท"
+    const diyMsg = `สเปกจัดประกอบ DIY
+• 3,500 บาท CPU INTEL CORE I5-12400F (3Y)
+• B650 EAGLE AX (3Y)
+ยอดรวมสุทธิ: ฿10,500
+ลูกค้า: สมศักดิ์ ใจดี 0819998888
+ที่อยู่: 55/5 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540`;
+    const rDiy = IHC.zaapi.extractChatOrderData(diyMsg);
+    assert.strictEqual(rDiy.isDiyBuild, true);
+    const cpuItem = rDiy.diyComponents.find(c => c.sectionName === 'CPU');
+    assert.ok(cpuItem);
+    assert.strictEqual(cpuItem.unitPrice, 3500);
+    assert.ok(!cpuItem.productName.startsWith('บาท'));
+    assert.ok(cpuItem.productName.includes('INTEL CORE I5-12400F'));
+    const mbItem = [...rDiy.diyComponents, ...rDiy.addonItems].find(c => c.productName.includes('B650 EAGLE AX'));
+    assert.ok(mbItem);
+    assert.strictEqual(mbItem.unitPrice, 0);
+  });
+
+  // 27. v2.32 Form filler: buildProductSearchFallbacks keeps BX500/RTX4060/X670-P uncorrupted & swaps 16GBx2 -> 16GB×2; findRowPlusButton ignores inner <span>+</span> inside "+ อัพเกรด"
+  await runTest('27. v2.32 Form filler: buildProductSearchFallbacks model codes vs 16GBx2 & findRowPlusButton skips span inside + อัพเกรด', () => {
+    const makeNode = (tag, left, top, width, height, opts = {}) => {
+      const node = {
+        tagName: tag.toUpperCase(),
+        innerText: opts.text || '',
+        textContent: opts.text || '',
+        value: opts.value || '',
+        children: [],
+        parentElement: null,
+        style: {},
+        disabled: false,
+        readOnly: false,
+        getAttribute: () => null,
+        querySelector: () => null,
+        contains: (other) => other === node || node.children.includes(other),
+        closest(sel) {
+          let cur = node;
+          while (cur) {
+            if (sel.includes('button') && cur.tagName === 'BUTTON') return cur;
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+        scrollIntoView: () => {},
+        focus: () => {},
+        dispatchEvent: () => {},
+        click: () => {},
+        getBoundingClientRect: () => ({ left, top, width, height, right: left + width, bottom: top + height })
+      };
+      return node;
+    };
+
+    const mainInput = makeNode('input', 20, 100, 700, 36, { value: 'RAM 16GB' });
+    const upgradeBtn = makeNode('button', 828, 102, 85, 30, { text: '+ อัพเกรด' });
+    const innerPlusSpan = makeNode('span', 832, 106, 12, 20, { text: '+' });
+    innerPlusSpan.parentElement = upgradeBtn;
+    upgradeBtn.children.push(innerPlusSpan);
+
+    const { IHC } = createBaseEnv({
+      hostname: '203.154.78.194',
+      href: 'http://203.154.78.194:3000/sale-order/create',
+      querySelectorAll: (sel) => {
+        if (sel.startsWith('input:not')) return [mainInput];
+        if (sel === 'button, [role="button"]') return [upgradeBtn];
+        if (sel.includes('button') || sel.includes('div') || sel.includes('span')) {
+          return [upgradeBtn, innerPlusSpan];
+        }
+        return [];
+      }
+    });
+
+    // 1) Model codes BX500, RTX4060, X670-P must stay uncorrupted (no × injected)
+    for (const model of ['CRUCIAL BX500 480GB SATA', 'GIGABYTE RTX4060 EAGLE OC 8GB', 'ASUS PRIME X670-P WIFI']) {
+      const fallbacks = IHC.formFiller.buildProductSearchFallbacks(model);
+      assert.ok(fallbacks.every(q => !q.includes('×')), `Unexpected × in fallbacks for ${model}: ${JSON.stringify(fallbacks)}`);
+    }
+    // 16GBx2 must still swap to 16GB×2
+    const ramFallbacks = IHC.formFiller.buildProductSearchFallbacks('KINGSTON FURY 32GB (16GBx2) DDR5 5600MHz');
+    assert.ok(ramFallbacks.some(q => q.includes('16GB×2')), `Expected 16GB×2 in ${JSON.stringify(ramFallbacks)}`);
+
+    // 2) findRowPlusButton must ignore inner <span>+</span> inside <button>+ อัพเกรด</button>
+    assert.strictEqual(
+      IHC.formFiller.findRowPlusButton(mainInput, { hasTrashButton: false, hasPriceInput: false }),
+      null
+    );
+  });
+
+  console.log(`\nSummary: ${passed} passed, ${failed} failed`);
+  if (failed > 0) process.exit(1);
+})();

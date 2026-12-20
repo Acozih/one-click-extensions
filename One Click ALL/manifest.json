@@ -1,0 +1,89 @@
+{
+  "manifest_version": 3,
+  "name": "One Click ALL",
+  "version": "3.3.0",
+  "description": "One-click Copy & Auto-Paste order details, tax invoice, and Admeta SpecBuddy upgrades from Shopee, Lazada, and TikTok Seller Center to IU System",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "One Click ALL",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "permissions": [
+    "clipboardWrite",
+    "storage",
+    "tabs"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://seller.shopee.co.th/*"
+      ],
+      "js": [
+        "platforms/shopee-bridge.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://seller.shopee.co.th/*"
+      ],
+      "js": [
+        "shared/common.js",
+        "shared/seller-ui.js",
+        "platforms/shopee.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://sellercenter.lazada.co.th/*"
+      ],
+      "js": [
+        "shared/common.js",
+        "shared/seller-ui.js",
+        "platforms/lazada.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://seller-th.tiktok.com/*"
+      ],
+      "js": [
+        "shared/common.js",
+        "shared/seller-ui.js",
+        "platforms/tiktok.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://admeta.me/*"
+      ],
+      "js": [
+        "shared/common.js",
+        "targets/admeta.js"
+      ]
+    },
+    {
+      "matches": [
+        "http://203.154.70.194/*",
+        "https://203.154.70.194/*"
+      ],
+      "js": [
+        "shared/common.js",
+        "targets/iu-system.js"
+      ]
+    }
+  ]
+}

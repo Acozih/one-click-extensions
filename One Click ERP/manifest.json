@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "One Click ERP",
+  "version": "3.4",
+  "description": "Copy ข้อมูลจากหน้าแชทลูกค้า และวางลงฟอร์มข้อมูลลูกค้า + ฟอร์มใบสั่งซื้อ",
+  "permissions": [
+    "storage"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "One Click ERP",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "shared/utils.js",
+        "shared/ui_bar.js",
+        "form/ihc_filler.js",
+        "platforms/zaapi.js",
+        "bootstrap.js"
+      ]
+    }
+  ]
+}
