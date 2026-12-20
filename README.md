@@ -7,9 +7,9 @@
 | โฟลเดอร์ | รายละเอียด |
 | --- | --- |
 | `One Click ALL` | คัดลอกและวางข้อมูลออเดอร์ Shopee / Lazada / TikTok + ดึงสเปคจาก Admeta (Preset & DIY) ลง IU System อัตโนมัติ |
-| `One Click Admeta v1.1.0` | เครื่องมือช่วยจัดการข้อมูลบน Admeta |
+| `One Click Admeta` | เครื่องมือช่วยจัดการข้อมูลบน Admeta |
 | `One Click ERP` | เครื่องมือช่วยคัดลอกและกรอกข้อมูลลงระบบ ERP / Zaapi |
-| `One Click Seller v1.4.0` | เครื่องมือช่วยจัดการงานฝั่ง Seller / Zaapi / Admeta |
+| `One Click Seller` | เครื่องมือช่วยจัดการงานฝั่ง Seller / Zaapi / Admeta |
 | `One Click VAT SHP` | เครื่องมือช่วยจัดการข้อมูลใบกำกับภาษี Shopee / Facebook |
 
 ## วิธีติดตั้งใช้งาน (Brave / Chrome)
