@@ -152,6 +152,7 @@ async function saveAdmetaResult(admetaJobId, payload) {
         specMode: payload.specMode || 'preset',
         presetCode: payload.presetCode || '',
         upgrades: Array.isArray(payload.upgrades) ? payload.upgrades : [],
+        stockAlerts: Array.isArray(payload.stockAlerts) ? payload.stockAlerts : [],
         totalDelta: Number(payload.totalDelta) || 0,
         error: payload.error || '',
         updatedAt: Date.now()
@@ -403,6 +404,7 @@ async function finishAdmetaJob(jobMeta, rawPayload, { closeTab = false, tabId = 
     specMode: rawPayload?.specMode === 'diy' ? 'diy' : 'preset',
     presetCode: String(rawPayload?.presetCode || '').trim(),
     upgrades: Array.isArray(rawPayload?.upgrades) ? rawPayload.upgrades : [],
+    stockAlerts: Array.isArray(rawPayload?.stockAlerts) ? rawPayload.stockAlerts : [],
     totalDelta: Number(rawPayload?.totalDelta) || 0,
     error: rawPayload?.error || ''
   };
@@ -418,8 +420,9 @@ async function finishAdmetaJob(jobMeta, rawPayload, { closeTab = false, tabId = 
   const orderId = jobMeta?.orderId || rawPayload?.orderId || '';
   const oneClickJobId = jobMeta?.oneClickJobId || rawPayload?.oneClickJobId || null;
 
+  const isPresetStockMode = jobMeta?.mode === 'preset-stock' || rawPayload?.mode === 'preset-stock';
   if (orderId && oneClickJobId) {
-    if (normalized.ok) {
+    if (normalized.ok || isPresetStockMode) {
       await updateJobStateIfCurrent(
         orderId,
         oneClickJobId,
@@ -543,34 +546,56 @@ function maybeSweepStaleJobs(force = false) {
   });
 }
 
-async function handleFetchAdmetaSb({ sbCode, admetaJobId: requestedJobId, oneClickJobId, orderId, refTab = null }) {
+async function handleFetchAdmetaSb({ sbCode, presetCode = '', mode = 'sb', admetaJobId: requestedJobId, oneClickJobId, orderId, refTab = null }) {
+  const isPresetStock = mode === 'preset-stock';
   const cleanSb = String(sbCode || '').trim().toUpperCase();
+  const cleanPreset = String(presetCode || '').trim().toUpperCase();
   const admetaJobId = (typeof requestedJobId === 'string' && requestedJobId.trim())
     ? requestedJobId.trim()
     : `adm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-  if (!cleanSb) {
-    const errRes = { ok: false, admetaJobId, sbCode: '', specMode: 'preset', upgrades: [], totalDelta: 0, error: 'ไม่มีเลข SB' };
+  if (!isPresetStock && !cleanSb) {
+    const errRes = { ok: false, admetaJobId, sbCode: '', specMode: 'preset', upgrades: [], stockAlerts: [], totalDelta: 0, error: 'ไม่มีเลข SB' };
     await saveAdmetaResult(admetaJobId, errRes);
     return errRes;
   }
+  if (isPresetStock && !cleanPreset) {
+    const okSkip = { ok: true, mode: 'preset-stock', admetaJobId, sbCode: '', presetCode: '', specMode: 'preset', upgrades: [], stockAlerts: [], totalDelta: 0, error: '' };
+    await saveAdmetaResult(admetaJobId, okSkip);
+    return okSkip;
+  }
+
+  const timeoutMs = isPresetStock ? 20000 : ADMETA_TIMEOUT_MS;
 
   if (orderId && oneClickJobId) {
     await updateJobStateIfCurrent(orderId, oneClickJobId, {
       oneClickJobId,
       status: 'working',
-      message: `กำลังเปิด Admeta (${cleanSb})...`
+      message: isPresetStock ? `กำลังเช็กสต็อก ${cleanPreset} บน Admeta...` : `กำลังเปิด Admeta (${cleanSb})...`
     });
-    await touchOneClickJob(oneClickJobId, ADMETA_TIMEOUT_MS + 15000, `❌ โหลด ${cleanSb} บน Admeta ไม่ทัน`);
+    await touchOneClickJob(oneClickJobId, timeoutMs + 15000, isPresetStock ? `❌ เช็กสต็อก ${cleanPreset} ไม่ทัน` : `❌ โหลด ${cleanSb} บน Admeta ไม่ทัน`);
   }
 
   let admetaTab;
   try {
     const settings = await getOcSettings();
-    const directAdmetaUrl = `${ADMETA_SPEC_URL}/${encodeURIComponent(cleanSb)}`;
-    admetaTab = await createAdjacentTab(directAdmetaUrl, refTab, settings.liveFocus);
+    const targetAdmetaUrl = isPresetStock
+      ? ADMETA_SPEC_URL
+      : `${ADMETA_SPEC_URL}/${encodeURIComponent(cleanSb)}`;
+    admetaTab = await createAdjacentTab(targetAdmetaUrl, refTab, settings.liveFocus);
   } catch (err) {
-    const errRes = { ok: false, admetaJobId, sbCode: cleanSb, specMode: 'preset', upgrades: [], totalDelta: 0, error: 'เปิดแท็บ Admeta ไม่สำเร็จ' };
+    const errRes = {
+      ok: isPresetStock,
+      mode: isPresetStock ? 'preset-stock' : 'sb',
+      admetaJobId,
+      sbCode: cleanSb,
+      presetCode: cleanPreset,
+      specMode: 'preset',
+      upgrades: [],
+      stockAlerts: [],
+      totalDelta: 0,
+      error: isPresetStock ? '' : 'เปิดแท็บ Admeta ไม่สำเร็จ'
+    };
     await saveAdmetaResult(admetaJobId, errRes);
     return errRes;
   }
@@ -579,7 +604,9 @@ async function handleFetchAdmetaSb({ sbCode, admetaJobId: requestedJobId, oneCli
   const jobMeta = {
     admetaJobId,
     admetaTabId: admetaTab.id,
+    mode: isPresetStock ? 'preset-stock' : 'sb',
     sbCode: cleanSb,
+    presetCode: cleanPreset,
     oneClickJobId: oneClickJobId || null,
     orderId: orderId || '',
     createdAt: now,
@@ -591,6 +618,26 @@ async function handleFetchAdmetaSb({ sbCode, admetaJobId: requestedJobId, oneCli
 
   return new Promise((resolve) => {
     const timer = setTimeout(async () => {
+      if (isPresetStock) {
+        // โหมดเช็กสต็อก (ไม่มีเลข SB): ถ้าไม่ทันให้ปิดแท็บแล้วไปกรอก IU ต่อเลย ไม่บล็อกออเดอร์
+        await finishAdmetaJob(
+          jobMeta,
+          {
+            ok: true,
+            mode: 'preset-stock',
+            admetaJobId,
+            sbCode: '',
+            presetCode: cleanPreset,
+            specMode: 'preset',
+            upgrades: [],
+            stockAlerts: [],
+            totalDelta: 0,
+            error: ''
+          },
+          { closeTab: true, tabId: admetaTab.id }
+        );
+        return;
+      }
       // Error ใหญ่ (timeout): เปิดแท็บ Admeta ค้างไว้ให้ผู้ใช้ตรวจสอบ
       await finishAdmetaJob(
         jobMeta,
@@ -602,7 +649,7 @@ async function handleFetchAdmetaSb({ sbCode, admetaJobId: requestedJobId, oneCli
         },
         { closeTab: false, tabId: admetaTab.id }
       );
-    }, ADMETA_TIMEOUT_MS);
+    }, timeoutMs);
 
     pendingAdmetaResolvers.set(admetaJobId, {
       resolve: (payload) => {
@@ -825,10 +872,38 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  if (msg.type === 'OC_OPEN_ADMETA_PRESET') {
+    (async () => {
+      const cleanPreset = String(msg.presetCode || '').trim().toUpperCase();
+      try {
+        const tab = await createAdjacentTab(ADMETA_SPEC_URL, sender.tab || null, true);
+        if (cleanPreset && Number.isInteger(tab?.id)) {
+          const jobMeta = {
+            admetaJobId: `adm_open_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            admetaTabId: tab.id,
+            mode: 'preset-open',
+            sbCode: '',
+            presetCode: cleanPreset,
+            createdAt: Date.now(),
+            updatedAt: Date.now()
+          };
+          admetaTabToJob.set(tab.id, jobMeta);
+          await persistAdmetaPending(tab.id, jobMeta);
+        }
+        sendResponse({ ok: true });
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || 'เปิดแท็บ Admeta ไม่สำเร็จ' });
+      }
+    })();
+    return true;
+  }
+
   if (msg.type === 'OC_FETCH_ADMETA_SB') {
     (async () => {
       const result = await handleFetchAdmetaSb({
         sbCode: msg.sbCode,
+        presetCode: msg.presetCode || '',
+        mode: msg.mode || 'sb',
         admetaJobId: msg.admetaJobId,
         oneClickJobId: msg.oneClickJobId,
         orderId: msg.orderId,
@@ -895,7 +970,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'OC_ADMETA_RESULT') {
     (async () => {
       const tabId = sender.tab?.id;
-      const { admetaJobId, ok, sbCode, specMode, presetCode, upgrades, totalDelta, error, orderId, oneClickJobId } = msg;
+      const { admetaJobId, ok, sbCode, specMode, presetCode, upgrades, stockAlerts, totalDelta, error, orderId, oneClickJobId } = msg;
       const job = (Number.isInteger(tabId) ? await getAdmetaJobForTab(tabId) : null)
         || (admetaJobId ? await findAdmetaJobById(admetaJobId) : null);
 
@@ -909,6 +984,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           specMode,
           presetCode,
           upgrades,
+          stockAlerts,
           totalDelta,
           error,
           orderId,

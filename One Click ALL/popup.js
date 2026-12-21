@@ -4,12 +4,14 @@
   const DEFAULT_SETTINGS = {
     liveFocus: true,
     autoReturnAfterSave: true,
-    soundEnabled: true
+    soundEnabled: true,
+    checkPresetStockWithoutSb: true
   };
 
   const liveFocusEl = document.getElementById('opt-live-focus');
   const autoReturnEl = document.getElementById('opt-auto-return');
   const soundEnabledEl = document.getElementById('opt-sound-enabled');
+  const checkPresetStockEl = document.getElementById('opt-check-preset-stock');
   const testSoundBtn = document.getElementById('btn-test-sound');
   const historyListEl = document.getElementById('history-list');
   const historyCountEl = document.getElementById('history-count');
@@ -60,6 +62,11 @@
     liveFocusEl.checked = saved.liveFocus !== undefined ? Boolean(saved.liveFocus) : DEFAULT_SETTINGS.liveFocus;
     autoReturnEl.checked = saved.autoReturnAfterSave !== undefined ? Boolean(saved.autoReturnAfterSave) : DEFAULT_SETTINGS.autoReturnAfterSave;
     soundEnabledEl.checked = saved.soundEnabled !== undefined ? Boolean(saved.soundEnabled) : DEFAULT_SETTINGS.soundEnabled;
+    if (checkPresetStockEl) {
+      checkPresetStockEl.checked = saved.checkPresetStockWithoutSb !== undefined
+        ? Boolean(saved.checkPresetStockWithoutSb)
+        : DEFAULT_SETTINGS.checkPresetStockWithoutSb;
+    }
   }
 
   async function saveSettings() {
@@ -67,7 +74,8 @@
       ocSettings: {
         liveFocus: Boolean(liveFocusEl.checked),
         autoReturnAfterSave: Boolean(autoReturnEl.checked),
-        soundEnabled: Boolean(soundEnabledEl.checked)
+        soundEnabled: Boolean(soundEnabledEl.checked),
+        checkPresetStockWithoutSb: checkPresetStockEl ? Boolean(checkPresetStockEl.checked) : true
       }
     });
     showToast('บันทึกการตั้งค่าแล้ว');
@@ -145,6 +153,9 @@
   liveFocusEl.addEventListener('change', saveSettings);
   autoReturnEl.addEventListener('change', saveSettings);
   soundEnabledEl.addEventListener('change', saveSettings);
+  if (checkPresetStockEl) {
+    checkPresetStockEl.addEventListener('change', saveSettings);
+  }
   if (testSoundBtn) {
     testSoundBtn.addEventListener('click', (e) => {
       e.preventDefault();

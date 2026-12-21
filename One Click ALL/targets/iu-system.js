@@ -1934,9 +1934,9 @@
     return queries.slice(0, 3);
   }
 
-  function fillRowUnitPriceInput(rowEl, searchEl, unitPrice) {
+  function fillRowUnitPriceInput(rowEl, searchEl, unitPrice, allowZero = false) {
     const priceNum = Number(unitPrice);
-    if (!rowEl || !Number.isFinite(priceNum) || priceNum <= 0) return false;
+    if (!rowEl || !Number.isFinite(priceNum) || (allowZero ? priceNum < 0 : priceNum <= 0)) return false;
 
     // ตัดปุ่มที่อยู่ข้างในช่องค้นหา (เช่น ปุ่มกากบาท × ล้างข้อความ) ออก เพื่อไม่ให้สับสนกับปุ่ม -/+ ของ stepper
     const allRowButtons = Array.from(rowEl.querySelectorAll('button, [role="button"]')).filter(b => {
@@ -1997,6 +1997,168 @@
     if (delta <= 0) return 0;
     const qty = Math.max(1, Number(item?.quantity) || 1);
     return qty > 1 ? Math.round((delta / qty) * 100) / 100 : delta;
+  }
+
+  // เก็บรายการสต็อก 0 (หมด) / 1 (ใกล้หมด) ระหว่างการกรอกฟอร์มในรอบปัจจุบัน
+  let activeStockAlerts = [];
+
+  function inferShortCategoryTag(category, itemName) {
+    const raw = String(category || '').trim().toUpperCase();
+    const mapShort = {
+      'CPU': 'CPU',
+      'MAINBOARD': 'MB',
+      'GRAPHIC CARD': 'VGA',
+      'MEMORY': 'RAM',
+      'STORAGE': 'SSD',
+      'POWER SUPPLY': 'PSU',
+      'CASE': 'CASE',
+      'COOLING SYSTEM': 'COOLER',
+      'MONITOR': 'MONITOR',
+      'ACCESSORY': 'ACC',
+      'ADDITIONAL': 'เสริม'
+    };
+    if (mapShort[raw]) return mapShort[raw];
+    const nm = String(itemName || '').trim().toUpperCase();
+    if (/^CPU\b/.test(nm)) return 'CPU';
+    if (/^(?:MAINBOARD|MB)\b/.test(nm)) return 'MB';
+    if (/^(?:VGA|GPU|GRAPHIC)\b/.test(nm)) return 'VGA';
+    if (/^(?:RAM|MEMORY)\b/.test(nm)) return 'RAM';
+    if (/^(?:SSD|M\.2|HDD|STORAGE)\b/.test(nm)) return 'SSD';
+    if (/^(?:PSU|POWER\s*SUPPLY)\b/.test(nm)) return 'PSU';
+    if (/^CASE\b/.test(nm)) return 'CASE';
+    if (/^(?:AIR\s*COOLER|LIQUID\s*COOLER|COOLING)\b/.test(nm)) return 'COOLER';
+    if (/^MONITOR\b/.test(nm)) return 'MONITOR';
+    return raw || '';
+  }
+
+  function recordStockAlert(itemName, stockNum, source = 'dropdown', category = '') {
+    const stock = Number(stockNum);
+    if (!Number.isFinite(stock) || (stock !== 0 && stock !== 1)) return;
+    const cleanName = String(itemName || '')
+      .replace(/\s*[-–—]\s*\d+\s*$/, '')
+      .replace(/\s*\((?:สต็อก|สต๊อก|คงเหลือ|เหลือ|stock)\s*[:：]?\s*\d+\s*(?:ชิ้น)?\)\s*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleanName || /^[:：\-–—\s]*(?:สินค้าหมด|หมดสต็อก|หมดสต๊อก|ของหมด|หมด)\s*$/i.test(cleanName)) return;
+    const shortCat = inferShortCategoryTag(category, cleanName);
+    const key = `${shortCat}|${normalizeSpecText(cleanName)}`;
+    const existing = activeStockAlerts.find(a => a.key === key || normalizeSpecText(a.name) === normalizeSpecText(cleanName));
+    if (existing) {
+      if (!existing.category && shortCat) existing.category = shortCat;
+      if (stock < existing.stock) {
+        existing.stock = stock;
+        existing.level = stock === 0 ? 'out' : 'low';
+      }
+      return;
+    }
+    activeStockAlerts.push({
+      key,
+      category: shortCat,
+      name: cleanName,
+      stock,
+      level: stock === 0 ? 'out' : 'low',
+      source
+    });
+  }
+
+  function parseStockFromOptionTexts(rawTxt, parentTxt = '') {
+    const texts = [String(rawTxt || ''), String(parentTxt || '')].filter(Boolean);
+    for (const t of texts) {
+      // 1) รูปแบบท้ายชื่อใน Dropdown ของ IU: "ชื่อสินค้า - 0", "ชื่อสินค้า - 1"
+      const mSuffix = t.match(/[-–—]\s*(\d+)\s*$/);
+      if (mSuffix) return Number(mSuffix[1]);
+      // 2) รูปแบบระบุคำว่า สต็อก/คงเหลือ/stock
+      const mLabel = t.match(/(?:สต็อก|สต๊อก|คงเหลือ|เหลือ|stock)\s*[:：]?\s*(\d+)(?:\s*ชิ้น)?\b/i);
+      if (mLabel) return Number(mLabel[1]);
+      // 3) รูปแบบข้อความ "สินค้าหมด" / "out of stock"
+      if (/(?:สินค้าหมด|หมดสต็อก|หมดสต๊อก|out\s*of\s*stock)/i.test(t)) return 0;
+    }
+    return null;
+  }
+
+  function scanPageLowStockItems() {
+    const categories = ['CPU', 'COOLING SYSTEM', 'MAINBOARD', 'GRAPHIC CARD', 'MEMORY', 'STORAGE', 'POWER SUPPLY', 'CASE', 'MONITOR', 'ACCESSORY'];
+    const inspectRow = (rowEl, labelPrefix = '') => {
+      if (!rowEl || OC.isOwnHelperElement(rowEl)) return;
+      const rowText = (rowEl.innerText || '').trim();
+      const inputEl = rowEl.querySelector('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])');
+      const inputVal = String(inputEl?.value || '').trim();
+
+      const extractNameFromRow = () => {
+        if (inputVal && !/^เลือก|^ค้นหา|^-$/.test(inputVal)) return inputVal;
+        const lines = rowText.split('\n').map(s => s.trim()).filter(Boolean);
+        const meaningful = lines.find(l => l.length >= 6 && !/^(?:อัพเกรด|อัปเกรด|เลือก|ค้นหา|[\d,.]+|[-+])$/.test(l) && normalizeSpecText(l) !== normalizeSpecText(labelPrefix));
+        return meaningful || labelPrefix;
+      };
+
+      // เช็กจากข้อความท้าย value ในช่อง input (เช่น "ชื่อสินค้า - 0", "ชื่อสินค้า - 1")
+      if (inputVal) {
+        const stVal = parseStockFromOptionTexts(inputVal);
+        if (stVal === 0 || stVal === 1) {
+          recordStockAlert(extractNameFromRow(), stVal, 'page', labelPrefix);
+          return;
+        }
+      }
+
+      // เช็กป้ายหรือข้อความเตือนสต็อกที่แสดงในแถว (เฉพาะคำที่ชัดว่าเป็นสต็อก ไม่ชนเลขจำนวนชิ้น 1 ใน stepper)
+      const stockEls = Array.from(rowEl.querySelectorAll('span, div, p, small, b, strong')).filter(el => {
+        if (OC.isOwnHelperElement(el) || el.children.length > 0) return false;
+        const t = (el.innerText || '').trim();
+        if (!t || t.length > 90) return false;
+        return /(?:สต็อก|สต๊อก|คงเหลือ|เหลือ\s*[01]\s*ชิ้น|สินค้าหมด|หมดสต็อก|หมดสต๊อก|out\s*of\s*stock|\bstock\s*[:：]?\s*[01]\b)/i.test(t);
+      });
+      for (const el of stockEls) {
+        const st = parseStockFromOptionTexts(el.innerText || '');
+        if (st === 0 || st === 1) {
+          recordStockAlert(extractNameFromRow(), st, 'page', labelPrefix);
+          return;
+        }
+      }
+    };
+
+    for (const cat of categories) {
+      try {
+        const slot = findComponentSlotRow(cat);
+        if (slot?.rowEl) inspectRow(slot.rowEl, cat);
+      } catch (_) {}
+    }
+
+    try {
+      const extraRows = findAdditionalProductRows();
+      for (const r of extraRows) {
+        if (r?.rowEl) inspectRow(r.rowEl, 'สินค้าเพิ่มเติม');
+      }
+    } catch (_) {}
+  }
+
+  function hasKbBundleShortcut(sellerNote) {
+    const text = String(sellerNote || '').trim();
+    if (!text) return false;
+    return /(?:^|[\s,;/|(])\+\s*(?:KBสี|Kสี|KB)(?=$|[\s,;/|)+.\-])/i.test(text);
+  }
+
+  function buildEffectiveUpgrades(order) {
+    const base = Array.isArray(order?.upgrades) ? order.upgrades.slice() : [];
+    if (hasKbBundleShortcut(order?.sellerNote)) {
+      const alreadyHasBundle = base.some(u => {
+        const nm = normalizeSpecText(u?.name || '');
+        const bc = normalizeSpecText(u?.barcode || '');
+        return nm.includes('ihc-102') || nm.includes('gaming bundle kit v.2') || bc.includes('ihc-102');
+      });
+      if (!alreadyHasBundle) {
+        base.push({
+          category: 'ADDITIONAL',
+          name: 'IHC-102',
+          barcode: 'IHC-102',
+          quantity: 1,
+          unitPrice: 0,
+          forcePrice: 0,
+          isAdditional: true,
+          fromShortcut: '+KB'
+        });
+      }
+    }
+    return base;
   }
 
   async function selectUpgradeDropdownOption(inputEl, productName, barcode) {
@@ -2159,6 +2321,10 @@
           if (bestScore >= 24) {
             const clickTarget = best.closest?.('[role="option"], li, [class*="option"], [class*="item"], button') || best;
             const targetToClick = (clickTarget !== inputEl && !clickTarget.contains?.(inputEl)) ? clickTarget : best;
+            const detectedStock = parseStockFromOptionTexts(best.innerText || '', best.parentElement?.innerText || '');
+            if (detectedStock === 0 || detectedStock === 1) {
+              recordStockAlert(best.innerText || cleanFullName, detectedStock, 'dropdown');
+            }
             targetToClick.scrollIntoView({ behavior: 'instant', block: 'nearest' });
             await delay(40);
             triggerRealClick(targetToClick);
@@ -2701,7 +2867,10 @@
 
       usedAdditionalEls.add(targetRow.searchEl);
       const selected = await selectUpgradeDropdownOption(targetRow.searchEl, name, barcode);
-      if (!selected) {
+      if (typeof item?.forcePrice === 'number') {
+        await delay(120);
+        fillRowUnitPriceInput(targetRow.rowEl, targetRow.searchEl, item.forcePrice, true);
+      } else if (!selected) {
         const unitPrice = computeFallbackUnitPrice(item);
         const priceFilled = unitPrice > 0 ? fillRowUnitPriceInput(targetRow.rowEl, targetRow.searchEl, unitPrice) : false;
         warnings.push(priceFilled ? 'ใส่ชื่อ+ราคาสินค้าเพิ่มเติม (ไม่มีในรายการ)' : 'หาสินค้าเพิ่มเติมไม่เจอ');
@@ -2928,18 +3097,27 @@
     }
 
     // ขั้นตอน 3: กรอกข้อมูลเซ็ตคอมพิวเตอร์ (หรือจัดสเปคเอง DIY) จำนวนชุด และราคา
+    activeStockAlerts = [];
+    if (Array.isArray(order.admetaStockAlerts)) {
+      for (const alert of order.admetaStockAlerts) {
+        if (alert && alert.name && (alert.stock === 0 || alert.stock === 1)) {
+          recordStockAlert(alert.name, alert.stock, 'admeta', alert.category || '');
+        }
+      }
+    }
+    const effectiveUpgrades = buildEffectiveUpgrades(order);
     console.info('[OneClick IU] order upgrades payload:', {
       sbCode: order.sbCode || '',
       specMode: order.specMode || 'preset',
       baseIncome: order.baseIncome || '',
       upgradeTotalDelta: order.upgradeTotalDelta || 0,
       income: order.income || '',
-      upgrades: order.upgrades || []
+      upgrades: effectiveUpgrades
     });
 
     if (isDiyMode) {
-      if (Array.isArray(order.upgrades) && order.upgrades.length > 0) {
-        const diyWarnings = await applyDiySpecItems(order.upgrades);
+      if (effectiveUpgrades.length > 0) {
+        const diyWarnings = await applyDiySpecItems(effectiveUpgrades);
         if (diyWarnings.length > 0) {
           warnings.push(...diyWarnings);
         }
@@ -2958,9 +3136,9 @@
         warnings.push('ไม่พบรหัสเซต');
       }
 
-      // เพิ่มรายการอัปเกรด / ซื้อเพิ่ม / ทดแทนจาก Admeta SpecBuddy (ถ้ามีเลข SB)
-      if (Array.isArray(order.upgrades) && order.upgrades.length > 0) {
-        const upgradeWarnings = await applyOrderUpgrades(order.upgrades);
+      // เพิ่มรายการอัปเกรด / ซื้อเพิ่ม / ทดแทนจาก Admeta SpecBuddy หรือคีย์ลัด +KB จากหมายเหตุผู้ขาย
+      if (effectiveUpgrades.length > 0) {
+        const upgradeWarnings = await applyOrderUpgrades(effectiveUpgrades);
         if (upgradeWarnings.length > 0) {
           warnings.push(...upgradeWarnings);
         }
@@ -3005,9 +3183,19 @@
       }
     }
 
+    // สแกนแถวสเปคบนหน้า IU เพิ่มเติมเพื่อจับรายการที่แสดงสต็อก 0 (หมด) หรือ 1 (ใกล้หมด)
+    scanPageLowStockItems();
+    const stockAlerts = activeStockAlerts.map(({ category, name, stock, level, source }) => ({ category, name, stock, level, source }));
+    const outOfStockCount = stockAlerts.filter(a => a.stock === 0).length;
+    const lowStockCount = stockAlerts.filter(a => a.stock === 1).length;
+    if (outOfStockCount > 0) warnings.push(`สินค้าหมด ${outOfStockCount} รายการ`);
+    if (lowStockCount > 0) warnings.push(`สต็อกใกล้หมด ${lowStockCount} รายการ`);
+
     return {
       hasTaxInvoice: hasTax && Boolean(taxResult?.opened),
-      warnings
+      warnings,
+      stockAlerts,
+      addedKbBundle: effectiveUpgrades.some(u => u?.fromShortcut === '+KB')
     };
   }
 
@@ -3149,6 +3337,106 @@
   let saveReturnWatcherAttached = false;
   let saveReturnPending = false;
 
+  function clearIuStockRowHighlights() {
+    try {
+      document.querySelectorAll('[data-oc-stock-badge="1"]').forEach(el => el.remove());
+      document.querySelectorAll('[data-oc-stock-highlight]').forEach(el => {
+        el.removeAttribute('data-oc-stock-highlight');
+        el.style.backgroundColor = '';
+        el.style.border = '';
+        el.style.borderRadius = '';
+        el.style.padding = '';
+        el.style.marginBottom = '';
+        el.style.color = '';
+        el.style.fontWeight = '';
+      });
+    } catch (_) {}
+  }
+
+  function applyIuStockRowHighlights(stockAlerts) {
+    clearIuStockRowHighlights();
+    if (!Array.isArray(stockAlerts) || stockAlerts.length === 0) return;
+
+    const shortToIuSlot = {
+      CPU: 'CPU',
+      MB: 'MAINBOARD',
+      MAINBOARD: 'MAINBOARD',
+      VGA: 'GRAPHIC CARD',
+      GPU: 'GRAPHIC CARD',
+      'GRAPHIC CARD': 'GRAPHIC CARD',
+      RAM: 'MEMORY',
+      MEMORY: 'MEMORY',
+      SSD: 'STORAGE',
+      HDD: 'STORAGE',
+      'M.2': 'STORAGE',
+      STORAGE: 'STORAGE',
+      PSU: 'POWER SUPPLY',
+      'POWER SUPPLY': 'POWER SUPPLY',
+      CASE: 'CASE',
+      COOLER: 'COOLING SYSTEM',
+      CS: 'COOLING SYSTEM',
+      'COOLING SYSTEM': 'COOLING SYSTEM',
+      MONITOR: 'MONITOR',
+      ACC: 'ACCESSORY',
+      ACCESSORY: 'ACCESSORY'
+    };
+
+    const styleRow = (rowEl, labelEl, inputEl, stock) => {
+      if (!rowEl || rowEl.getAttribute('data-oc-stock-highlight') === '0') return;
+      const isOut = stock === 0;
+      rowEl.setAttribute('data-oc-stock-highlight', String(stock));
+      rowEl.style.backgroundColor = isOut ? '#fef2f2' : '#fefce8';
+      rowEl.style.border = isOut ? '1.5px solid #fca5a5' : '1.5px solid #facc15';
+      rowEl.style.borderRadius = '10px';
+      rowEl.style.padding = '8px 10px';
+      rowEl.style.marginBottom = '6px';
+
+      if (inputEl && !OC.isOwnHelperElement(inputEl)) {
+        inputEl.setAttribute('data-oc-stock-highlight', String(stock));
+        inputEl.style.border = isOut ? '1px solid #f87171' : '1px solid #facc15';
+        inputEl.style.backgroundColor = '#ffffff';
+        inputEl.style.color = isOut ? '#7f1d1d' : '#78350f';
+        inputEl.style.fontWeight = '600';
+      }
+
+      if (labelEl && labelEl.parentElement && !rowEl.querySelector('[data-oc-stock-badge="1"]')) {
+        const badge = document.createElement('span');
+        badge.dataset.oneClickHelper = '1';
+        badge.setAttribute('data-oc-stock-badge', '1');
+        badge.style.cssText = isOut
+          ? 'display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:1px 8px;border-radius:999px;background:#fee2e2;border:1px solid #fca5a5;color:#b91c1c;font-size:11px;font-weight:700;vertical-align:middle;'
+          : 'display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:1px 8px;border-radius:999px;background:#fef08a;border:1px solid #facc15;color:#854d0e;font-size:11px;font-weight:700;vertical-align:middle;';
+        badge.textContent = isOut ? '● สินค้าหมด (สต็อก 0)' : '● ใกล้หมด (เหลือ 1 ชิ้น)';
+        labelEl.insertAdjacentElement('afterend', badge);
+      }
+    };
+
+    const extraRows = findAdditionalProductRows();
+    for (const alert of stockAlerts) {
+      if (!alert || (alert.stock !== 0 && alert.stock !== 1)) continue;
+      const slotName = shortToIuSlot[String(alert.category || '').toUpperCase()] || '';
+      let matched = false;
+      if (slotName) {
+        const slot = findComponentSlotRow(slotName) || findDiySlotRow(slotName);
+        if (slot?.rowEl) {
+          styleRow(slot.rowEl, slot.labelEl, slot.originalInput || slot.searchEl, alert.stock);
+          matched = true;
+        }
+      }
+      if (!matched && alert.name && extraRows.length > 0) {
+        const targetNorm = normalizeSpecText(alert.name);
+        const extraMatch = extraRows.find(r => {
+          const val = normalizeSpecText(r.searchEl?.value || r.searchEl?.innerText || r.rowEl?.innerText || '');
+          return val && (val.includes(targetNorm) || targetNorm.includes(val));
+        });
+        if (extraMatch?.rowEl) {
+          const extraLabel = extraMatch.rowEl.querySelector('label, span, div');
+          styleRow(extraMatch.rowEl, extraLabel, extraMatch.searchEl, alert.stock);
+        }
+      }
+    }
+  }
+
   function removeIuSummaryCard() {
     const old = document.getElementById('oc-iu-summary-card');
     if (old) old.remove();
@@ -3159,10 +3447,15 @@
     if (!document.body || !order) return;
 
     const warnings = Array.isArray(summary?.warnings) ? summary.warnings.filter(Boolean) : [];
+    const stockAlerts = Array.isArray(summary?.stockAlerts) ? summary.stockAlerts : [];
+    applyIuStockRowHighlights(stockAlerts);
+    const outOfStockItems = stockAlerts.filter(a => a && a.stock === 0);
+    const lowStockItems = stockAlerts.filter(a => a && a.stock === 1);
+    const hasOutOfStock = outOfStockItems.length > 0;
     const hasWarnings = warnings.length > 0;
-    const accent = hasWarnings ? '#e65100' : '#00897b';
-    const bgTint = hasWarnings ? '#fff8f1' : '#f0fdf9';
-    const upgradesCount = Array.isArray(order.upgrades) ? order.upgrades.length : 0;
+    const accent = hasOutOfStock ? '#dc2626' : (hasWarnings ? '#e65100' : '#00897b');
+    const bgTint = hasOutOfStock ? '#fef2f2' : (hasWarnings ? '#fff8f1' : '#f0fdf9');
+    const upgradesCount = (Array.isArray(order.upgrades) ? order.upgrades.length : 0) + (summary?.addedKbBundle ? 1 : 0);
     const modeLabel = order.specMode === 'diy' ? 'จัดสเปกเอง (DIY)' : (order.setName || 'โปรคอมเซต');
     const vatLabel = summary?.hasTaxInvoice
       ? (order.taxInvoice?.isCompany ? 'VAT นิติบุคคล' : 'VAT บุคคลธรรมดา')
@@ -3229,9 +3522,28 @@
       : '';
     const sbBadge = order.sbCode
       ? `<a href="${esc(sbHref)}" target="_blank" rel="noopener noreferrer" title="คลิกเพื่อเปิดสเปค ${esc(order.sbCode)} บน Admeta" style="background:#e0f2fe;color:#0369a1;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;text-decoration:none;border:1px solid #bae6fd;">🔗 ${esc(order.sbCode)}</a>`
-      : '';
+      : (order.setName
+        ? `<button type="button" id="oc-iu-open-admeta-btn" title="คลิกเพื่อเปิดโปร ${esc(order.setName)} ใน Admeta" style="background:#e0f2fe;color:#0369a1;padding:1px 8px;border-radius:999px;font-weight:700;font-size:11px;border:1px solid #bae6fd;cursor:pointer;line-height:1.4;">Admeta</button>`
+        : '');
     const vatBadge = vatLabel
       ? `<span style="background:#ede9fe;color:#5b21b6;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;">${esc(vatLabel)}</span>`
+      : '';
+
+    const kbShortcutBadge = summary?.addedKbBundle
+      ? `<span style="background:#dcfce7;color:#166534;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;border:1px solid #86efac;">⌨️ +KB (IHC-102)</span>`
+      : '';
+
+    const renderStockCategoryChips = (items, badgeBg, badgeColor) => items.map(i => {
+      const label = i.category || i.name;
+      return `<span title="${esc(i.name || label)}" style="display:inline-block;background:${badgeBg};color:${badgeColor};padding:1px 6px;border-radius:5px;font-size:11px;font-weight:700;margin-left:4px;vertical-align:middle;">${esc(label)}</span>`;
+    }).join('');
+
+    const outOfStockBlock = outOfStockItems.length > 0
+      ? `<div style="margin-top:5px;padding:5px 8px;border-radius:7px;background:#fef2f2;border:1px solid #fca5a5;color:#b91c1c;font-size:11.5px;font-weight:700;line-height:1.6;">🔴 สินค้าหมด (${outOfStockItems.length}):${renderStockCategoryChips(outOfStockItems, '#fee2e2', '#991b1b')}</div>`
+      : '';
+
+    const lowStockBlock = lowStockItems.length > 0
+      ? `<div style="margin-top:5px;padding:5px 8px;border-radius:7px;background:#fefce8;border:1px solid #facc15;color:#a16207;font-size:11.5px;font-weight:700;line-height:1.6;">🟡 ใกล้หมด (${lowStockItems.length}):${renderStockCategoryChips(lowStockItems, '#fef08a', '#854d0e')}</div>`
       : '';
 
     const cleanSellerNote = String(order.sellerNote || '').replace(/\s+/g, ' ').trim();
@@ -3255,6 +3567,7 @@
           <strong style="font-size:12.5px;">${esc(order.orderId || '-')}</strong>
           ${sbBadge}
           ${vatBadge}
+          ${kbShortcutBadge}
         </div>
         <button type="button" id="oc-iu-summary-close" style="border:none;background:transparent;color:#6b7280;font-size:16px;line-height:1;cursor:pointer;padding:0 2px;">×</button>
       </div>
@@ -3263,6 +3576,8 @@
         ${order.income ? ` • <strong>฿${esc(order.income)}</strong>${priceBreakdown}` : ''}
       </div>
       ${sellerNoteLine}
+      ${outOfStockBlock}
+      ${lowStockBlock}
       ${statusLine}
     `;
 
@@ -3293,6 +3608,23 @@
             }
           }, 1500);
         } catch (_) {}
+      });
+    }
+    const openAdmetaBtn = card.querySelector('#oc-iu-open-admeta-btn');
+    if (openAdmetaBtn && order.setName) {
+      openAdmetaBtn.addEventListener('click', async () => {
+        try {
+          if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+            await chrome.runtime.sendMessage({
+              type: 'OC_OPEN_ADMETA_PRESET',
+              presetCode: order.setName
+            });
+          } else {
+            window.open('https://admeta.me/admin/spec-builder-v2', '_blank', 'noopener,noreferrer');
+          }
+        } catch (_) {
+          window.open('https://admeta.me/admin/spec-builder-v2', '_blank', 'noopener,noreferrer');
+        }
       });
     }
     const closeBtn = card.querySelector('#oc-iu-summary-close');

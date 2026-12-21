@@ -437,6 +437,7 @@
       if (/^[x×]\s*\d{1,2}\s*ชิ้น?$/i.test(t) || /^\d{1,2}\s*ชิ้น$/.test(t)) continue;
       if (/^\d{6,16}(?:\/\d{1,3})?$/.test(t)) continue;
       if (/^(?:เปลี่ยน|ลบ|เพิ่ม|ฟรี|ทดแทน|รวมในเซต|อัปเกรดแล้ว|ชิ้น|บาท)$/.test(t)) continue;
+      if (/^[:：\-–—\s]*(?:สินค้าหมด|หมดสต็อก|หมดสต๊อก|ของหมด|ไม่มีของ|ไม่พร้อมส่ง|หมด|out\s*of\s*stock|sold\s*out|(?:สต็อก|สต๊อก|คงเหลือ|เหลือ|stock)\s*[:：]?\s*\d+(?:\s*ชิ้น)?)\s*$/i.test(t)) continue;
       if (/^(?:●|•)?\s*(?:Case\s*Fan|Gaming\s*Gear|CPU|Mainboard|MB|VGA|GPU|RAM|MEMORY|Storage|SSD|HDD|M\.2|PSU|CASE|Cooler|CS|Cooling|Cooling System|Monitor|Accessory)\s*:?$/i.test(t)) continue;
       if (/^(?:ปักหมุด|นครนายก\s*\d+\s*ชิ้น|LGA\d+|AM[45]|DDR[45]|Micro-ATX|ATX|Mini-ITX)$/i.test(t)) continue;
 
@@ -601,10 +602,114 @@
     return '';
   }
 
+  function parseStockFromAdmetaRow(rowEl) {
+    if (!rowEl) return null;
+    let lowest = null;
+    const consider = (val) => {
+      if (val !== 0 && val !== 1) return;
+      if (lowest === null || val < lowest) lowest = val;
+    };
+
+    const parseText = (raw) => {
+      const t = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (!t || t.length > 120) return null;
+      // ข้าม badge จำนวนชิ้นที่สั่ง เช่น "x 1 ชิ้น", "× 1" และราคา "฿..."
+      if (/^[x×]\s*\d+/i.test(t) || /^฿/.test(t)) return null;
+      if (/(?:สินค้าหมด|หมดสต็อก|หมดสต๊อก|ของหมด|ไม่มีของ|ไม่พร้อมส่ง|out\s*of\s*stock|sold\s*out)/i.test(t)) {
+        return 0;
+      }
+      if (/^หมด$/i.test(t)) return 0;
+      const mLabel = t.match(/(?:สต็อก|สต๊อก|คงเหลือ|เหลือ|ว่าง|พร้อมส่ง|stock)\s*[:：]?\s*([01])(?:\s*(?:ชิ้น|ตัว|ชุด|ใบ))?(?!\d)/i);
+      if (mLabel) return Number(mLabel[1]);
+      return null;
+    };
+
+    const candidates = Array.from(rowEl.querySelectorAll('span, div, p, small, b, strong, badge'));
+    for (const el of candidates) {
+      if (isNonVisibleCodeTag(el) || !isElementVisible(el)) continue;
+      if (el.closest?.('button')) continue;
+      if (isStrikethrough(el) || isInsideReplacedFromText(el, rowEl)) continue;
+
+      const dataStock = el.getAttribute?.('data-stock');
+      if (dataStock !== null && dataStock !== undefined && /^\s*[01]\s*$/.test(dataStock)) {
+        consider(Number(dataStock.trim()));
+      }
+      const titleAttr = el.getAttribute?.('title') || el.getAttribute?.('aria-label') || '';
+      if (titleAttr) consider(parseText(titleAttr));
+
+      // เช็กเฉพาะ leaf หรือ container เล็กๆ ที่มีลูกไม่เกิน 2 ตัว เพื่อไม่ชนข้อความทั้งแถว
+      if ((el.children || []).length <= 2) {
+        const txt = getElText(el);
+        consider(parseText(txt));
+      }
+      if (lowest === 0) return 0;
+    }
+    return lowest;
+  }
+
+  function extractStockItemInfoFromAdmetaRow(rowEl, existingDetail = null) {
+    const rawText = getElText(rowEl, true);
+    const knownCatRegex = /(?:^|\n|\s)(?:●|•)?\s*(Case\s*Fan|Gaming\s*Gear|CPU|Mainboard|MB|VGA|GPU|RAM|MEMORY|Storage|SSD|HDD|M\.2|PSU|CASE|Cooler|CS|Cooling|Monitor|Accessory)\b/i;
+    const catMatch = rawText.match(knownCatRegex);
+    const rawCat = existingDetail?.category || (catMatch ? catMatch[1].toUpperCase() : '');
+    const shortCat = mapCategoryToIuSlot(rawCat, existingDetail?.name || '') || rawCat || '';
+
+    const junkRe = /^[:：\-–—\s]*(?:สินค้าหมด|หมดสต็อก|หมดสต๊อก|ของหมด|ไม่มีของ|ไม่พร้อมส่ง|หมด|out\s*of\s*stock|sold\s*out|(?:สต็อก|สต๊อก|คงเหลือ|เหลือ|stock)\s*[:：]?\s*\d+(?:\s*ชิ้น)?)\s*$/i;
+    let name = existingDetail?.name || '';
+    if (!name || junkRe.test(name)) {
+      const detail = extractRowDetails(rowEl, null);
+      if (detail?.name && !junkRe.test(detail.name)) {
+        name = detail.name;
+      }
+    }
+
+    // Fallback กรณีแถวของหมดบน Admeta ขีดฆ่าชื่อสินค้าเดิมไว้ (ไม่มีข้อความ active) -> ดึงชื่อสินค้าจากข้อความทั้งแถวแทน
+    if (!name || junkRe.test(name)) {
+      const fallbackCandidates = [];
+      const walker = document.createTreeWalker(rowEl, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) {
+        const parent = node.parentElement;
+        if (!parent || isNonVisibleCodeTag(parent) || parent.closest?.('button')) continue;
+        const t = (node.textContent || '')
+          .replace(/^(?:เดิม|เปลี่ยนจาก)\s*:\s*/i, '')
+          .replace(/^(?:CPU|Mainboard|MB|VGA|GPU|GRAPHIC CARD|RAM|MEMORY|SSD|HDD|M\.2|PSU|CASE|CS|COOLING SYSTEM|Cooling|Monitor)\s*:\s*/i, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!t || t.length < 6 || t.length > 260) continue;
+        if (junkRe.test(t)) continue;
+        if (/^\d{6,16}(?:\/\d{1,3})?$/.test(t)) continue;
+        if (/^[+\-−]?\s*฿?\s*[\d,]+(?:\.\d{1,2})?\s*(?:บาท|\.-)?$/.test(t.replace(/\s+/g, ''))) continue;
+        if (/^(?:เปลี่ยน|ลบ|เพิ่ม|ฟรี|ทดแทน|รวมในเซต|อัปเกรดแล้ว|ไม่มีสินค้าในเซต.*)$/i.test(t)) continue;
+        fallbackCandidates.push(t);
+      }
+      if (fallbackCandidates.length > 0) {
+        fallbackCandidates.sort((a, b) => b.length - a.length);
+        name = fallbackCandidates[0];
+      }
+    }
+
+    if (!name || junkRe.test(name)) {
+      name = shortCat ? 'ไม่มีสินค้าในสเปกตั้งต้น' : '';
+    }
+    return { category: shortCat, name };
+  }
+
   function extractUpgradesFromAdmetaPage() {
     const isDiy = isDiySpecPage();
     const presetCode = isDiy ? '' : extractPresetCodeFromAdmetaPage();
     const upgrades = [];
+    const stockAlerts = [];
+    const seenStockKeys = new Set();
+    const pushStockAlert = (name, stock, category = '') => {
+      const cleanName = String(name || '').replace(/\s+/g, ' ').trim();
+      const cleanCat = String(category || '').trim().toUpperCase();
+      if (!cleanName || (stock !== 0 && stock !== 1)) return;
+      const key = `${cleanCat}|${cleanName.toLowerCase()}`;
+      if (seenStockKeys.has(key)) return;
+      seenStockKeys.add(key);
+      stockAlerts.push({ category: cleanCat, name: cleanName, stock, level: stock === 0 ? 'out' : 'low', source: 'admeta' });
+    };
     const seenNames = new Set();
     const usedDiyMainSlots = new Set();
     const diyMainSlotSet = new Set([
@@ -641,11 +746,23 @@
       if (!matchedRow || seenRows.has(matchedRow)) continue;
       seenRows.add(matchedRow);
 
-      // ในโหมดชุดโปร เอาเฉพาะแถวที่มีการเปลี่ยน/อัปเกรด/ทดแทน; ในโหมด DIY เอาทุกแถวที่มีสินค้า
-      if (!isDiy && !isChangedOrAddedSpecRow(matchedRow)) continue;
+      // เช็กสถานะสต็อก 0/1 ของทุกชิ้นในสเปค (รวมทั้งชิ้นส่วนตั้งต้นของโปรคอมเซตและชิ้นที่อัปเกรด/DIY)
+      const rowStock = parseStockFromAdmetaRow(matchedRow);
+      const changedOrAdded = isDiy || isChangedOrAddedSpecRow(matchedRow);
+      if (!changedOrAdded) {
+        if (rowStock === 0 || rowStock === 1) {
+          const stockInfo = extractStockItemInfoFromAdmetaRow(matchedRow, null);
+          if (stockInfo.name) pushStockAlert(stockInfo.name, rowStock, stockInfo.category);
+        }
+        continue;
+      }
 
       const detail = extractRowDetails(matchedRow, null);
       if (!detail) continue;
+      if (rowStock === 0 || rowStock === 1) {
+        const stockInfo = extractStockItemInfoFromAdmetaRow(matchedRow, detail);
+        if (stockInfo.name) pushStockAlert(stockInfo.name, rowStock, stockInfo.category || detail.category);
+      }
 
       if (isDiy) {
         // ชิ้นแรกของหมวดหลักใส่ช่องหลัก, ชิ้นที่ 2 ของหมวดซ้ำหรือ Case Fan/Gaming Gear/ACCESSORY -> + เพิ่มสินค้าเพิ่มเติม
@@ -791,11 +908,16 @@
         detail.isAdditional = true;
         seenNames.add(detail.name);
         upgrades.push(detail);
+        const accStock = parseStockFromAdmetaRow(matchedRow);
+        if (accStock === 0 || accStock === 1) {
+          const stockInfo = extractStockItemInfoFromAdmetaRow(matchedRow, detail);
+          if (stockInfo.name) pushStockAlert(stockInfo.name, accStock, stockInfo.category || 'ACCESSORY');
+        }
       }
     }
 
     const totalDelta = isDiy ? 0 : upgrades.reduce((sum, u) => sum + (Number(u.priceDelta) || 0), 0);
-    return { specMode: isDiy ? 'diy' : 'preset', presetCode, upgrades, totalDelta };
+    return { specMode: isDiy ? 'diy' : 'preset', presetCode, upgrades, totalDelta, stockAlerts };
   }
 
   async function waitForElement(finderFn, timeoutMs = 15000, intervalMs = 200) {
@@ -1141,8 +1263,8 @@
         }
       }
 
-      const { specMode, presetCode, upgrades, totalDelta } = extracted;
-      console.info('[OneClick Admeta]', { sbCode: cleanSb, specMode, presetCode, totalDelta, upgrades });
+      const { specMode, presetCode, upgrades, totalDelta, stockAlerts = [] } = extracted;
+      console.info('[OneClick Admeta]', { sbCode: cleanSb, specMode, presetCode, totalDelta, upgrades, stockAlerts });
       try {
         if (typeof chrome !== 'undefined' && chrome.storage?.local) {
           await chrome.storage.local.set({
@@ -1154,6 +1276,7 @@
               changeBtnCount: Array.from(document.querySelectorAll('button')).filter(isChangeButton).length,
               totalDelta,
               count: upgrades.length,
+              stockAlerts,
               upgrades: upgrades.map(u => ({
                 category: u.category,
                 isAdditional: Boolean(u.isAdditional),
@@ -1165,10 +1288,196 @@
           });
         }
       } catch (_) {}
-      await report({ ok: true, specMode, presetCode: presetCode || '', upgrades, totalDelta });
+      await report({ ok: true, specMode, presetCode: presetCode || '', upgrades, totalDelta, stockAlerts });
     } catch (err) {
       console.error('[OneClick Admeta] error:', err);
       await report({ ok: false, error: `เกิดข้อผิดพลาดที่ Admeta: ${err?.message || 'unknown'}` });
+    }
+  }
+
+  async function runAdmetaPresetStockJob(job) {
+    const cleanPreset = String(job?.presetCode || '').trim().toUpperCase();
+    const admetaJobId = job?.admetaJobId || '';
+    const orderId = job?.orderId || '';
+    const oneClickJobId = job?.oneClickJobId || null;
+
+    const reportProgress = (step) => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+          chrome.runtime.sendMessage({
+            type: 'OC_ADMETA_PROGRESS',
+            admetaJobId,
+            orderId,
+            oneClickJobId,
+            step
+          }).catch(() => {});
+        }
+      } catch (_) {}
+    };
+
+    const isOpenOnly = job?.mode === 'preset-open';
+    const reportDone = async (stockAlerts = []) => {
+      if (isOpenOnly) {
+        try {
+          if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+            await chrome.runtime.sendMessage({
+              type: 'OC_ADMETA_RESULT',
+              admetaJobId,
+              sbCode: '',
+              orderId: '',
+              oneClickJobId: null,
+              ok: false,
+              mode: 'preset-open',
+              specMode: 'preset',
+              presetCode: cleanPreset,
+              upgrades: [],
+              totalDelta: 0,
+              stockAlerts: []
+            });
+          }
+        } catch (_) {}
+        return;
+      }
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+          await chrome.runtime.sendMessage({
+            type: 'OC_ADMETA_RESULT',
+            admetaJobId,
+            sbCode: '',
+            orderId,
+            oneClickJobId,
+            ok: true,
+            mode: 'preset-stock',
+            specMode: 'preset',
+            presetCode: cleanPreset,
+            upgrades: [],
+            totalDelta: 0,
+            stockAlerts
+          });
+        }
+      } catch (_) {}
+    };
+
+    try {
+      if (!cleanPreset) {
+        await reportDone([]);
+        return;
+      }
+
+      // รอให้หน้า Admeta โหลดเสร็จ
+      await waitForElement(() => {
+        if (isLoginPage()) return true;
+        const t = getElText(document.body);
+        return t.includes('จัดสเปกคอมพิวเตอร์') || t.includes('ค้นหาและเลือกสเปกคอมพิวเตอร์ตั้งต้น') || document.querySelectorAll('input').length > 0;
+      }, 10000, 200);
+
+      if (isLoginPage()) {
+        await reportDone([]);
+        return;
+      }
+
+      // ถ้ามีสเปกเดิมค้างอยู่และมีปุ่ม "เลือกสเปกใหม่" ให้กดเปิดช่องค้นหาก่อน
+      const reselectBtn = Array.from(document.querySelectorAll('button')).find(b => {
+        if (!isElementVisible(b)) return false;
+        const t = getElText(b);
+        return t.includes('เลือกสเปกใหม่') || t.includes('เลือกสเปคใหม่');
+      });
+      if (reselectBtn) {
+        triggerRealClick(reselectBtn);
+        await delay(300);
+      }
+
+      reportProgress(`กำลังค้นหาโปร ${cleanPreset} บน Admeta...`);
+
+      // หาช่องค้นหาใน Section 1 ("ค้นหาและเลือกสเปกคอมพิวเตอร์ตั้งต้น")
+      const findPresetSearchInput = () => {
+        const sec1 = findSectionContainer('ค้นหาและเลือกสเปกคอมพิวเตอร์ตั้งต้น');
+        const roots = [sec1, document.body].filter(Boolean);
+        for (const root of roots) {
+          const inputs = Array.from(root.querySelectorAll('input')).filter(inp => {
+            if (!isTextSearchInput(inp)) return false;
+            const ph = String(inp.placeholder || '').toLowerCase();
+            if (ph.includes('รหัส ปณ') || ph.includes('ตำบล') || ph.includes('คุณสมชาย') || ph.includes('08x')) return false;
+            const r = typeof inp.getBoundingClientRect === 'function' ? inp.getBoundingClientRect() : { top: 0 };
+            return r.top < 520;
+          });
+          if (inputs.length > 0) {
+            const preferred = inputs.find(i => /สเปก|สเปค|โปร|ค้นหา|search|code|preset/i.test(i.placeholder || ''));
+            return preferred || inputs[0];
+          }
+        }
+        return null;
+      };
+
+      const searchInput = await waitForElement(findPresetSearchInput, 6000, 200);
+      if (!searchInput) {
+        await reportDone([]);
+        return;
+      }
+
+      searchInput.focus();
+      setReactInputValue(searchInput, cleanPreset);
+      await delay(300);
+
+      // หาตัวเลือกโปรคอมเซตที่ตรงกับรหัสเซตแล้วคลิก
+      const presetRe = new RegExp(`\\b${escapeRegex(cleanPreset)}\\b`, 'i');
+      const matchedOption = await waitForElement(() => {
+        const els = Array.from(document.querySelectorAll('button, li, [role="option"], div')).filter(el => {
+          if (el === searchInput || el.contains?.(searchInput) || !isElementVisible(el)) return false;
+          if (isNonVisibleCodeTag(el)) return false;
+          const t = getElText(el);
+          if (!t || t.length > 260 || !presetRe.test(t)) return false;
+          if (t.includes('ค้นหาและเลือกสเปกคอมพิวเตอร์ตั้งต้น') || t.includes('ปรับแต่งและอัปเกรดชิ้นส่วน')) return false;
+          const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : { width: 0, height: 0 };
+          return r.width >= 120 && r.height >= 24 && r.height <= 140;
+        });
+        if (els.length === 0) return null;
+        // เลือก element ที่เล็กที่สุด (leaf/card ของรายการนั้น)
+        els.sort((a, b) => getElText(a).length - getElText(b).length);
+        return els[0];
+      }, 6000, 200);
+
+      if (!matchedOption) {
+        await reportDone([]);
+        return;
+      }
+
+      triggerRealClick(matchedOption);
+      if (isOpenOnly) {
+        await reportDone([]);
+        return;
+      }
+      reportProgress(`กำลังสแกนสต็อก ${cleanPreset} บน Admeta...`);
+
+      // รอให้ Section 2 โหลดแถวชิ้นส่วนตั้งต้นครบและนิ่ง
+      await waitForElement(() => {
+        const changeBtns = Array.from(document.querySelectorAll('button')).filter(isChangeButton);
+        return changeBtns.length >= 3;
+      }, 7000, 200);
+
+      let lastCount = -1;
+      let stable = 0;
+      let extracted = { stockAlerts: [] };
+      const stabStart = Date.now();
+      while (Date.now() - stabStart < 2500) {
+        await delay(250);
+        extracted = extractUpgradesFromAdmetaPage();
+        const cnt = Array.from(document.querySelectorAll('button')).filter(isChangeButton).length;
+        if (cnt === lastCount && cnt >= 3) {
+          stable += 1;
+          if (stable >= 2) break;
+        } else {
+          lastCount = cnt;
+          stable = 1;
+        }
+      }
+
+      const stockAlerts = Array.isArray(extracted.stockAlerts) ? extracted.stockAlerts : [];
+      console.info('[OneClick Admeta Preset Stock]', { presetCode: cleanPreset, stockAlerts });
+      await reportDone(stockAlerts);
+    } catch (err) {
+      console.warn('[OneClick Admeta Preset Stock] skipped due to error:', err);
+      await reportDone([]);
     }
   }
 
@@ -1182,10 +1491,17 @@
       if (hasStartedAdmetaJob) return;
       try {
         const resp = await chrome.runtime.sendMessage({ type: 'OC_GET_ADMETA_JOB' });
-        if (resp && resp.job && resp.job.sbCode) {
-          hasStartedAdmetaJob = true;
-          await runAdmetaSbJob(resp.job);
-          return;
+        if (resp && resp.job) {
+          if ((resp.job.mode === 'preset-stock' || resp.job.mode === 'preset-open') && resp.job.presetCode) {
+            hasStartedAdmetaJob = true;
+            await runAdmetaPresetStockJob(resp.job);
+            return;
+          }
+          if (resp.job.sbCode) {
+            hasStartedAdmetaJob = true;
+            await runAdmetaSbJob(resp.job);
+            return;
+          }
         }
       } catch (_) {}
       if (attempt < 4) await delay(300);

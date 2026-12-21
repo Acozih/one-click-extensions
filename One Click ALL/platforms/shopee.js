@@ -426,7 +426,11 @@
     });
   }
 
-  function waitForAdmetaResult(admetaJobId, sbCode, oneClickJobId, orderId) {
+  function waitForAdmetaResult(admetaJobId, sbCode, oneClickJobId, orderId, extraOpts = {}) {
+    const mode = extraOpts.mode || 'sb';
+    const presetCode = extraOpts.presetCode || '';
+    const isPresetStock = mode === 'preset-stock';
+    const waitMs = isPresetStock ? 22000 : ADMETA_WAIT_TIMEOUT_MS;
     return new Promise((resolve) => {
       let settled = false;
       let timeoutId = null;
@@ -479,14 +483,18 @@
       } catch (_) {}
 
       timeoutId = setTimeout(() => {
-        finish({ ok: false, error: `โหลด ${sbCode} บน Admeta ไม่ทัน (38 วิ)` });
-      }, ADMETA_WAIT_TIMEOUT_MS);
+        finish(isPresetStock
+          ? { ok: true, mode: 'preset-stock', stockAlerts: [] }
+          : { ok: false, error: `โหลด ${sbCode} บน Admeta ไม่ทัน (38 วิ)` });
+      }, waitMs);
 
       Promise.resolve()
         .then(() => chrome.runtime.sendMessage({
           type: 'OC_FETCH_ADMETA_SB',
           admetaJobId,
-          sbCode,
+          sbCode: sbCode || '',
+          presetCode,
+          mode,
           oneClickJobId: oneClickJobId || null,
           orderId: orderId || ''
         }))
@@ -512,7 +520,36 @@
   }
 
   async function fetchAdmetaUpgradesBeforeSend(orderPayload, setStatus, { oneClickJobId } = {}) {
-    if (!orderPayload.sbCode) return { ok: true };
+    if (!orderPayload.sbCode) {
+      const presetCode = String(orderPayload.setName || '').trim();
+      if (!presetCode || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+        return { ok: true };
+      }
+      let shouldCheckStock = true;
+      try {
+        const stData = await chrome.storage.local.get('ocSettings');
+        if (stData?.ocSettings?.checkPresetStockWithoutSb === false) {
+          shouldCheckStock = false;
+        }
+      } catch (_) {}
+      if (!shouldCheckStock) return { ok: true };
+
+      const admetaJobId = `adm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      if (typeof setStatus === 'function') {
+        setStatus(`⏳ กำลังเช็กสต็อก ${presetCode} บน Admeta...`, '#0277bd');
+      }
+      const stockRes = await waitForAdmetaResult(
+        admetaJobId,
+        '',
+        oneClickJobId,
+        orderPayload.orderId || '',
+        { mode: 'preset-stock', presetCode }
+      );
+      if (stockRes && Array.isArray(stockRes.stockAlerts) && stockRes.stockAlerts.length > 0) {
+        orderPayload.admetaStockAlerts = stockRes.stockAlerts;
+      }
+      return { ok: true };
+    }
     if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
       const errMsg = 'ไม่สามารถติดต่อ Background Service ได้';
       await reportOneClickErrorOnce(oneClickJobId, orderPayload.orderId || '', errMsg);
@@ -546,6 +583,7 @@
     const totalDelta = shouldAddDelta ? (Number(res.totalDelta) || 0) : 0;
     orderPayload.specMode = specMode;
     orderPayload.upgrades = upgrades;
+    orderPayload.admetaStockAlerts = Array.isArray(res.stockAlerts) ? res.stockAlerts : [];
     orderPayload.upgradeTotalDelta = totalDelta;
     orderPayload.baseIncome = orderPayload.income;
 
