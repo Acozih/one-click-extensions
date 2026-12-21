@@ -619,7 +619,7 @@
         return 0;
       }
       if (/^หมด$/i.test(t)) return 0;
-      const mLabel = t.match(/(?:สต็อก|สต๊อก|คงเหลือ|เหลือ|ว่าง|พร้อมส่ง|stock)\s*[:：]?\s*([01])(?:\s*(?:ชิ้น|ตัว|ชุด|ใบ))?(?!\d)/i);
+      const mLabel = t.match(/(?:สต็อก|สต๊อก|คงเหลือ|เหลือ|ว่าง|พร้อมส่ง|stock|มี)\s*[:：]?\s*([01])(?:\s*(?:ชิ้น|ตัว|ชุด|ใบ))?(?!\d)/i);
       if (mLabel) return Number(mLabel[1]);
       return null;
     };

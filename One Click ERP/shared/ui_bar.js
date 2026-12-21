@@ -216,7 +216,8 @@
       specMode,
       admetaFetched: true,
       admetaUpgradesCount: rawItems.length,
-      upgradeTotalDelta: Number(res.totalDelta) || 0
+      upgradeTotalDelta: Number(res.totalDelta) || 0,
+      admetaStockAlerts: Array.isArray(res.stockAlerts) ? res.stockAlerts : []
     };
 
     if (specMode === 'diy') {

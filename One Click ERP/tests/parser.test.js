@@ -1854,6 +1854,40 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
     assert.strictEqual(IHC.formFiller.hasExistingOrderFormData(), false, 'Clean form should paste immediately');
   });
 
+  // 34. Stock alerts (out-of-stock 0 & low-stock 1) mapped from Admeta and rendered in IU summary card
+  await runTest('34. Admeta stockAlerts (out-of-stock & low-stock) render red/amber alert blocks in IU summary card', () => {
+    const { IHC } = createBaseEnv();
+    const mapped = IHC.uiBar.applyAdmetaResultToOrder(
+      { firstName: 'ทดสอบ', channel: 'Facebook', sbCode: 'SB-2612-08999', totalAmount: '16,489' },
+      {
+        ok: true,
+        sbCode: 'SB-2612-08999',
+        specMode: 'preset',
+        presetCode: 'DEC26-001',
+        upgrades: [],
+        totalDelta: 0,
+        stockAlerts: [
+          { category: 'CASE', name: 'CASE DARKFLASH', stock: 0, level: 'out', source: 'admeta' },
+          { category: 'SSD', name: 'M.2 KINGSTON NV3 500GB', stock: 1, level: 'low', source: 'admeta' }
+        ]
+      }
+    );
+    assert.strictEqual(mapped.admetaStockAlerts.length, 2);
+
+    IHC.formFiller.renderIuVerificationSummary(
+      mapped,
+      ['สินค้าหมด 1 รายการ', 'สต็อกใกล้หมด 1 รายการ'],
+      mapped.admetaStockAlerts
+    );
+    const card = document.getElementById('erp-iu-summary-card');
+    assert.ok(card, 'Summary card should exist');
+    assert.ok(card.innerHTML.includes('สินค้าหมด (1)'), 'Should show out-of-stock block');
+    assert.ok(card.innerHTML.includes('CASE'), 'Should show CASE chip');
+    assert.ok(card.innerHTML.includes('ใกล้หมด (1)'), 'Should show low-stock block');
+    assert.ok(card.innerHTML.includes('SSD'), 'Should show SSD chip');
+    assert.ok(card.style.cssText.includes('#dc2626'), 'Card border should turn red for out-of-stock');
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 })();

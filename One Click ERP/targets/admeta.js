@@ -719,10 +719,82 @@
     };
   }
 
+  function parseStockFromAdmetaRow(rowEl) {
+    if (!rowEl) return null;
+    let lowest = null;
+    const consider = (val) => {
+      if (val !== 0 && val !== 1) return;
+      if (lowest === null || val < lowest) lowest = val;
+    };
+
+    const parseText = (raw) => {
+      const t = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (!t || t.length > 120) return null;
+      if (/^[x×]\s*\d+/i.test(t) || /^฿/.test(t)) return null;
+      if (/(?:สินค้าหมด|หมดสต็อก|หมดสต๊อก|ของหมด|ไม่มีของ|ไม่พร้อมส่ง|out\s*of\s*stock|sold\s*out)/i.test(t)) {
+        return 0;
+      }
+      if (/^หมด$/i.test(t)) return 0;
+      const mLabel = t.match(/(?:สต็อก|สต๊อก|คงเหลือ|เหลือ|ว่าง|พร้อมส่ง|stock)\s*[:：]?\s*([01])(?:\s*(?:ชิ้น|ตัว|ชุด|ใบ))?(?!\d)/i);
+      if (mLabel) return Number(mLabel[1]);
+      return null;
+    };
+
+    const candidates = Array.from(rowEl.querySelectorAll('span, div, p, small, b, strong, badge'));
+    for (const el of candidates) {
+      if (isNonVisibleCodeTag(el) || !isElementVisible(el)) continue;
+      if (el.closest?.('button')) continue;
+      if (isStrikethrough(el) || isInsideReplacedFromText(el, rowEl)) continue;
+
+      const dataStock = el.getAttribute?.('data-stock');
+      if (dataStock !== null && dataStock !== undefined && /^\s*[01]\s*$/.test(dataStock)) {
+        consider(Number(dataStock.trim()));
+      }
+      const titleAttr = el.getAttribute?.('title') || el.getAttribute?.('aria-label') || '';
+      if (titleAttr) consider(parseText(titleAttr));
+
+      if ((el.children || []).length <= 2) {
+        consider(parseText(getElText(el)));
+      }
+      if (lowest === 0) return 0;
+    }
+    return lowest;
+  }
+
+  function extractStockItemInfoFromAdmetaRow(rowEl, existingDetail = null) {
+    const rawText = getElText(rowEl, true);
+    const knownCatRegex = /(?:^|\n|\s)(?:●|•)?\s*(Case\s*Fan|Gaming\s*Gear|CPU|Mainboard|MB|VGA|GPU|RAM|MEMORY|Storage|SSD|HDD|M\.2|PSU|CASE|Cooler|CS|Cooling|Monitor|Accessory)\b/i;
+    const catMatch = rawText.match(knownCatRegex);
+    const rawCat = existingDetail?.category || (catMatch ? catMatch[1].toUpperCase() : '');
+    const shortCat = mapCategoryToIuSlot(rawCat, existingDetail?.name || '') || rawCat || '';
+
+    const junkRe = /^[:：\-–—\s]*(?:สินค้าหมด|หมดสต็อก|หมดสต๊อก|ของหมด|ไม่มีของ|ไม่พร้อมส่ง|หมด|out\s*of\s*stock|sold\s*out|(?:สต็อก|สต๊อก|คงเหลือ|เหลือ|stock)\s*[:：]?\s*\d+(?:\s*ชิ้น)?)\s*$/i;
+    let name = existingDetail?.name || '';
+    if (!name || junkRe.test(name)) {
+      const detail = extractRowDetails(rowEl, null);
+      if (detail?.name && !junkRe.test(detail.name)) name = detail.name;
+    }
+    if (!name || junkRe.test(name)) {
+      name = shortCat ? 'ไม่มีสินค้าในสเปกตั้งต้น' : '';
+    }
+    return { category: shortCat, name };
+  }
+
   function extractUpgradesFromAdmetaPage() {
     const isDiy = isDiySpecPage();
     const presetCode = isDiy ? '' : extractPresetCodeFromAdmetaPage();
     const upgrades = [];
+    const stockAlerts = [];
+    const seenStockKeys = new Set();
+    const pushStockAlert = (name, stock, category = '') => {
+      const cleanName = String(name || '').replace(/\s+/g, ' ').trim();
+      const cleanCat = String(category || '').trim().toUpperCase();
+      if (!cleanName || (stock !== 0 && stock !== 1)) return;
+      const key = `${cleanCat}|${cleanName.toLowerCase()}`;
+      if (seenStockKeys.has(key)) return;
+      seenStockKeys.add(key);
+      stockAlerts.push({ category: cleanCat, name: cleanName, stock, level: stock === 0 ? 'out' : 'low', source: 'admeta' });
+    };
     const seenNames = new Set();
     const usedDiyMainSlots = new Set();
     const diyMainSlotSet = new Set([
@@ -757,9 +829,20 @@
       if (!matchedRow || seenRows.has(matchedRow)) continue;
       seenRows.add(matchedRow);
 
-      if (!isDiy && !isChangedOrAddedSpecRow(matchedRow)) continue;
+      const rowStock = parseStockFromAdmetaRow(matchedRow);
+      if (!isDiy && !isChangedOrAddedSpecRow(matchedRow)) {
+        if (rowStock === 0 || rowStock === 1) {
+          const stInfo = extractStockItemInfoFromAdmetaRow(matchedRow, null);
+          pushStockAlert(stInfo.name, rowStock, stInfo.category);
+        }
+        continue;
+      }
 
       const detail = extractRowDetails(matchedRow, null);
+      if (rowStock === 0 || rowStock === 1) {
+        const stInfo = extractStockItemInfoFromAdmetaRow(matchedRow, detail);
+        pushStockAlert(stInfo.name, rowStock, stInfo.category);
+      }
       if (!detail) continue;
 
       if (isDiy) {
@@ -894,6 +977,11 @@
 
     for (const matchedRow of leafAccRows) {
       const detail = extractRowDetails(matchedRow, 'ACCESSORY');
+      const accStock = parseStockFromAdmetaRow(matchedRow);
+      if (accStock === 0 || accStock === 1) {
+        const stInfo = extractStockItemInfoFromAdmetaRow(matchedRow, detail);
+        pushStockAlert(stInfo.name, accStock, stInfo.category || 'ACCESSORY');
+      }
       if (detail && !seenNames.has(detail.name)) {
         detail.isAdditional = true;
         seenNames.add(detail.name);
@@ -902,7 +990,7 @@
     }
 
     const totalDelta = isDiy ? 0 : upgrades.reduce((sum, u) => sum + (Number(u.priceDelta) || 0), 0);
-    return { specMode: isDiy ? 'diy' : 'preset', presetCode, upgrades, totalDelta };
+    return { specMode: isDiy ? 'diy' : 'preset', presetCode, upgrades, totalDelta, stockAlerts };
   }
 
   async function waitForElement(finderFn, timeoutMs = 15000, intervalMs = 200) {
@@ -1210,9 +1298,9 @@
         }
       }
 
-      const { specMode, presetCode, upgrades, totalDelta } = extracted;
+      const { specMode, presetCode, upgrades, totalDelta, stockAlerts = [] } = extracted;
       const billing = extractBillingAndCustomerFromAdmeta();
-      await report({ ok: true, specMode, presetCode: presetCode || '', upgrades, totalDelta, billing });
+      await report({ ok: true, specMode, presetCode: presetCode || '', upgrades, totalDelta, stockAlerts, billing });
     } catch (err) {
       console.error('[OneClick ERP Admeta] error:', err);
       await report({ ok: false, error: `เกิดข้อผิดพลาดที่ Admeta: ${err?.message || 'unknown'}` });
