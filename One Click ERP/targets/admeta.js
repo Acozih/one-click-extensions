@@ -176,7 +176,7 @@
   function isDiySpecPage() {
     try {
       const pathAndHash = `${window.location?.pathname || ''} ${window.location?.hash || ''}`.toLowerCase();
-      if (pathAndHash.includes('spec-builder-diy')) return true;
+      if (pathAndHash.includes('spec-builder-diy') || pathAndHash.includes('/admin/spec-diy')) return true;
       if (pathAndHash.includes('spec-builder-v2') && getElText(document.body).includes('ปรับแต่งและอัปเกรดชิ้นส่วน')) {
         return false;
       }
@@ -937,7 +937,7 @@
       const isOnDiyRoute = () => {
         try {
           const pathAndHash = `${window.location?.pathname || ''} ${window.location?.hash || ''}`.toLowerCase();
-          return pathAndHash.includes('spec-builder-diy');
+          return pathAndHash.includes('spec-builder-diy') || pathAndHash.includes('/admin/spec-diy');
         } catch (_) {
           return false;
         }
@@ -1482,9 +1482,10 @@
     return { matched: false, tambon: '', amphoe: '', province: '' };
   }
 
-  async function fillAdmetaCustomerCardFromClipboard(btn) {
-    const defaultLabel = btn.dataset.defaultLabel || 'วางข้อมูลลูกค้า';
+  async function fillAdmetaCustomerCard(parsed, btn = null) {
+    const defaultLabel = btn?.dataset?.defaultLabel || 'วางข้อมูลลูกค้า';
     const setBtnState = (label, bg, resetMs = 0) => {
+      if (!btn) return;
       btn.textContent = label;
       btn.style.background = bg;
       clearTimeout(btn._resetTimer);
@@ -1497,27 +1498,19 @@
       }
     };
 
-    let clipText = '';
-    try {
-      clipText = await navigator.clipboard.readText();
-    } catch (_) {
-      setBtnState('อ่าน Clipboard ไม่ได้', '#dc2626', 2500);
-      return;
-    }
-
-    const parsed = parseCustomerClipboardText(clipText);
     if (!parsed || (!parsed.name && !parsed.phone && !parsed.address && !parsed.deposit && !parsed.shirtSize)) {
       setBtnState('ไม่พบข้อมูลลูกค้าในคลิปบอร์ด', '#d97706', 2500);
-      return;
+      return { ok: false, error: 'ไม่พบข้อมูลลูกค้า' };
     }
 
     const found = findCustomerCardContainer();
     if (!found) {
       setBtnState('ไม่พบกล่องข้อมูลลูกค้า', '#dc2626', 2500);
-      return;
+      return { ok: false, error: 'ไม่พบกล่องข้อมูลลูกค้าบนหน้า Admeta' };
     }
 
     const { card } = found;
+    card.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
     setBtnState('กำลังวาง...', '#0284c7');
 
     const findControlByLabel = (labelText) => {
@@ -1608,12 +1601,37 @@
     } else {
       setBtnState('วางข้อมูลแล้ว', '#16a34a', 2000);
     }
+    return { ok: true, postalMatched };
+  }
+
+  async function fillAdmetaCustomerCardFromClipboard(btn) {
+    let parsed = null;
+    try {
+      const clipText = await navigator.clipboard.readText();
+      parsed = parseCustomerClipboardText(clipText);
+    } catch (_) {}
+
+    // Fallback: ดึงจากข้อมูลลูกค้าที่เพิ่งกดปุ่มบน Zaapi (อายุไม่เกิน 30 นาที)
+    if (!parsed || (!parsed.name && !parsed.phone && !parsed.address && !parsed.deposit && !parsed.shirtSize)) {
+      try {
+        const storageKey = global.IHC_EXT?.STORAGE_KEYS?.COPIED_CUSTOMER_FOR_ADMETA || 'erpCopiedCustomerForAdmeta';
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          const data = await chrome.storage.local.get(storageKey);
+          const saved = data?.[storageKey];
+          if (saved && (Date.now() - (Number(saved.copiedAt) || 0)) <= 30 * 60 * 1000) {
+            parsed = saved;
+          }
+        }
+      } catch (_) {}
+    }
+
+    return fillAdmetaCustomerCard(parsed, btn);
   }
 
   function ensureAdmetaCustomerPasteButton() {
     if (typeof document === 'undefined' || !document.body) return;
     const path = String(window.location?.pathname || '').toLowerCase();
-    if (!path.includes('/admin/spec-builder')) {
+    if (!path.includes('/admin/spec-builder') && !path.includes('/admin/spec-diy')) {
       const old = document.getElementById(PASTE_CUST_BTN_ID);
       if (old) old.remove();
       return;
@@ -1677,10 +1695,27 @@
     }
   }
 
+  let admetaMsgListenerAttached = false;
+  function initAdmetaCustomerMessageListener() {
+    if (admetaMsgListenerAttached) return;
+    if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return;
+    admetaMsgListenerAttached = true;
+    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (!msg || msg.type !== 'ERP_FILL_ADMETA_CUSTOMER') return false;
+      (async () => {
+        const btn = document.getElementById(PASTE_CUST_BTN_ID);
+        const res = await fillAdmetaCustomerCard(msg.customer || null, btn);
+        sendResponse(res);
+      })();
+      return true;
+    });
+  }
+
   let hasStartedAdmetaJob = false;
 
   async function init() {
     initAdmetaCustomerPasteObserver();
+    initAdmetaCustomerMessageListener();
     if (hasStartedAdmetaJob) return;
     if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
     for (let attempt = 0; attempt < 5; attempt++) {

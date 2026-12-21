@@ -1791,6 +1791,42 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
     assert.strictEqual(r3.postalCode, '83110');
   });
 
+  // 32. Zaapi "คัดลอกลูกค้า" button extracts raw customer address bubble & saves to storage for Admeta
+  await runTest('32. Zaapi copy customer button extracts raw customer bubble (no order/SB) and saves formatted text', async () => {
+    const rawCustomerBubble = {
+      tagName: 'DIV',
+      innerText: 'วัฒนศักดิ์ อื๊ดเหล็ง 0991928244\nร้าน ธีรภัทร์ ค้าส่ง 24 หมู่ 9 ต.หนองตาคง อ.โป่งน้ำร้อน จ.จันทบุรี 22140',
+      children: [],
+      style: {},
+      closest: () => null,
+      contains: (other) => other === rawCustomerBubble,
+      getBoundingClientRect: () => ({ left: 420, top: 260, width: 320, height: 64, right: 740, bottom: 324 })
+    };
+
+    const { IHC, storageData } = createBaseEnv({
+      querySelectorAll: (sel) => (sel === 'div, p, span' ? [rawCustomerBubble] : [])
+    });
+
+    const entry = IHC.zaapi.findLatestCustomerInfoEntry();
+    assert.ok(entry && entry.info, 'Should detect raw customer info bubble without order summary');
+    assert.strictEqual(entry.info.name, 'วัฒนศักดิ์ อื๊ดเหล็ง');
+    assert.strictEqual(entry.info.phone, '0991928244');
+    assert.strictEqual(entry.info.postalCode, '22140');
+    assert.ok(entry.info.formattedText.includes('ลูกค้า: วัฒนศักดิ์ อื๊ดเหล็ง 0991928244'));
+    assert.ok(entry.info.formattedText.includes('ที่อยู่:'));
+
+    const bar = IHC.uiBar.renderOrderBar({
+      parsedOrders: [],
+      customerEntry: entry,
+      onCopyCustomer: async () => IHC.uiBar.copyCustomerInfoForAdmeta(entry.info)
+    });
+    assert.ok(bar.children[1].innerHTML.includes('btn-copy-customer-info'), 'Capsule bar should render คัดลอกลูกค้า button');
+
+    await IHC.uiBar.copyCustomerInfoForAdmeta(entry.info);
+    assert.ok(storageData.erpCopiedCustomerForAdmeta, 'Should save copied customer info to chrome.storage.local');
+    assert.strictEqual(storageData.erpCopiedCustomerForAdmeta.phone, '0991928244');
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 })();

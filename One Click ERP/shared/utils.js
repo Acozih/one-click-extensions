@@ -11,6 +11,7 @@
     ACTIVE_FORM_TAB: 'activeIhcFormTab',
     ERP_SETTINGS: 'erpSettings',
     ADMETA_RESULTS: 'erpAdmetaResults',
+    COPIED_CUSTOMER_FOR_ADMETA: 'erpCopiedCustomerForAdmeta',
     COLLAPSE_CHAT_COPY: 'collapse_chat_order_copy',
     COLLAPSE_FORM_PASTE: 'collapse_chat_form_paste',
     POS_CHAT_COPY: 'pos_chat_order_copy',

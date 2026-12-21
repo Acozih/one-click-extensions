@@ -540,20 +540,120 @@
     }
   }
 
+  async function copyCustomerInfoForAdmeta(info) {
+    if (!info || !info.formattedText) {
+      setStatusMessage(
+        '<span style="color:#d32f2f; font-weight:bold;">ไม่พบข้อมูลลูกค้า/ที่อยู่ในแชทนี้</span>',
+        'ไม่พบข้อมูลลูกค้า/ที่อยู่ในแชทนี้'
+      );
+      scheduleStatusReset(3500);
+      return false;
+    }
+
+    const text = info.formattedText;
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch (_) {}
+
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = Boolean(document.execCommand('copy'));
+        ta.remove();
+      } catch (_) {}
+    }
+
+    try {
+      const storageKey = STORAGE_KEYS.COPIED_CUSTOMER_FOR_ADMETA || 'erpCopiedCustomerForAdmeta';
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        await chrome.storage.local.set({
+          [storageKey]: {
+            ...info,
+            copiedAt: Date.now()
+          }
+        });
+      }
+    } catch (_) {}
+
+    const label = normalizeThai(info.name || info.phone || 'ข้อมูลลูกค้า');
+
+    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+      setStatusMessage(
+        `<span style="color:#0277bd; font-weight:bold;">กำลังส่งวางลง Admeta: ${escapeHtml(label)}...</span>`,
+        `กำลังส่งวางลง Admeta: ${label}`
+      );
+      try {
+        const resp = await new Promise((resolve) => {
+          chrome.runtime.sendMessage(
+            { type: 'ERP_PASTE_CUSTOMER_TO_OPEN_ADMETA', customer: info },
+            (r) => {
+              if (chrome.runtime?.lastError) {
+                resolve({ ok: false, error: chrome.runtime.lastError.message });
+              } else {
+                resolve(r || { ok: false });
+              }
+            }
+          );
+        });
+
+        if (resp && resp.ok) {
+          const msg = resp.postalMatched === false
+            ? `วางลง Admeta แล้ว (เช็กตำบล/ปณ.): ${label}`
+            : `วางลง Admeta แล้ว: ${label}`;
+          const color = resp.postalMatched === false ? '#d97706' : '#047857';
+          setStatusMessage(`<span style="color:${color}; font-weight:bold;">${escapeHtml(msg)}</span>`, msg);
+          scheduleStatusReset(4000);
+          return true;
+        }
+        if (resp && resp.notFound) {
+          const msg = 'คัดลอกแล้ว (ไม่พบแท็บ Admeta ที่เปิดอยู่)';
+          setStatusMessage(`<span style="color:#d97706; font-weight:bold;">${escapeHtml(msg)}</span>`, msg);
+          scheduleStatusReset(4500);
+          return true;
+        }
+        const errMsg = `คัดลอกแล้ว (${resp?.error || 'วางลง Admeta ไม่สำเร็จ'})`;
+        setStatusMessage(`<span style="color:#d97706; font-weight:bold;">${escapeHtml(errMsg)}</span>`, errMsg);
+        scheduleStatusReset(5000);
+        return true;
+      } catch (_) {}
+    }
+
+    setStatusMessage(
+      `<span style="color:#047857; font-weight:bold;">คัดลอกลูกค้าแล้ว: ${escapeHtml(label)}</span>`,
+      `คัดลอกข้อมูลลูกค้าแล้ว: ${label}`
+    );
+    scheduleStatusReset(3000);
+    return true;
+  }
+
   function renderOrderBar({
     containerId = 'chat-order-helper-box',
     posStorageKey = STORAGE_KEYS.POS_CHAT_COPY,
     collapseStorageKey = STORAGE_KEYS.COLLAPSE_CHAT_COPY,
     parsedOrders = [],
+    customerEntry = null,
     onSingleClick = null,
     onPickOrder = null,
+    onCopyCustomer = null,
+    onHoverCustomer = null,
     onHoverOrder = null,
     onLeaveOrder = null
   }) {
     activeContainerId = containerId;
     const existingBox = document.getElementById(containerId);
 
-    const signature = `${EXT_VERSION}|` + parsedOrders
+    const custSig = customerEntry?.info
+      ? `${customerEntry.info.name || ''}:${customerEntry.info.phone || ''}:${customerEntry.info.postalCode || ''}`
+      : '';
+    const signature = `${EXT_VERSION}|C:${custSig}|` + parsedOrders
       .map(o => `${o.index}:${o.data.firstName || o.data.contactName}:${o.data.totalAmount}:${o.data.sbCode || ''}:${o.data.fingerprint || ''}`)
       .join('|');
 
@@ -656,11 +756,19 @@
       `;
     }
 
+    const copyCustTitle = customerEntry?.info
+      ? normalizeThai(`ส่งข้อมูลลูกค้าไปวางหน้า Admeta ที่เปิดอยู่: ${customerEntry.info.name || ''} ${customerEntry.info.phone || ''}`).trim()
+      : 'ส่งข้อมูลลูกค้าล่าสุดในแชทไปวางหน้า Admeta ที่เปิดอยู่';
+    const copyCustBtnHtml = (typeof onCopyCustomer === 'function')
+      ? `<button id="btn-copy-customer-info" type="button" title="${escapeHtml(copyCustTitle)}" style="background:#f8fafc; color:#0f172a; border:1px solid #cbd5e1; padding:4px 10px; border-radius:18px; font-weight:700; font-size:12px; cursor:pointer; line-height:1.25; opacity:${customerEntry ? '1' : '0.65'};">วางลง Admeta</button>`
+      : '';
+
     contentWrap.innerHTML = `
       <button id="btn-copy-chat-order" type="button" data-fp="${escapeHtml(latestFp)}" data-base-label="${escapeHtml(latestBaseLabel)}" data-base-title="${escapeHtml(latestBaseTitle)}" title="${escapeHtml(latestBaseTitle)}" style="background:#00897b; color:#fff; border:none; padding:5px 13px; border-radius:18px; font-weight:700; font-size:12.5px; cursor:pointer; line-height:1.25;">
         ⚡ ${escapeHtml(latestBaseLabel)}
       </button>
       ${dropdownBtnHtml}
+      ${copyCustBtnHtml}
       ${dropdownMenuHtml}
       <div id="chat-helper-status" style="display:none; position:absolute; top:calc(100% + 8px); left:50%; transform:translateX(-50%); background:#ffffff; border:1px solid #cbd5e1; border-radius:999px; padding:4px 12px; font-size:12px; font-weight:600; color:#334155; box-shadow:0 4px 12px rgba(15,23,42,0.14); max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; z-index:999999;"></div>
     `;
@@ -728,6 +836,25 @@
       }
     }
 
+    const copyCustBtn = container.querySelector('#btn-copy-customer-info');
+    if (copyCustBtn && typeof onCopyCustomer === 'function') {
+      copyCustBtn.onclick = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeDropdown();
+        if (typeof onLeaveOrder === 'function') onLeaveOrder(null);
+        await onCopyCustomer();
+      };
+      copyCustBtn.onmouseenter = () => {
+        copyCustBtn.style.background = '#f1f5f9';
+        if (typeof onHoverCustomer === 'function') onHoverCustomer();
+      };
+      copyCustBtn.onmouseleave = () => {
+        copyCustBtn.style.background = '#f8fafc';
+        if (typeof onLeaveOrder === 'function') onLeaveOrder(null);
+      };
+    }
+
     const pickBtns = Array.from(container.querySelectorAll('.btn-pick-chat-order'));
     for (const btn of pickBtns) {
       const idx = parseInt(btn.getAttribute('data-idx'), 10);
@@ -761,6 +888,7 @@
     renderOrderBar,
     removeBar,
     applyAdmetaResultToOrder,
+    copyCustomerInfoForAdmeta,
     dispatchOrderToForm,
     updateAutoPasteStatusUI,
     refreshCompletedBadges,

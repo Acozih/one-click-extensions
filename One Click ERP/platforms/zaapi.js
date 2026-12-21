@@ -1452,6 +1452,150 @@
     } catch (_) {}
   }
 
+  // ==================== ดึงข้อมูลลูกค้าล่าสุดในแชทสำหรับคัดลอกไปวางบน Admeta ====================
+  function formatCustomerClipboardText(info) {
+    if (!info) return '';
+    const lines = [];
+    if (info.deposit) {
+      const depNum = parseFloat(String(info.deposit).replace(/[^\d.]/g, ''));
+      const depFmt = Number.isFinite(depNum) && depNum > 0 ? Math.round(depNum).toLocaleString('en-US') : info.deposit;
+      lines.push(`มัดจำ: ฿${depFmt}`);
+    }
+    if (info.shirtSize) {
+      lines.push(`เสื้อ: ${info.shirtSize}`);
+    }
+    const custParts = [info.name, info.phone].filter(Boolean).join(' ').trim();
+    if (custParts) {
+      lines.push(`ลูกค้า: ${custParts}`);
+    }
+    const fullAddr = (info.rawAddress || info.address || '').trim();
+    if (fullAddr) {
+      lines.push(`ที่อยู่: ${fullAddr}`);
+    }
+    return lines.join('\n');
+  }
+
+  function extractCustomerInfoForAdmeta(bubbleText) {
+    const cleaned = normalizeThai(bubbleText || '');
+    if (!cleaned) return null;
+
+    const mainPart = cleaned.split(
+      /\n\s*(?:ที่อยู่ออกใบกำกับภาษี|ที่อยู่ใบกำกับภาษี|ข้อมูลออกใบกำกับภาษี|ข้อมูลใบกำกับภาษี|ขอออกใบกำกับภาษี|ขอใบกำกับภาษี|ออกใบกำกับภาษี|ใบกำกับภาษีเต็มรูปแบบ|ใบกำกับภาษี|VAT|TAX\s*INVOICE)(?:\s*:?\s*\n|\s*:\s*)/i
+    )[0] || cleaned;
+
+    const lines = mainPart
+      .split('\n')
+      .map(l => stripZaapiUiMeta(l))
+      .filter(l => l && !isZaapiUiMetaLine(l));
+
+    if (lines.length === 0) return null;
+
+    let deposit = '';
+    let shirtSize = '';
+    for (const line of lines) {
+      if (!deposit && /^มัดจำ\s*:/i.test(line)) {
+        const dm = line.match(/([\d,]+(?:\.\d+)?)/);
+        if (dm) {
+          const num = parseFloat(dm[1].replace(/,/g, ''));
+          if (Number.isFinite(num) && num > 0) deposit = String(Math.round(num));
+        }
+      }
+      if (!shirtSize && /^(?:เสื้อ|Size|ไซส์|ไซซ์)\s*:?\s*([A-Za-z0-9]+)\s*$/i.test(line)) {
+        const sm = line.match(/^(?:เสื้อ|Size|ไซส์|ไซซ์)\s*:?\s*([A-Za-z0-9]+)\s*$/i);
+        if (sm && sm[1]) shirtSize = sm[1].toUpperCase();
+      }
+    }
+
+    // ลองใช้ extractChatOrderData ก่อน (จัดการทุกเคสชื่อ/ที่อยู่/เบอร์ได้อย่างแม่นยำ)
+    const parsedOrder = extractChatOrderData(bubbleText);
+    const fullName = normalizeThai(
+      [parsedOrder?.firstName, parsedOrder?.lastName].filter(Boolean).join(' ')
+    ).trim();
+    const phone = String(parsedOrder?.phone || extractPhoneNumber(mainPart) || '').replace(/\D/g, '');
+    const address = normalizeThai(parsedOrder?.address || '').trim();
+    const rawAddress = normalizeThai(parsedOrder?.rawAddress || address || '').trim();
+    const postalCode = normalizeThai(parsedOrder?.postalCode || '').trim();
+    const tambon = normalizeThai(parsedOrder?.tambon || '').trim();
+    const amphoe = normalizeThai(parsedOrder?.amphoe || '').trim();
+    const province = normalizeThai(parsedOrder?.province || '').trim();
+
+    if (!phone && !rawAddress && !fullName) return null;
+
+    const info = {
+      name: fullName,
+      phone,
+      address,
+      rawAddress,
+      tambon,
+      amphoe,
+      province,
+      postalCode,
+      deposit,
+      shirtSize
+    };
+    info.formattedText = formatCustomerClipboardText(info);
+    return info.formattedText ? info : null;
+  }
+
+  function findLatestCustomerInfoEntry() {
+    const minX = window.innerWidth * 0.25;
+    const maxX = window.innerWidth * 0.78;
+
+    const candidates = Array.from(document.querySelectorAll('div, p, span')).filter(el => {
+      if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, [contenteditable="true"], textarea, input')) {
+        return false;
+      }
+      const r = el.getBoundingClientRect();
+      if (r.width < 120 || r.height < 28) return false;
+      if (r.left < minX || r.left > maxX) return false;
+
+      const txt = normalizeThai(el.innerText || '').trim();
+      if (!txt || txt.length > 4500) return false;
+      if (/^You\s*:/.test(txt) || txt.includes('นก (แอดมิน)')) return false;
+      if (
+        txt.includes('ดูทิกเก็ตก่อนหน้า') ||
+        txt.includes('ถูกเปิดอัตโนมัติเมื่อ') ||
+        txt.includes('มอบหมายทิกเก็ต') ||
+        txt.includes('เพิ่มที่อยู่ สำหรับลูกค้ารายนี้') ||
+        txt.includes('ทิกเก็ตนี้ถูกปิดแล้ว') ||
+        txt.includes('เปิดทิกเก็ตอีกครั้ง') ||
+        txt.includes('สร้างทิกเก็ตใหม่') ||
+        /ทิกเก็ต\s*#[A-Z0-9]+\s*ถูกปิดโดย/.test(txt)
+      ) {
+        return false;
+      }
+
+      const hasPhone = Boolean(extractPhoneNumber(txt));
+      if (!hasPhone) return false;
+
+      const hasAddressCue =
+        txt.includes('ที่อยู่') ||
+        /\b\d{5}\b/.test(txt) ||
+        /(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|กรุงเทพ|กทม)/.test(txt) ||
+        /(?:ลูกค้า|ชื่อลูกค้า|ชื่อผู้รับ|ผู้รับ|ชื่อ)\s*:/.test(txt);
+      return hasAddressCue;
+    });
+
+    if (candidates.length === 0) return null;
+
+    const leafCandidates = candidates.filter(el => {
+      const children = candidates.filter(other => other !== el && el.contains(other));
+      return children.length === 0;
+    });
+
+    leafCandidates.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+
+    for (let i = leafCandidates.length - 1; i >= 0; i--) {
+      const el = leafCandidates[i];
+      const text = normalizeThai(el.innerText || '').trim();
+      const info = extractCustomerInfoForAdmeta(text);
+      if (info && (info.phone || info.rawAddress)) {
+        return { el, text, info };
+      }
+    }
+    return null;
+  }
+
   // ==================== ปุ่ม 1Click บนหน้าแชท (ใช้ shared/ui_bar.js) ====================
   function manageChatCopyButton() {
     const uiBar = IHC.uiBar;
@@ -1472,11 +1616,14 @@
       }))
       .filter(item => item.data);
 
+    const customerEntry = findLatestCustomerInfoEntry();
+
     uiBar.renderOrderBar({
       containerId: 'chat-order-helper-box',
       posStorageKey: STORAGE_KEYS.POS_CHAT_COPY,
       collapseStorageKey: STORAGE_KEYS.COLLAPSE_CHAT_COPY,
       parsedOrders,
+      customerEntry,
       onSingleClick: async () => {
         const latestOrders = findAllOrderBubbleEntries()
           .map(entry => extractChatOrderData(entry.text))
@@ -1485,6 +1632,13 @@
       },
       onPickOrder: async (item) => {
         await uiBar.dispatchOrderToForm(item?.data || null, true);
+      },
+      onCopyCustomer: async () => {
+        const fresh = findLatestCustomerInfoEntry();
+        await uiBar.copyCustomerInfoForAdmeta(fresh?.info || customerEntry?.info || null);
+      },
+      onHoverCustomer: () => {
+        if (customerEntry?.el) highlightBubbleElement(customerEntry.el);
       },
       onHoverOrder: (item) => {
         if (item?.el) highlightBubbleElement(item.el);
@@ -1512,6 +1666,9 @@
     extractBulletComponentsFromLines,
     extractUpgradesFromLines,
     extractChatOrderData,
+    formatCustomerClipboardText,
+    extractCustomerInfoForAdmeta,
+    findLatestCustomerInfoEntry,
     highlightBubbleElement,
     clearHighlightedBubble,
     manageChatCopyButton,
