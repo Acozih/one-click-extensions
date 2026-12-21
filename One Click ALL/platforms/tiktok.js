@@ -329,6 +329,7 @@
 
   let jobFallbackSbCode = '';
   let jobFallbackBuyerId = '';
+  let jobFallbackSellerNote = '';
   const reportTiktokErrorOnce = OC.createOneClickErrorReporter();
   const fetchAdmetaBeforeSend = OC.createAdmetaBeforeSend({ reportError: reportTiktokErrorOnce });
   const runPendingTiktokJob = OC.createPendingOneClickRunner({
@@ -336,6 +337,7 @@
     onJobLoaded: (job) => {
       jobFallbackSbCode = String(job?.fallbackSbCode || '').trim().toUpperCase();
       jobFallbackBuyerId = String(job?.fallbackBuyerId || '').trim();
+      jobFallbackSellerNote = String(job?.fallbackSellerNote || '').trim();
     }
   });
 
@@ -365,6 +367,17 @@
       'Seller remark'
     ]);
     return found || jobFallbackSbCode || '';
+  }
+
+  function extractTiktokSellerNote() {
+    const found = OC.extractSellerNoteFromHeadings([
+      'หมายเหตุผู้ขาย',
+      'หมายเหตุของผู้ขาย',
+      'หมายเหตุจากผู้ขาย',
+      'Seller note',
+      'Seller remark'
+    ]);
+    return found || jobFallbackSellerNote || '';
   }
 
   const TIKTOK_ORDER_ID_RE = /(?:หมายเลขคำสั่งซื้อ|รหัสคำสั่งซื้อ|เลขที่คำสั่งซื้อ|Order\s*(?:ID|No\.?))[\s\u200B-\u200D\uFEFF]*[:：#]?[\s\u200B-\u200D\uFEFF]*([0-9]{15,22})/i;
@@ -539,12 +552,15 @@
 
       seenOrderIds.add(orderId);
       const sbMatch = blockText.match(/\b(SB-\d{4}-\d{4,6})\b/i);
+      const sellerNoteMatch = blockText.match(/(?:หมายเหตุ(?:จาก|ของ)?ผู้ขาย|Seller\s*(?:note|remark))\s*[:：]\s*([^\n]+)/i);
+      const rowSellerNote = sellerNoteMatch ? OC.cleanSellerNoteText(sellerNoteMatch[1]) : '';
 
       rows.push({
         orderId,
         cardEl: matchedCard,
         anchorEl,
         sbCode: sbMatch ? sbMatch[1].toUpperCase() : '',
+        sellerNote: rowSellerNote,
         insertAfter: true
       });
     }
@@ -770,7 +786,7 @@
           extraComsetCodes,
           income: extractTiktokPayoutAmount(),
           sbCode: extractTiktokSbCode(),
-          buyerNote: OC.extractBuyerNoteFromHeadings(['ข้อความจากผู้ซื้อ', 'ข้อความของผู้ซื้อ', 'หมายเหตุจากผู้ซื้อ', 'หมายเหตุผู้ซื้อ', 'ข้อความจากลูกค้า', 'Buyer message', 'Buyer note']),
+          sellerNote: extractTiktokSellerNote(),
           quantity: extractTiktokQuantity(),
           taxInvoice: extractTiktokTaxInvoice()
         };

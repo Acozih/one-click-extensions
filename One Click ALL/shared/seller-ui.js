@@ -753,7 +753,7 @@
           sbCode = '',
           quantity = 1,
           taxInvoice = null,
-          buyerNote = ''
+          sellerNote = ''
         } = extracted;
         const cleanExtraComsetCodes = Array.isArray(extraComsetCodes) ? extraComsetCodes.filter(Boolean) : [];
         const now = Date.now();
@@ -798,7 +798,7 @@
           sbCode,
           quantity: Number(quantity) || 1,
           taxInvoice: OC.hasValidTaxInvoice(taxInvoice) ? taxInvoice : null,
-          buyerNote: String(buyerNote || '').trim(),
+          sellerNote: String(sellerNote || '').trim(),
           savedAt: Date.now()
         };
 
@@ -1291,7 +1291,7 @@
     const syncButtons = () => {
       const rows = typeof findOrderRows === 'function' ? findOrderRows() : [];
       for (const row of rows) {
-        const { orderId, cardEl, anchorEl, sbCode = '', insertAfter = true } = row || {};
+        const { orderId, cardEl, anchorEl, sbCode = '', sellerNote = '', insertAfter = true } = row || {};
         if (!orderId || !cardEl || !anchorEl) continue;
         if (cardEl.querySelector(`button[data-oc-inline-order-id="${orderId}"]`)) continue;
 
@@ -1358,7 +1358,8 @@
               orderId,
               orderUrl,
               sbCode: extraPayload.sbCode || sbCode,
-              buyerId: extraPayload.buyerId || ''
+              buyerId: extraPayload.buyerId || '',
+              sellerNote: extraPayload.sellerNote || sellerNote || ''
             });
             if (!resp || !resp.ok) {
               setLocalState({ status: 'error', message: `❌ ${resp?.error || 'เปิดไม่สำเร็จ'}` });

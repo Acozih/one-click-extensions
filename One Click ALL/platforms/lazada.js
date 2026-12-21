@@ -599,12 +599,14 @@
   }
 
   let jobFallbackSbCode = '';
+  let jobFallbackSellerNote = '';
   const reportLazadaErrorOnce = OC.createOneClickErrorReporter();
   const fetchAdmetaBeforeSend = OC.createAdmetaBeforeSend({ reportError: reportLazadaErrorOnce });
   const runPendingLazadaJob = OC.createPendingOneClickRunner({
     reportError: reportLazadaErrorOnce,
     onJobLoaded: (job) => {
       jobFallbackSbCode = String(job?.fallbackSbCode || '').trim().toUpperCase();
+      jobFallbackSellerNote = String(job?.fallbackSellerNote || '').trim();
     }
   });
 
@@ -622,6 +624,18 @@
       'Order Note'
     ]);
     return found || jobFallbackSbCode || '';
+  }
+
+  function extractLazadaSellerNote() {
+    const found = OC.extractSellerNoteFromHeadings([
+      'หมายเหตุของผู้ขาย',
+      'หมายเหตุผู้ขาย',
+      'หมายเหตุจากผู้ขาย',
+      'หมายเหตุการสั่งซื้อ',
+      'Seller Note',
+      'Order Note'
+    ]);
+    return found || jobFallbackSellerNote || '';
   }
 
   function findLazadaOrderListRows() {
@@ -669,6 +683,8 @@
 
       seenOrderIds.add(orderId);
       const sbMatch = cardText.match(/\b(SB-\d{4}-\d{4,6})\b/i);
+      const sellerNoteMatch = cardText.match(/(?:หมายเหตุ(?:จาก|ของ)?ผู้ขาย|หมายเหตุการสั่งซื้อ|Seller\s*Note|Order\s*Note)\s*[:：]\s*([^\n]+)/i);
+      const rowSellerNote = sellerNoteMatch ? OC.cleanSellerNoteText(sellerNoteMatch[1]) : '';
 
       // วางปุ่มไว้ข้างซ้ายของกล่อง "หมายเลขคำสั่งซื้อ" (บริเวณพื้นที่ว่างกลางแถบหัวการ์ด) เพื่อไม่ให้ดันเวลาตกบรรทัดและโดนตัดขอบบน
       let anchorEl = lbl;
@@ -688,6 +704,7 @@
         cardEl: matchedCard,
         anchorEl,
         sbCode: sbMatch ? sbMatch[1].toUpperCase() : '',
+        sellerNote: rowSellerNote,
         insertAfter: false
       });
     }
@@ -770,7 +787,7 @@
           extraComsetCodes,
           income: extractLazadaRetailPrice(),
           sbCode: extractLazadaSbCode(),
-          buyerNote: OC.extractBuyerNoteFromHeadings(['ข้อความจากผู้ซื้อ', 'ข้อความของผู้ซื้อ', 'หมายเหตุจากผู้ซื้อ', 'หมายเหตุของผู้ซื้อ', 'หมายเหตุจากลูกค้า', 'Buyer Note', 'Customer Remarks']),
+          sellerNote: extractLazadaSellerNote(),
           quantity: extractLazadaQuantity(),
           taxInvoice: extractLazadaTaxInvoice()
         };

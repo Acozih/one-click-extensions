@@ -766,6 +766,101 @@
     return '';
   }
 
+  function cleanSellerNoteText(raw, matchedHeading = '') {
+    if (!raw) return '';
+    const emptyNoteRe = /^(?:-|—|–|ไม่มี|ไม่มีข้อมูล|ไม่มีข้อความ|ไม่มีหมายเหตุ|ไม่มีหมายเหตุผู้ขาย|ไม่มีหมายเหตุของผู้ขาย|เพิ่มหมายเหตุ|เพิ่มหมายเหตุผู้ขาย|เพิ่มโน้ต|เพิ่มบันทึก|add\s*note|none|n\/a|no\s*note)$/i;
+    const systemLineRe = /^(?:อัปเด[ตท]ล่าสุด.*|updated(?:\s*(?:at|on))?\s*[:：]?.*|แก้ไข|บันทึก|ยกเลิก|ลบ|เพิ่มบันทึก|เพิ่มหมายเหตุ|เพิ่มหมายเหตุผู้ขาย|เพิ่มโน้ต|หมายเหตุผู้ขาย|หมายเหตุของผู้ขาย|หมายเหตุจากผู้ขาย|หมายเหตุการสั่งซื้อ|หมายเหตุ|โน้ต(?:ของฉัน)?|seller\s*note|seller\s*remark|order\s*note|my\s*note|edit|save|cancel|delete|ขยาย|ย่อ)$/i;
+    const inlineUpdateRe = /(?:อัปเด[ตท]ล่าสุด|updated(?:\s*(?:at|on))?)\s*[:：]?\s*[^\n]*/gi;
+    const sbStripRe = /(?:(?:สเปก|สเปค|spec)\s*[:：]?\s*)?\bSB-\d{4}-\d{4,6}\b/gi;
+
+    let text = String(raw || '').replace(inlineUpdateRe, '\n');
+    const lines = text
+      .split('\n')
+      .map(s => s.replace(/\s+/g, ' ').trim())
+      .map(s => {
+        if (!matchedHeading) return s;
+        const re = new RegExp(`^${matchedHeading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[:：]?\\s*`, 'i');
+        return s.replace(re, '').trim();
+      })
+      .map(s => s.replace(/^(?:หมายเหตุ(?:จาก|ของ)?ผู้ขาย|หมายเหตุการสั่งซื้อ|หมายเหตุ|โน้ต(?:ของฉัน)?|เพิ่มบันทึก|Seller\s*(?:Note|Remark)|Order\s*Note)\s*[:：]\s*/i, '').trim())
+      .map(s => s.replace(sbStripRe, ' ').replace(/^[\s\-–—/:|,•]+|[\s\-–—/:|,•]+$/g, '').replace(/\s+/g, ' ').trim())
+      .filter(s => s && !systemLineRe.test(s) && !emptyNoteRe.test(s));
+
+    const joined = lines.join(' ').replace(/\s+/g, ' ').trim();
+    if (!joined || emptyNoteRe.test(joined)) return '';
+    return joined.slice(0, 800);
+  }
+
+  function extractSellerNoteFromHeadings(headings = []) {
+    if (!Array.isArray(headings) || headings.length === 0) return '';
+    const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const stopCardRe = /หมายเลขคำสั่งซื้อ|รายละเอียดการชำระเงิน|ที่อยู่ในการจัดส่ง|ข้อมูลการขนส่ง|ประวัติการซื้อสินค้า|คำสั่งซื้อใหม่|Order\s*ID|Payment\s*Details/i;
+
+    const headingEls = Array.from(document.querySelectorAll('div, span, p, h1, h2, h3, h4, label, strong')).filter(el => {
+      if (isOwnHelperElement(el) || el.closest('button')) return false;
+      const t = norm(el.innerText || '');
+      if (!t || t.length > 360) return false;
+      if (t.includes('ผู้ซื้อ') || t.includes('buyer') || t.includes('ลูกค้า') || t.includes('customer')) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return false;
+      const matched = headings.some(h => {
+        const hn = norm(h);
+        return t === hn || t === `${hn}:` || t === `${hn}：` || t.startsWith(`${hn}:`) || t.startsWith(`${hn}：`);
+      });
+      if (!matched) return false;
+      const hasNested = Array.from(el.children || []).some(ch => {
+        const ct = norm(ch.innerText || '');
+        return headings.some(h => ct.includes(norm(h))) && ch.getBoundingClientRect().height > 0;
+      });
+      return !hasNested;
+    });
+
+    for (const h of headingEls) {
+      const rawH = (h.innerText || '').replace(/\s+/g, ' ').trim();
+      const matchedHeading = headings.find(hd => norm(rawH).startsWith(norm(hd))) || rawH;
+
+      // 0) หัวข้อกับข้อความอยู่บรรทัดเดียวกัน เช่น "หมายเหตุผู้ขาย: TT261211000001 สเปก SB-2612-08048"
+      const inlineCleaned = cleanSellerNoteText(rawH, matchedHeading);
+      if (inlineCleaned && inlineCleaned.length >= 2) {
+        return inlineCleaned;
+      }
+
+      // 1) เช็ก sibling ถัดไป (รวม textarea/input ถ้ามี)
+      if (h.nextElementSibling && !isOwnHelperElement(h.nextElementSibling)) {
+        const sib = h.nextElementSibling;
+        const sibRaw = sib.value !== undefined && sib.value !== null ? sib.value : (sib.innerText || '');
+        if (!stopCardRe.test(sibRaw)) {
+          const sibCleaned = cleanSellerNoteText(sibRaw, matchedHeading);
+          if (sibCleaned && sibCleaned.length >= 2) {
+            return sibCleaned;
+          }
+        }
+      }
+
+      // 2) ปีนขึ้น parent card ได้ถึง 6 ชั้น
+      let cur = h.parentElement;
+      for (let d = 0; d < 6 && cur && cur !== document.body; d++) {
+        const rawCur = cur.innerText || '';
+        if (stopCardRe.test(rawCur)) break;
+        const cr = cur.getBoundingClientRect();
+        if (cr.height > 360) break;
+
+        const ta = cur.querySelector('textarea');
+        if (ta && !isOwnHelperElement(ta) && ta.value) {
+          const taCleaned = cleanSellerNoteText(ta.value, matchedHeading);
+          if (taCleaned && taCleaned.length >= 2) return taCleaned;
+        }
+
+        const cleaned = cleanSellerNoteText(rawCur, matchedHeading);
+        if (cleaned && cleaned.length >= 2) {
+          return cleaned;
+        }
+        cur = cur.parentElement;
+      }
+    }
+    return '';
+  }
+
   function escapeHtml(str) {
     return String(str ?? '')
       .replace(/&/g, '&amp;')
@@ -790,5 +885,7 @@
   OC.isRecentlySentOrder = isRecentlySentOrder;
   OC.recordSentOrder = recordSentOrder;
   OC.extractBuyerNoteFromHeadings = extractBuyerNoteFromHeadings;
+  OC.cleanSellerNoteText = cleanSellerNoteText;
+  OC.extractSellerNoteFromHeadings = extractSellerNoteFromHeadings;
   OC.escapeHtml = escapeHtml;
 })(window);

@@ -3234,9 +3234,9 @@
       ? `<span style="background:#ede9fe;color:#5b21b6;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;">${esc(vatLabel)}</span>`
       : '';
 
-    const cleanBuyerNote = String(order.buyerNote || '').replace(/\s+/g, ' ').trim();
-    const buyerNoteLine = cleanBuyerNote
-      ? `<div title="${esc(cleanBuyerNote)}" style="margin-top:5px;padding:5px 8px;border-radius:6px;background:#fef9c3;border:1px solid #fde047;color:#854d0e;font-size:11.5px;font-weight:600;line-height:1.45;white-space:normal;word-break:break-word;max-height:110px;overflow-y:auto;">💬 ผู้ซื้อ: "${esc(cleanBuyerNote)}"</div>`
+    const cleanSellerNote = String(order.sellerNote || '').replace(/\s+/g, ' ').trim();
+    const sellerNoteLine = cleanSellerNote
+      ? `<div id="oc-iu-seller-note-box" title="คลิกเพื่อคัดลอกหมายเหตุผู้ขาย" style="margin-top:5px;padding:5px 8px;border-radius:6px;background:#fef9c3;border:1px solid #fde047;color:#854d0e;font-size:11.5px;font-weight:600;line-height:1.45;white-space:normal;word-break:break-word;max-height:110px;overflow-y:auto;cursor:pointer;transition:background 0.15s ease;">📝 หมายเหตุผู้ขาย: "${esc(cleanSellerNote)}"</div>`
       : '';
 
     const deltaNum = Number(order.upgradeTotalDelta) || 0;
@@ -3262,11 +3262,39 @@
         <span>${esc(modeLabel)}</span>
         ${order.income ? ` • <strong>฿${esc(order.income)}</strong>${priceBreakdown}` : ''}
       </div>
-      ${buyerNoteLine}
+      ${sellerNoteLine}
       ${statusLine}
     `;
 
     (targetCol || document.body).appendChild(card);
+    const sellerNoteBox = card.querySelector('#oc-iu-seller-note-box');
+    if (sellerNoteBox && cleanSellerNote) {
+      sellerNoteBox.addEventListener('click', async () => {
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(cleanSellerNote);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = cleanSellerNote;
+            ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          const origBg = sellerNoteBox.style.background;
+          const origHtml = sellerNoteBox.innerHTML;
+          sellerNoteBox.style.background = '#dcfce7';
+          sellerNoteBox.innerHTML = `✅ คัดลอกหมายเหตุผู้ขายแล้ว: "${esc(cleanSellerNote)}"`;
+          setTimeout(() => {
+            if (sellerNoteBox.isConnected) {
+              sellerNoteBox.style.background = origBg;
+              sellerNoteBox.innerHTML = origHtml;
+            }
+          }, 1500);
+        } catch (_) {}
+      });
+    }
     const closeBtn = card.querySelector('#oc-iu-summary-close');
     if (closeBtn) {
       closeBtn.addEventListener('click', () => card.remove());

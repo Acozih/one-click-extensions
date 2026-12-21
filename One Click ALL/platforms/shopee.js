@@ -331,6 +331,64 @@
     return OC.extractTaxInvoiceFromHeadings(['ใบกำกับภาษี', 'ข้อมูลใบกำกับภาษี', 'รายละเอียดใบกำกับภาษี', 'Tax Invoice']);
   }
 
+  function extractShopeeSellerNote() {
+    // 1) อ่านตรงจาก <textarea> ในกล่อง "เพิ่มบันทึก" ฝั่งขวาบนก่อน (Shopee เก็บข้อความใน value ของ textarea)
+    const rightTextareas = Array.from(document.querySelectorAll('textarea')).filter(el => {
+      if (OC.isOwnHelperElement(el)) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.left >= window.innerWidth * 0.45 && r.top < 550;
+    });
+    for (const ta of rightTextareas) {
+      const rawVal = String(ta.value || '').trim();
+      if (rawVal) {
+        return OC.cleanSellerNoteText(rawVal);
+      }
+    }
+
+    // 2) Fallback เฉพาะ Shopee: กล่องโน้ตผู้ขายฝั่งขวาบนที่มีคำว่า "อัปเดทล่าสุด" / "อัปเดตล่าสุด"
+    const updateCandidates = Array.from(document.querySelectorAll('div, span, p')).filter(el => {
+      if (OC.isOwnHelperElement(el)) return false;
+      const t = (el.innerText || '').trim();
+      if (!t || t.length > 80 || !/(?:อัปเด[ตท]ล่าสุด|updated\s*(?:at|on)?)/i.test(t)) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.left >= window.innerWidth * 0.45 && r.top < 520;
+    });
+
+    const stopRe = /หมายเลขคำสั่งซื้อ|รายละเอียดการชำระเงิน|ที่อยู่ในการจัดส่ง|ข้อมูลการขนส่ง|ประวัติการซื้อสินค้า|คำสั่งซื้อใหม่/i;
+    for (const upEl of updateCandidates) {
+      let cur = upEl.parentElement;
+      for (let d = 0; d < 4 && cur && cur !== document.body; d++) {
+        const raw = cur.innerText || '';
+        if (stopRe.test(raw)) break;
+        const cr = cur.getBoundingClientRect();
+        if (cr.height > 320 || cr.left < window.innerWidth * 0.40) break;
+
+        const ta = cur.querySelector('textarea');
+        if (ta && !OC.isOwnHelperElement(ta) && String(ta.value || '').trim()) {
+          return OC.cleanSellerNoteText(ta.value);
+        }
+
+        const cleaned = OC.cleanSellerNoteText(raw);
+        if (cleaned) return cleaned;
+        cur = cur.parentElement;
+      }
+    }
+
+    // 3) Fallback มาตรฐานจากหัวข้อ
+    return OC.extractSellerNoteFromHeadings([
+      'เพิ่มบันทึก',
+      'หมายเหตุของผู้ขาย',
+      'หมายเหตุผู้ขาย',
+      'หมายเหตุจากผู้ขาย',
+      'โน้ตของฉัน',
+      'โน้ต',
+      'เพิ่มหมายเหตุ',
+      'Seller Note',
+      'My Note',
+      'Note'
+    ]);
+  }
+
   function extractShopeeSbCode() {
     const sbRegex = /\b(SB-\d{4}-\d{4,6})\b/i;
 
@@ -911,7 +969,7 @@
           extraComsetCodes,
           income: extractShopeeIncome(),
           sbCode: extractShopeeSbCode(),
-          buyerNote: OC.extractBuyerNoteFromHeadings(['ข้อความจากผู้ซื้อ', 'ข้อความของผู้ซื้อ', 'หมายเหตุจากผู้ซื้อ', 'ข้อความจากลูกค้า', 'ส่งข้อความ', 'Buyer Message', 'Note from Buyer']),
+          sellerNote: extractShopeeSellerNote(),
           quantity: extractShopeeQuantity(),
           taxInvoice: extractShopeeTaxInvoice()
         };

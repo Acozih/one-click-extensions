@@ -709,7 +709,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === 'OC_START_SHOPEE_ONE_CLICK' || msg.type === 'OC_START_ONE_CLICK') {
     (async () => {
-      const { orderId, orderUrl, sbCode = '', buyerId = '' } = msg;
+      const { orderId, orderUrl, sbCode = '', buyerId = '', sellerNote = '' } = msg;
       if (!orderUrl) {
         sendResponse({ ok: false, error: 'ไม่พบลิงก์หน้าคำสั่งซื้อ' });
         return;
@@ -747,6 +747,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         orderUrl,
         fallbackSbCode: String(sbCode || '').trim().toUpperCase(),
         fallbackBuyerId: String(buyerId || '').trim(),
+        fallbackSellerNote: String(sellerNote || '').trim(),
         shopeeTabId: tab.id,
         sourceTabId: sender.tab?.id || null,
         autoPasteJobId: null,
