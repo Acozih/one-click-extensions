@@ -1384,15 +1384,38 @@
   }
 
   async function selectAdmetaPostalOption(zipInput, parsed) {
-    if (!zipInput || !parsed.postalCode) return { matched: false, adminText: '' };
+    if (!zipInput || !parsed.postalCode) return { matched: false, tambon: '', amphoe: '', province: '' };
 
     setReactInputValue(zipInput, parsed.postalCode);
     await delay(250);
 
+    const zip = parsed.postalCode;
     const targetTambon = parsed.tambon || '';
     const targetAmphoe = parsed.amphoe || '';
     const targetProvince = parsed.province || '';
     const rawSearch = parsed.rawAddress || '';
+
+    const parseOptionParts = (text) => {
+      const m = String(text || '').match(/^(.+?)\s*\/\s*(.+?)\s*,\s*(.+?)(?:\s+\d{5})?$/);
+      if (m) {
+        return {
+          tambon: m[1].replace(/^(?:ต\.|แขวง|ตำบล)\s*/i, '').trim(),
+          amphoe: m[2].replace(/^(?:อ\.|เขต|อำเภอ)\s*/i, '').trim(),
+          province: m[3].replace(/^(?:จ\.|จังหวัด)\s*/i, '').trim()
+        };
+      }
+      const tm = String(text || '').match(/(?:ต\.|แขวง|ตำบล)\s*([^\s,]+)/)?.[1] || '';
+      const am = String(text || '').match(/(?:อ\.|เขต|อำเภอ)\s*([^\s,]+)/)?.[1] || '';
+      const pm = String(text || '').match(/(?:จ\.|จังหวัด)\s*([^\s,\d]+)/)?.[1] || '';
+      return { tambon: tm, amphoe: am, province: pm };
+    };
+
+    const isPostalOptionText = (t) => {
+      if (!t || t.length > 140) return false;
+      const hasSlashComma = t.includes('/') && t.includes(',') && t.includes(zip);
+      const hasThaiAdmin = /(?:ต\.|แขวง|ตำบล)/.test(t) && /(?:อ\.|เขต|อำเภอ)/.test(t);
+      return hasSlashComma || hasThaiAdmin;
+    };
 
     let bestOpt = null;
     for (let attempt = 0; attempt < 12; attempt++) {
@@ -1403,35 +1426,38 @@
       )).filter(el => {
         if (!isElementVisible(el) || el === zipInput || el.contains?.(zipInput)) return false;
         const t = getElText(el);
-        if (!t || t.length > 140) return false;
-        if (!/(?:ต\.|แขวง|ตำบล)/.test(t) || !/(?:อ\.|เขต|อำเภอ)/.test(t)) return false;
+        if (!isPostalOptionText(t)) return false;
         const r = el.getBoundingClientRect();
         if (r.height < 18 || r.height > 75) return false;
-        if (r.top < zr.bottom - 10 || r.top > zr.bottom + 420) return false;
+        if (r.top < zr.bottom - 10 || r.top > zr.bottom + 460) return false;
         if (Math.abs(r.left - zr.left) > 220) return false;
-        const hasChildMatch = Array.from(el.children || []).some(ch => {
-          const ct = getElText(ch);
-          return /(?:ต\.|แขวง|ตำบล)/.test(ct) && /(?:อ\.|เขต|อำเภอ)/.test(ct) && isElementVisible(ch);
-        });
+        const hasChildMatch = Array.from(el.children || []).some(
+          ch => isPostalOptionText(getElText(ch)) && isElementVisible(ch)
+        );
         return !hasChildMatch;
       });
 
       if (candidates.length > 0) {
         const scored = candidates.map(el => {
           const t = getElText(el);
+          const parts = parseOptionParts(t);
           let score = 0;
-          if (targetTambon && t.includes(targetTambon)) score += 6;
-          if (targetAmphoe && t.includes(targetAmphoe)) score += 4;
-          if (targetProvince && t.includes(targetProvince)) score += 2;
-          if (!targetTambon && rawSearch) {
-            const tm = t.match(/(?:ต\.|แขวง|ตำบล)\s*([^\s,]+)/);
-            if (tm && rawSearch.includes(tm[1])) score += 5;
+          if (targetTambon) {
+            if (parts.tambon === targetTambon) score += 10;
+            else if (t.includes(targetTambon)) score += 6;
+          } else if (parts.tambon && rawSearch.includes(parts.tambon)) {
+            score += 6;
           }
-          if (!targetAmphoe && rawSearch) {
-            const am = t.match(/(?:อ\.|เขต|อำเภอ)\s*([^\s,]+)/);
-            if (am && rawSearch.includes(am[1])) score += 3;
+          if (targetAmphoe) {
+            if (parts.amphoe === targetAmphoe) score += 6;
+            else if (t.includes(targetAmphoe)) score += 3;
+          } else if (parts.amphoe && rawSearch.includes(parts.amphoe)) {
+            score += 3;
           }
-          return { el, t, score };
+          if (targetProvince && (parts.province === targetProvince || t.includes(targetProvince))) {
+            score += 2;
+          }
+          return { el, t, parts, score };
         });
         scored.sort((a, b) => b.score - a.score);
         if (scored[0].score > 0 || candidates.length === 1 || attempt >= 5) {
@@ -1442,15 +1468,22 @@
     }
 
     if (bestOpt) {
+      bestOpt.el.scrollIntoView?.({ behavior: 'instant', block: 'nearest' });
+      await delay(80);
       triggerRealClick(bestOpt.el);
       await delay(200);
-      return { matched: true, adminText: bestOpt.t };
+      return {
+        matched: true,
+        tambon: bestOpt.parts.tambon,
+        amphoe: bestOpt.parts.amphoe,
+        province: bestOpt.parts.province
+      };
     }
-    return { matched: false, adminText: '' };
+    return { matched: false, tambon: '', amphoe: '', province: '' };
   }
 
   async function fillAdmetaCustomerCardFromClipboard(btn) {
-    const defaultLabel = btn.dataset.defaultLabel || '📋 วางข้อมูลลูกค้า';
+    const defaultLabel = btn.dataset.defaultLabel || 'วางข้อมูลลูกค้า';
     const setBtnState = (label, bg, resetMs = 0) => {
       btn.textContent = label;
       btn.style.background = bg;
@@ -1468,24 +1501,24 @@
     try {
       clipText = await navigator.clipboard.readText();
     } catch (_) {
-      setBtnState('⚠️ อ่าน Clipboard ไม่ได้', '#dc2626', 2500);
+      setBtnState('อ่าน Clipboard ไม่ได้', '#dc2626', 2500);
       return;
     }
 
     const parsed = parseCustomerClipboardText(clipText);
     if (!parsed || (!parsed.name && !parsed.phone && !parsed.address && !parsed.deposit && !parsed.shirtSize)) {
-      setBtnState('⚠️ ไม่พบข้อมูลลูกค้าในคลิปบอร์ด', '#d97706', 2500);
+      setBtnState('ไม่พบข้อมูลลูกค้าในคลิปบอร์ด', '#d97706', 2500);
       return;
     }
 
     const found = findCustomerCardContainer();
     if (!found) {
-      setBtnState('⚠️ ไม่พบกล่องข้อมูลลูกค้า', '#dc2626', 2500);
+      setBtnState('ไม่พบกล่องข้อมูลลูกค้า', '#dc2626', 2500);
       return;
     }
 
     const { card } = found;
-    setBtnState('⏳ กำลังวาง...', '#0284c7');
+    setBtnState('กำลังวาง...', '#0284c7');
 
     const findControlByLabel = (labelText) => {
       const labels = Array.from(card.querySelectorAll('label, span, div, p')).filter(el => {
@@ -1532,14 +1565,11 @@
       if (zipInput) {
         const zipRes = await selectAdmetaPostalOption(zipInput, parsed);
         postalMatched = zipRes.matched;
-        if (zipRes.adminText && typeof global.IHC_EXT?.stripTrailingAddressAdminParts === 'function') {
-          const tm = zipRes.adminText.match(/(?:ต\.|แขวง|ตำบล)\s*([^\s,]+)/)?.[1] || parsed.tambon;
-          const am = zipRes.adminText.match(/(?:อ\.|เขต|อำเภอ)\s*([^\s,]+)/)?.[1] || parsed.amphoe;
-          const pm = zipRes.adminText.match(/(?:จ\.|จังหวัด)\s*([^\s,]+)/)?.[1] || parsed.province;
+        if (zipRes.matched && typeof global.IHC_EXT?.stripTrailingAddressAdminParts === 'function') {
           finalAddr = global.IHC_EXT.stripTrailingAddressAdminParts(finalAddr, {
-            tambon: tm,
-            amphoe: am,
-            province: pm
+            tambon: zipRes.tambon || parsed.tambon,
+            amphoe: zipRes.amphoe || parsed.amphoe,
+            province: zipRes.province || parsed.province
           });
         }
       }
@@ -1574,9 +1604,9 @@
     }
 
     if (parsed.postalCode && !postalMatched) {
-      setBtnState('⚠️ วางแล้ว (เช็กตำบล/ปณ.)', '#d97706', 3200);
+      setBtnState('วางแล้ว (เช็กตำบล/ปณ.)', '#d97706', 3200);
     } else {
-      setBtnState('✅ วางข้อมูลแล้ว', '#16a34a', 2000);
+      setBtnState('วางข้อมูลแล้ว', '#16a34a', 2000);
     }
   }
 
@@ -1591,23 +1621,28 @@
 
     const found = findCustomerCardContainer();
     if (!found) return;
-    if (found.card.querySelector(`#${PASTE_CUST_BTN_ID}`)) return;
+    const { card } = found;
+    if (card.querySelector(`#${PASTE_CUST_BTN_ID}`)) return;
 
-    const headerRow = found.heading.parentElement;
-    if (!headerRow) return;
-
-    headerRow.style.display = 'flex';
-    headerRow.style.alignItems = 'center';
-    headerRow.style.justifyContent = 'space-between';
-    headerRow.style.gap = '8px';
+    try {
+      if (window.getComputedStyle(card).position === 'static') {
+        card.style.position = 'relative';
+      }
+    } catch (_) {
+      if (!card.style.position) card.style.position = 'relative';
+    }
 
     const btn = document.createElement('button');
     btn.id = PASTE_CUST_BTN_ID;
     btn.type = 'button';
-    btn.dataset.defaultLabel = '📋 วางข้อมูลลูกค้า';
-    btn.textContent = '📋 วางข้อมูลลูกค้า';
+    btn.dataset.defaultLabel = 'วางข้อมูลลูกค้า';
+    btn.textContent = 'วางข้อมูลลูกค้า';
     btn.title = 'วางข้อมูลลูกค้าจาก Clipboard ลงกล่องนี้พร้อมเลือก ตำบล/อำเภอ/จังหวัด อัตโนมัติ';
     btn.style.cssText = `
+      position: absolute;
+      top: 8px;
+      right: 12px;
+      z-index: 10;
       background: #00897b;
       color: #ffffff;
       border: none;
@@ -1626,7 +1661,7 @@
       fillAdmetaCustomerCardFromClipboard(btn);
     });
 
-    headerRow.appendChild(btn);
+    card.appendChild(btn);
   }
 
   let pasteBtnTimer = null;
