@@ -98,6 +98,151 @@
     }, delayMs);
   }
 
+  const ADMETA_WAIT_TIMEOUT_MS = 45000;
+
+  function waitForAdmetaResult(admetaJobId, sbCode) {
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer = null;
+      let pollTimer = null;
+
+      const finish = (payload) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        if (pollTimer) clearInterval(pollTimer);
+        try {
+          if (chrome.storage?.onChanged) {
+            chrome.storage.onChanged.removeListener(onStorageChange);
+          }
+        } catch (_) {}
+        resolve(payload);
+      };
+
+      const onStorageChange = (changes, areaName) => {
+        if (areaName !== 'local') return;
+        const resultsKey = STORAGE_KEYS.ADMETA_RESULTS || 'erpAdmetaResults';
+        const map = changes[resultsKey]?.newValue;
+        if (map && typeof map === 'object' && Object.prototype.hasOwnProperty.call(map, admetaJobId)) {
+          const entry = map[admetaJobId];
+          if (entry) finish(entry);
+        }
+      };
+
+      try {
+        if (chrome.storage?.onChanged) {
+          chrome.storage.onChanged.addListener(onStorageChange);
+        }
+      } catch (_) {}
+
+      pollTimer = setInterval(async () => {
+        if (settled) return;
+        try {
+          const resultsKey = STORAGE_KEYS.ADMETA_RESULTS || 'erpAdmetaResults';
+          const data = await chrome.storage.local.get(resultsKey);
+          const entry = data?.[resultsKey]?.[admetaJobId];
+          if (entry) finish(entry);
+        } catch (_) {}
+      }, 600);
+
+      timer = setTimeout(() => {
+        finish({ ok: false, error: `โหลด ${sbCode} บน Admeta ไม่ทัน` });
+      }, ADMETA_WAIT_TIMEOUT_MS);
+
+      try {
+        chrome.runtime.sendMessage(
+          {
+            type: 'ERP_FETCH_ADMETA_SB',
+            admetaJobId,
+            sbCode
+          },
+          (resp) => {
+            if (chrome.runtime?.lastError) return;
+            if (resp && typeof resp === 'object' && Object.prototype.hasOwnProperty.call(resp, 'ok')) {
+              finish(resp);
+            }
+          }
+        );
+      } catch (err) {
+        finish({ ok: false, error: err?.message || 'ส่งคำสั่งดึง Admeta ไม่สำเร็จ' });
+      }
+    });
+  }
+
+  function applyAdmetaResultToOrder(orderData, res) {
+    const specMode = res.specMode === 'diy' ? 'diy' : 'preset';
+    const rawItems = Array.isArray(res.upgrades) ? res.upgrades : [];
+    const presetCode = String(res.presetCode || '').trim();
+    const nextOrder = {
+      ...orderData,
+      specMode,
+      admetaFetched: true,
+      admetaUpgradesCount: rawItems.length,
+      upgradeTotalDelta: Number(res.totalDelta) || 0
+    };
+
+    if (specMode === 'diy') {
+      nextOrder.isDiyBuild = true;
+      nextOrder.isSeparateItem = false;
+      nextOrder.setCode = '';
+      nextOrder.productName = '';
+      nextOrder.separateItems = [];
+      nextOrder.upgrades = [];
+      nextOrder.diyComponents = rawItems
+        .filter(u => !u.isAdditional)
+        .map(u => ({
+          sectionName: u.category || 'ACCESSORY',
+          productName: u.name,
+          quantity: Number(u.quantity) || 1,
+          unitPrice: Number(u.unitPrice) || Math.abs(Number(u.priceDelta) || 0)
+        }));
+      nextOrder.addonItems = rawItems
+        .filter(u => Boolean(u.isAdditional))
+        .map(u => ({
+          sectionName: u.category || 'ACCESSORY',
+          productName: u.name,
+          quantity: Number(u.quantity) || 1,
+          unitPrice: Number(u.unitPrice) || Math.abs(Number(u.priceDelta) || 0)
+        }));
+    } else {
+      nextOrder.isDiyBuild = false;
+      nextOrder.isSeparateItem = false;
+      nextOrder.diyComponents = [];
+      nextOrder.separateItems = [];
+      nextOrder.setCode = presetCode || orderData.setCode || '';
+      nextOrder.upgrades = rawItems
+        .filter(u => !u.isAdditional)
+        .map(u => {
+          const qty = Number(u.quantity) || 1;
+          const delta = Number(u.priceDelta) || 0;
+          const unitPrice = Number(u.unitPrice) || (qty > 1 ? Math.round(Math.abs(delta) / qty) : Math.abs(delta));
+          return {
+            rawCategory: u.category || '',
+            sectionName: u.category || 'ACCESSORY',
+            priceDelta: delta,
+            unitPrice,
+            productName: u.name,
+            quantity: qty,
+            isReplace: Boolean(u.isReplace || delta === 0),
+            isAddon: false
+          };
+        });
+      nextOrder.addonItems = rawItems
+        .filter(u => Boolean(u.isAdditional))
+        .map(u => ({
+          sectionName: u.category || 'ACCESSORY',
+          productName: u.name,
+          quantity: Number(u.quantity) || 1,
+          unitPrice: Number(u.unitPrice) || Math.abs(Number(u.priceDelta) || 0)
+        }));
+    }
+
+    nextOrder.fingerprint = typeof buildOrderFingerprint === 'function'
+      ? buildOrderFingerprint(nextOrder)
+      : (orderData.fingerprint || '');
+    return nextOrder;
+  }
+
   async function dispatchOrderToForm(orderData, isMulti = false) {
     try {
       if (!orderData) {
@@ -108,9 +253,53 @@
         return false;
       }
 
-      const fingerprint = orderData.fingerprint ||
-        (typeof buildOrderFingerprint === 'function' ? buildOrderFingerprint(orderData) : '');
-      const orderToSave = { ...orderData, fingerprint };
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'ERP_SAVE_SOURCE_TAB' }, () => {
+            void chrome.runtime?.lastError;
+          });
+        }
+      } catch (_) {}
+
+      let preparedOrder = { ...orderData };
+      if (preparedOrder.sbCode && typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+        const sbCode = String(preparedOrder.sbCode).trim().toUpperCase();
+        const admetaJobId = `erp_adm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        if (activeStatusResetTimer) clearTimeout(activeStatusResetTimer);
+        setStatusMessage(
+          `<span style="color:#0277bd; font-weight:bold;">⏳ กำลังดึงสเปค ${escapeHtml(sbCode)} จาก Admeta...</span>`,
+          `กำลังดึงสเปค ${sbCode} จาก Admeta...`
+        );
+
+        const admetaRes = await waitForAdmetaResult(admetaJobId, sbCode);
+        if (!admetaRes || !admetaRes.ok) {
+          const errMsg = normalizeThai(admetaRes?.error || `ไม่พบสเปค ${sbCode} บน Admeta`);
+          setStatusMessage(
+            `<span style="color:#d32f2f; font-weight:bold;">❌ ${escapeHtml(errMsg)}</span>`,
+            errMsg
+          );
+          try {
+            await chrome.storage.local.set({
+              [STORAGE_KEYS.AUTO_PASTE_STATUS]: {
+                requestId: `admeta-err-${Date.now()}`,
+                state: 'error',
+                errorMessage: errMsg,
+                customerName: normalizeThai(preparedOrder.firstName || preparedOrder.contactName || ''),
+                fingerprint: preparedOrder.fingerprint || '',
+                updatedAt: Date.now()
+              }
+            });
+          } catch (_) {}
+          scheduleStatusReset(8000, isMulti);
+          return false;
+        }
+
+        preparedOrder = applyAdmetaResultToOrder(preparedOrder, admetaRes);
+      }
+
+      const fingerprint = preparedOrder.fingerprint ||
+        (typeof buildOrderFingerprint === 'function' ? buildOrderFingerprint(preparedOrder) : '');
+      const orderToSave = { ...preparedOrder, fingerprint };
 
       const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const tag = orderToSave.isDiyBuild
@@ -118,13 +307,14 @@
         : (orderToSave.isSeparateItem
             ? `แยกชิ้น ${orderToSave.separateItems?.length || 1} รายการ`
             : (orderToSave.setCode || orderToSave.productName || ''));
+      const sbTag = orderToSave.sbCode ? ` +${orderToSave.sbCode}` : '';
       const shirtTag = orderToSave.shirtItem ? ` +${orderToSave.shirtItem}` : '';
       const upgTag = orderToSave.upgrades?.length ? ` +อัพเกรด ${orderToSave.upgrades.length}` : '';
       const addonTag = orderToSave.addonItems?.length ? ` +ซื้อเพิ่ม ${orderToSave.addonItems.length}` : '';
       const vatTag = orderToSave.vat?.hasVat ? ' +VAT' : '';
       const channelPrefix = orderToSave.channel ? `[${orderToSave.channel}] ` : '';
       const customerLabel = orderToSave.firstName || orderToSave.contactName || '';
-      const detailParts = `${tag}${shirtTag}${upgTag}${addonTag}${vatTag}`.trim();
+      const detailParts = `${tag}${sbTag}${shirtTag}${upgTag}${addonTag}${vatTag}`.trim();
       const summaryLabel = normalizeThai(
         `${channelPrefix}${customerLabel}${detailParts ? ` (${detailParts})` : ''}`
       ).trim();
@@ -303,11 +493,12 @@
       const singleFp = singleOrder
         ? (singleOrder.fingerprint || (typeof buildOrderFingerprint === 'function' ? buildOrderFingerprint(singleOrder) : ''))
         : '';
+      const singleSbTag = singleOrder && singleOrder.sbCode ? ' +SB' : '';
       const singleBaseLabel = singleOrder && singleOrder.totalAmount
-        ? `1Click ฿${singleOrder.totalAmount}`
-        : '1Click';
+        ? `1Click ฿${singleOrder.totalAmount}${singleSbTag}`
+        : `1Click${singleSbTag}`;
       const singleBaseTitle = singleOrder
-        ? normalizeThai(`${singleOrder.firstName || singleOrder.contactName || ''}${singleOrder.totalAmount ? ` ฿${singleOrder.totalAmount}` : ''}`).trim()
+        ? normalizeThai(`${singleOrder.firstName || singleOrder.contactName || ''}${singleOrder.totalAmount ? ` ฿${singleOrder.totalAmount}` : ''}${singleOrder.sbCode ? ` (${singleOrder.sbCode})` : ''}`).trim()
         : '';
 
       contentWrap.innerHTML = `
@@ -327,9 +518,10 @@
       const renderOrderBtnHtml = (item) => {
         const fp = item.data.fingerprint || (typeof buildOrderFingerprint === 'function' ? buildOrderFingerprint(item.data) : '');
         const priceTxt = item.data.totalAmount ? `฿${item.data.totalAmount}` : '';
-        const baseLabel = priceTxt ? `1Click ${priceTxt}` : `1Click #${item.index}`;
+        const sbTag = item.data.sbCode ? ' +SB' : '';
+        const baseLabel = priceTxt ? `1Click ${priceTxt}${sbTag}` : `1Click #${item.index}${sbTag}`;
         const metaTxt = priceTxt ? `(#${item.index})` : '';
-        const fullTitle = normalizeThai(`#${item.index} ${item.data.firstName || item.data.contactName || ''}${priceTxt ? ` ${priceTxt}` : ''}`).trim();
+        const fullTitle = normalizeThai(`#${item.index} ${item.data.firstName || item.data.contactName || ''}${priceTxt ? ` ${priceTxt}` : ''}${item.data.sbCode ? ` (${item.data.sbCode})` : ''}`).trim();
         return `
           <button class="btn-pick-chat-order" data-idx="${item.origIdx}" data-fp="${escapeHtml(fp)}" data-base-label="${escapeHtml(baseLabel)}" data-meta="${escapeHtml(metaTxt)}" data-base-title="${escapeHtml(fullTitle)}" title="${escapeHtml(fullTitle)}" style="background:#00897b; color:#fff; border:none; padding:4px 10px; border-radius:14px; font-weight:bold; font-size:12px; cursor:pointer; line-height:1.25;">
             ⚡ ${escapeHtml(baseLabel)}${metaTxt ? ` <span style="opacity:0.88; font-size:11px;">${escapeHtml(metaTxt)}</span>` : ''}
@@ -434,6 +626,7 @@
   IHC.uiBar = {
     renderOrderBar,
     removeBar,
+    applyAdmetaResultToOrder,
     dispatchOrderToForm,
     updateAutoPasteStatusUI,
     refreshCompletedBadges,

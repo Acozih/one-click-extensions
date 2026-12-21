@@ -5,6 +5,7 @@
     EXT_VERSION,
     STORAGE_KEYS,
     normalizeThai,
+    extractSbCodeFromText,
     parseComsetCodeFromText,
     mapUpgradeCategoryToSection,
     formatNumberWithCommas,
@@ -261,11 +262,13 @@
         return false;
       }
 
+      const hasSbCode = Boolean(extractSbCodeFromText ? extractSbCodeFromText(txt) : /\bSB-\d{4}-\d{3,6}\b/i.test(txt));
       const lineCount = txt.split('\n').filter(l => l.trim()).length;
-      if (lineCount < 5) return false;
+      if (lineCount < (hasSbCode ? 3 : 5)) return false;
 
       const hasOrderStructure =
         (
+          hasSbCode ||
           txt.includes('ยอดรวมสุทธิ') ||
           /มัดจำ\s*:/.test(txt) ||
           /ยอดคงเหลือ\s*:/.test(txt) ||
@@ -278,6 +281,7 @@
           txt.includes('ที่อยู่') ||
           /(?:ลูกค้า|ชื่อลูกค้า|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้รับ|ผู้รับ|ชื่อ)\s*:/.test(txt) ||
           /เลขที่จัดสเป[กค]/.test(txt) ||
+          hasSbCode ||
           (
             /\b\d{5}\b/.test(txt) &&
             (
@@ -757,9 +761,13 @@
     );
     const topSectionText = (topSectionEndIdx !== -1 ? mainLines.slice(0, topSectionEndIdx) : mainLines).join('\n');
 
+    const sbCode = typeof extractSbCodeFromText === 'function'
+      ? (extractSbCodeFromText(mainPart) || extractSbCodeFromText(cleanBubble))
+      : ((mainPart.match(/\b(SB-\d{4}-\d{3,6})\b/i) || cleanBubble.match(/\b(SB-\d{4}-\d{3,6})\b/i))?.[1]?.toUpperCase() || '');
+
     const isDiyBuild =
       isDiySpecText(mainPart) ||
-      (/\bSB-\d{4}-\d{3,}\b/i.test(mainPart) && hasCoreDiyComponents);
+      (Boolean(sbCode) && hasCoreDiyComponents);
     const isNotebookOrder =
       !isDiyBuild && /(?:^|\n)\s*(?:NOTEBOOK|โน้ตบุ๊ค|โน๊ตบุ๊ค|LAPTOP)(?=[\s(:]|$)/i.test(topSectionText);
     const hasSkuSeparateMarker =
@@ -1366,6 +1374,8 @@
       ...shippingAddr,
       phone,
       note: '',
+      sbCode,
+      specMode: isDiyBuild ? 'diy' : (isSeparateItem ? 'separate' : 'preset'),
       shirtItem,
       isDiyBuild,
       diyComponents,

@@ -6,7 +6,12 @@
     LATEST_CHAT_ORDER: 'latestChatOrder',
     PENDING_AUTO_PASTE: 'pendingChatAutoPaste',
     AUTO_PASTE_STATUS: 'chatAutoPasteStatus',
-    COMPLETED_ORDERS_MAP: 'completedChatOrdersMap'
+    COMPLETED_ORDERS_MAP: 'completedChatOrdersMap',
+    ERP_SETTINGS: 'erpSettings'
+  };
+  const DEFAULT_ERP_SETTINGS = {
+    admetaLiveFocus: false,
+    autoReturnAfterSave: false
   };
 
   const normalizeThai = IHC.normalizeThai || function (str) {
@@ -42,6 +47,8 @@
   const completedCountEl = document.getElementById('completedCount');
   const btnRepaste = document.getElementById('btnRepaste');
   const btnClearCompleted = document.getElementById('btnClearCompleted');
+  const optAdmetaLiveFocus = document.getElementById('optAdmetaLiveFocus');
+  const optAutoReturnAfterSave = document.getElementById('optAutoReturnAfterSave');
 
   if (versionBadge) {
     versionBadge.textContent = EXT_VERSION;
@@ -101,7 +108,10 @@
       }
     } else if (statusObj.state === 'error') {
       statusBox.classList.add('err');
-      statusBox.textContent = normalizeThai(`⚠️ วางข้อมูลไม่สำเร็จ${statusObj.customerName ? ` (${statusObj.customerName})` : ''} ลองกดส่งวางอีกครั้ง${timeStr}`);
+      const errDetail = statusObj.errorMessage
+        ? `❌ ${statusObj.errorMessage}`
+        : `⚠️ วางข้อมูลไม่สำเร็จ${statusObj.customerName ? ` (${statusObj.customerName})` : ''} ลองกดส่งวางอีกครั้ง`;
+      statusBox.textContent = normalizeThai(`${errDetail}${timeStr}`);
     } else {
       statusBox.textContent = normalizeThai(`สถานะ: ${statusObj.state}${timeStr}`);
     }
@@ -156,6 +166,7 @@
       ['ช่องทาง', channel],
       ['ลูกค้า', fullName],
       ['เบอร์โทร', phone],
+      ...(order.sbCode ? [['สเปค Admeta', order.sbCode]] : []),
       ['รายการ', normalizeThai(orderKind)],
       ['ยอดรวมสุทธิ', normalizeThai(totalText)],
       ['การชำระเงิน', normalizeThai(payDetail)],
@@ -181,18 +192,49 @@
     }
   }
 
+  function renderSettings(rawSettings) {
+    const saved = rawSettings && typeof rawSettings === 'object' ? rawSettings : {};
+    if (optAdmetaLiveFocus) {
+      optAdmetaLiveFocus.checked = saved.admetaLiveFocus !== undefined
+        ? Boolean(saved.admetaLiveFocus)
+        : DEFAULT_ERP_SETTINGS.admetaLiveFocus;
+    }
+    if (optAutoReturnAfterSave) {
+      optAutoReturnAfterSave.checked = saved.autoReturnAfterSave !== undefined
+        ? Boolean(saved.autoReturnAfterSave)
+        : DEFAULT_ERP_SETTINGS.autoReturnAfterSave;
+    }
+  }
+
+  function saveSettings() {
+    if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+    const settingsKey = STORAGE_KEYS.ERP_SETTINGS || 'erpSettings';
+    chrome.storage.local.set({
+      [settingsKey]: {
+        admetaLiveFocus: Boolean(optAdmetaLiveFocus?.checked),
+        autoReturnAfterSave: Boolean(optAutoReturnAfterSave?.checked)
+      }
+    });
+  }
+
+  if (optAdmetaLiveFocus) optAdmetaLiveFocus.addEventListener('change', saveSettings);
+  if (optAutoReturnAfterSave) optAutoReturnAfterSave.addEventListener('change', saveSettings);
+
   function loadPopupState() {
     if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+    const settingsKey = STORAGE_KEYS.ERP_SETTINGS || 'erpSettings';
     chrome.storage.local.get(
       [
         STORAGE_KEYS.LATEST_CHAT_ORDER,
         STORAGE_KEYS.AUTO_PASTE_STATUS,
-        STORAGE_KEYS.COMPLETED_ORDERS_MAP
+        STORAGE_KEYS.COMPLETED_ORDERS_MAP,
+        settingsKey
       ],
       (res) => {
         renderOrderSummary(res?.[STORAGE_KEYS.LATEST_CHAT_ORDER] || null);
         renderStatus(res?.[STORAGE_KEYS.AUTO_PASTE_STATUS] || null);
         renderCompletedCount(res?.[STORAGE_KEYS.COMPLETED_ORDERS_MAP] || {});
+        renderSettings(res?.[settingsKey]);
       }
     );
   }
@@ -268,6 +310,10 @@
       }
       if (Object.prototype.hasOwnProperty.call(changes, STORAGE_KEYS.COMPLETED_ORDERS_MAP)) {
         renderCompletedCount(changes[STORAGE_KEYS.COMPLETED_ORDERS_MAP].newValue || {});
+      }
+      const settingsKey = STORAGE_KEYS.ERP_SETTINGS || 'erpSettings';
+      if (Object.prototype.hasOwnProperty.call(changes, settingsKey)) {
+        renderSettings(changes[settingsKey].newValue);
       }
     });
   }

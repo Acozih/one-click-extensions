@@ -139,7 +139,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v2.32, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.5, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -149,13 +149,16 @@ async function runTest(name, fn) {
       'platforms/zaapi.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v2.32');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.5');
+    assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
+    assert.ok(IHC.uiBar && typeof IHC.uiBar.applyAdmetaResultToOrder === 'function');
     assert.ok(IHC.zaapi && typeof IHC.zaapi.extractChatOrderData === 'function');
     assert.ok(IHC.formFiller && typeof IHC.formFiller.checkOrderPriceConsistency === 'function');
     assert.ok(IHC.formFiller && typeof IHC.formFiller.findRowPlusButton === 'function');
     assert.ok(IHC.formFiller && typeof IHC.formFiller.markActiveFormTab === 'function');
+    assert.ok(IHC.formFiller && typeof IHC.formFiller.renderIuVerificationSummary === 'function');
   });
 
   // 2. normalizeThai & mapUpgradeCategoryToSection (KEYBOARD guard)
@@ -1545,6 +1548,70 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
       IHC.formFiller.findRowPlusButton(mainInput, { hasTrashButton: false, hasPriceInput: false }),
       null
     );
+  });
+
+  // 28. v3.5 SB extraction, Admeta result mapping (Preset & DIY), and IU summary popup card
+  await runTest('28. v3.5 SB code extraction, Admeta Preset/DIY mapping, and IU verification summary card', () => {
+    const { IHC } = createBaseEnv();
+
+    // 1) SB-only order bubble (no item list, just SB + customer + phone)
+    const sbBubble = [
+      'เลขที่จัดสเปก : sb-2026-00456',
+      'ลูกค้า : สมชาย ใจดี',
+      '123/4 ถนนลาดพร้าว แขวงจอมพล เขตจตุจักร กรุงเทพมหานคร 10900',
+      'โทร 081-234-5678'
+    ].join('\n');
+    const parsed = IHC.zaapi.extractChatOrderData(sbBubble);
+    assert.strictEqual(parsed.sbCode, 'SB-2026-00456');
+    assert.strictEqual(parsed.firstName, 'สมชาย');
+    assert.strictEqual(parsed.phone, '0812345678');
+
+    // 2) Map Admeta Preset result
+    const presetMapped = IHC.uiBar.applyAdmetaResultToOrder(parsed, {
+      ok: true,
+      sbCode: 'SB-2026-00456',
+      specMode: 'preset',
+      presetCode: 'DEC26-D5-009',
+      totalDelta: 2500,
+      upgrades: [
+        { category: 'MEMORY', name: 'RAM 32GB DDR5', quantity: 1, priceDelta: 1500, unitPrice: 1500, isAdditional: false },
+        { category: 'CASE', name: 'CASE WHITE', quantity: 1, priceDelta: 0, unitPrice: 0, isReplace: true, isAdditional: false },
+        { category: 'ACCESSORY', name: 'MOUSE GAMING', quantity: 2, priceDelta: 1000, unitPrice: 500, isAdditional: true }
+      ]
+    });
+    assert.strictEqual(presetMapped.isDiyBuild, false);
+    assert.strictEqual(presetMapped.setCode, 'DEC26-D5-009');
+    assert.strictEqual(presetMapped.upgrades.length, 2);
+    assert.strictEqual(presetMapped.upgrades[1].isReplace, true);
+    assert.strictEqual(presetMapped.addonItems.length, 1);
+    assert.strictEqual(presetMapped.addonItems[0].quantity, 2);
+
+    // 3) Map Admeta DIY result
+    const diyMapped = IHC.uiBar.applyAdmetaResultToOrder(parsed, {
+      ok: true,
+      sbCode: 'SB-2026-00456',
+      specMode: 'diy',
+      presetCode: '',
+      totalDelta: 0,
+      upgrades: [
+        { category: 'CPU', name: 'INTEL CORE I5-14400F', quantity: 1, unitPrice: 6500, isAdditional: false },
+        { category: 'ACCESSORY', name: 'CASE FAN', quantity: 3, unitPrice: 300, isAdditional: true }
+      ]
+    });
+    assert.strictEqual(diyMapped.isDiyBuild, true);
+    assert.strictEqual(diyMapped.diyComponents.length, 1);
+    assert.strictEqual(diyMapped.addonItems.length, 1);
+
+    // 4) Render IU verification summary card
+    IHC.formFiller.renderIuVerificationSummary(presetMapped, ['รหัสไปรษณีย์']);
+    const card = document.getElementById('erp-iu-summary-card');
+    assert.ok(card, 'Expected #erp-iu-summary-card to be rendered');
+    assert.ok(card.innerHTML.includes('SB-2026-00456'), 'Card should include SB link');
+    assert.ok(card.innerHTML.includes('DEC26-D5-009'), 'Card should include preset code');
+    assert.ok(card.innerHTML.includes('เช็กก่อนบันทึก'), 'Card should display warnings');
+
+    IHC.formFiller.removeIuSummaryCard();
+    assert.strictEqual(document.getElementById('erp-iu-summary-card'), null);
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

@@ -5,6 +5,7 @@
     STORAGE_KEYS,
     AUTO_PASTE_MAX_AGE_MS,
     normalizeThai,
+    escapeHtml,
     formatNumberWithCommas,
     parseNumericAmount,
     extractPhoneNumber,
@@ -28,6 +29,186 @@
   let pendingRecheckAfterRun = false;
   let lastHandledPasteRequestId = '';
   let lastActiveTabMarkAt = 0;
+  let lastFilledOrderMeta = null;
+  let saveReturnWatcherAttached = false;
+  let saveReturnPending = false;
+
+  function removeIuSummaryCard() {
+    const old = document.getElementById('erp-iu-summary-card');
+    if (old) old.remove();
+  }
+
+  function isOwnHelperEl(el) {
+    if (!el || typeof el.closest !== 'function') return false;
+    return Boolean(el.closest('[data-erp-helper="1"], #erp-iu-summary-card, #chat-order-helper-box, #chat-form-paste-box'));
+  }
+
+  function renderIuVerificationSummary(order, warnings = []) {
+    removeIuSummaryCard();
+    if (!document.body || !order) return;
+
+    const cleanWarnings = Array.isArray(warnings) ? warnings.map(w => normalizeThai(w)).filter(Boolean) : [];
+    const hasWarnings = cleanWarnings.length > 0;
+    const accent = hasWarnings ? '#e65100' : '#00897b';
+    const bgTint = hasWarnings ? '#fff8f1' : '#f0fdf9';
+    const admetaCount = Number(order.admetaUpgradesCount) || 0;
+    const modeLabel = order.isDiyBuild
+      ? 'จัดสเปกเอง (DIY)'
+      : (order.isSeparateItem ? 'สินค้าแยกชิ้น' : (order.setCode || 'โปรคอมเซต'));
+    const vatLabel = order.vat?.hasVat
+      ? (order.vat.isJuristic ? 'VAT นิติบุคคล' : 'VAT บุคคลธรรมดา')
+      : '';
+    const customerName = normalizeThai(
+      [order.firstName, order.lastName].filter(Boolean).join(' ') || order.contactName || '-'
+    );
+
+    const card = document.createElement('div');
+    card.id = 'erp-iu-summary-card';
+    card.dataset.erpHelper = '1';
+
+    let targetCol = null;
+    const extraInfoLabel = Array.from(document.querySelectorAll('div, span, p, label, h3, h4')).find(el => {
+      if (isOwnHelperEl(el)) return false;
+      const t = normalizeThai(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (t !== 'ข้อมูลเพิ่มเติม') return false;
+      return isVisible(el) && !Array.from(el.children || []).some(
+        ch => normalizeThai(ch.innerText || ch.textContent || '').replace(/\s+/g, ' ').trim() === 'ข้อมูลเพิ่มเติม'
+      );
+    });
+    if (extraInfoLabel) {
+      let cur = extraInfoLabel.parentElement;
+      for (let depth = 0; depth < 5 && cur && cur !== document.body; depth++) {
+        const txt = normalizeThai(cur.innerText || '');
+        if (txt.includes('ราคาคอมเซ็ตปกติ') || txt.includes('ราคารวมทั้งหมด')) break;
+        const r = cur.getBoundingClientRect();
+        if (r.width >= 300 && r.height >= 40 && r.height <= 320) {
+          targetCol = cur;
+        }
+        cur = cur.parentElement;
+      }
+    }
+
+    const baseStyle = `
+      z-index: 50;
+      max-width: 390px;
+      background: ${bgTint};
+      border: 1.5px solid ${accent};
+      border-radius: 12px;
+      padding: 10px 14px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.10);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: #1f2937;
+    `;
+
+    if (targetCol) {
+      const colWidth = targetCol.getBoundingClientRect().width;
+      if (colWidth >= 520) {
+        try {
+          if (window.getComputedStyle(targetCol).position === 'static') {
+            targetCol.style.position = 'relative';
+          }
+        } catch (_) {}
+        card.style.cssText = `${baseStyle} position: absolute; top: 4px; right: 12px;`;
+      } else {
+        card.style.cssText = `${baseStyle} margin-top: 12px;`;
+      }
+    } else {
+      card.style.cssText = `${baseStyle} position: fixed; bottom: 88px; left: 36%; z-index: 2147483646;`;
+    }
+
+    const esc = (s) => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s ?? ''));
+    const channelBadge = `<span style="background:#111827;color:#fff;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;">${esc(order.channel || 'Facebook')}</span>`;
+    const sbHref = order.sbCode
+      ? `https://admeta.me/admin/spec-builder-${order.isDiyBuild ? 'diy' : 'v2'}/${encodeURIComponent(order.sbCode)}`
+      : '';
+    const sbBadge = order.sbCode
+      ? `<a href="${esc(sbHref)}" target="_blank" rel="noopener noreferrer" title="คลิกเพื่อเปิดสเปค ${esc(order.sbCode)} บน Admeta" style="background:#e0f2fe;color:#0369a1;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;text-decoration:none;border:1px solid #bae6fd;">🔗 ${esc(order.sbCode)}</a>`
+      : '';
+    const vatBadge = vatLabel
+      ? `<span style="background:#ede9fe;color:#5b21b6;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;">${esc(vatLabel)}</span>`
+      : '';
+
+    const payBreakdown = (order.codAmount && order.codAmount !== '0')
+      ? ` <span style="color:#6b7280;font-size:11.5px;">(มัดจำ ฿${esc(order.depositAmount || '0')} / ปลายทาง ฿${esc(order.codAmount)})</span>`
+      : (order.depositAmount && order.depositAmount !== order.totalAmount
+          ? ` <span style="color:#6b7280;font-size:11.5px;">(มัดจำ ฿${esc(order.depositAmount)})</span>`
+          : '');
+
+    const statusLine = hasWarnings
+      ? `<div style="margin-top:5px;color:#c2410c;font-weight:600;">⚠️ เช็กก่อนบันทึก: ${esc(cleanWarnings.join(' • '))}</div>`
+      : `<div style="margin-top:5px;color:#047857;font-weight:700;">✅ กรอกครบพร้อมกดบันทึก${admetaCount > 0 ? ` (${admetaCount} รายการจาก Admeta)` : ''}</div>`;
+
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+          ${channelBadge}
+          <strong style="font-size:12.5px;">${esc(customerName)}</strong>
+          ${sbBadge}
+          ${vatBadge}
+        </div>
+        <button type="button" id="erp-iu-summary-close" style="border:none;background:transparent;color:#6b7280;font-size:16px;line-height:1;cursor:pointer;padding:0 2px;">×</button>
+      </div>
+      <div style="color:#374151;">
+        <span>${esc(modeLabel)}</span>
+        ${order.totalAmount ? ` • <strong>฿${esc(order.totalAmount)}</strong>${payBreakdown}` : ''}
+      </div>
+      ${statusLine}
+    `;
+
+    (targetCol || document.body).appendChild(card);
+    const closeBtn = card.querySelector('#erp-iu-summary-close');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => card.remove());
+    }
+  }
+
+  function attachSaveButtonReturnWatcher() {
+    if (saveReturnWatcherAttached) return;
+    saveReturnWatcherAttached = true;
+
+    document.addEventListener('click', (e) => {
+      if (!lastFilledOrderMeta || saveReturnPending) return;
+      if (Date.now() - lastFilledOrderMeta.filledAt > 15 * 60 * 1000) return;
+      const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('button, [role="button"]') : null;
+      if (!btn || isOwnHelperEl(btn)) return;
+      const txt = normalizeThai(btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
+      if (txt !== 'บันทึก' && txt !== 'บันทึกข้อมูล' && txt !== 'ยืนยันการบันทึก') return;
+
+      saveReturnPending = true;
+      const startHref = window.location.href;
+      const startedAt = Date.now();
+
+      const timer = setInterval(async () => {
+        const elapsed = Date.now() - startedAt;
+        const bodyTxt = normalizeThai(document.body?.innerText || '');
+        const hasValidationErr = /กรุณากรอก|กรุณาเลือก|ไม่ถูกต้อง|เกิดข้อผิดพลาด/.test(bodyTxt);
+        const navigatedAway = window.location.href !== startHref || isOrderListPage();
+        const hasSuccessToast = /บันทึก.*สำเร็จ|สร้างใบสั่งซื้อ.*สำเร็จ|success/i.test(bodyTxt);
+
+        if ((navigatedAway || (hasSuccessToast && !hasValidationErr)) && elapsed >= 400) {
+          clearInterval(timer);
+          saveReturnPending = false;
+          lastFilledOrderMeta = null;
+          removeIuSummaryCard();
+          try {
+            if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+              chrome.runtime.sendMessage({ type: 'ERP_IU_SAVED_RETURN' }, () => {
+                void chrome.runtime?.lastError;
+              });
+            }
+          } catch (_) {}
+          return;
+        }
+
+        if (elapsed > 6000 || (hasValidationErr && elapsed > 1200)) {
+          clearInterval(timer);
+          saveReturnPending = false;
+        }
+      }, 300);
+    }, true);
+  }
 
   function cleanThaiValue(val) {
     if (val === undefined || val === null) return val;
@@ -1461,6 +1642,14 @@
 
     checkOrderPriceConsistency(order, warnings);
 
+    lastFilledOrderMeta = {
+      customerName: normalizeThai(order.firstName || order.contactName || ''),
+      channel: order.channel || 'Facebook',
+      filledAt: Date.now()
+    };
+    attachSaveButtonReturnWatcher();
+    renderIuVerificationSummary(order, warnings);
+
     if (statusEl) {
       const displayLabel = normalizeThai(order.firstName || order.contactName || '');
       if (warnings.length > 0) {
@@ -1864,6 +2053,8 @@
     getTabInstanceId: () => TAB_INSTANCE_ID,
     executeChatFormPaste,
     checkAndRunPendingAutoPaste,
-    manageFormPasteButton
+    manageFormPasteButton,
+    renderIuVerificationSummary,
+    removeIuSummaryCard
   };
 })();

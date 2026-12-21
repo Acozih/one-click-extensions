@@ -58,7 +58,8 @@
   function isHelperUiMutation(mutation) {
     const helperBoxes = [
       document.getElementById('chat-order-helper-box'),
-      document.getElementById('chat-form-paste-box')
+      document.getElementById('chat-form-paste-box'),
+      document.getElementById('erp-iu-summary-card')
     ].filter(Boolean);
     if (helperBoxes.length === 0) return false;
     const isInHelper = (node) =>

@@ -2,13 +2,15 @@
 (function () {
   const IHC = (window.IHC_EXT = window.IHC_EXT || {});
 
-  const EXT_VERSION = 'v2.32';
+  const EXT_VERSION = 'v3.5';
   const STORAGE_KEYS = {
     LATEST_CHAT_ORDER: 'latestChatOrder',
     PENDING_AUTO_PASTE: 'pendingChatAutoPaste',
     AUTO_PASTE_STATUS: 'chatAutoPasteStatus',
     COMPLETED_ORDERS_MAP: 'completedChatOrdersMap',
     ACTIVE_FORM_TAB: 'activeIhcFormTab',
+    ERP_SETTINGS: 'erpSettings',
+    ADMETA_RESULTS: 'erpAdmetaResults',
     COLLAPSE_CHAT_COPY: 'collapse_chat_order_copy',
     COLLAPSE_FORM_PASTE: 'collapse_chat_form_paste',
     POS_CHAT_COPY: 'pos_chat_order_copy',
@@ -32,6 +34,14 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  // ==================== ตัวช่วยดึงเลข SB (Admeta SpecBuddy) ====================
+  function extractSbCodeFromText(rawText) {
+    if (!rawText) return "";
+    const normalized = normalizeThai(rawText);
+    const m = normalized.match(/\b(SB-\d{4}-\d{3,6})\b/i);
+    return m ? m[1].toUpperCase() : "";
   }
 
   // ==================== ตัวช่วยดึงรหัสโปรคอมเซ็ต ====================
@@ -341,6 +351,8 @@
         .filter(Boolean)
         .slice(0, 3)
         .join('+');
+    } else if (orderData.sbCode) {
+      productRaw = orderData.sbCode;
     }
     const productKey = cleanPart(productRaw).slice(0, 80);
     const totalAmount = String(orderData.totalAmount || '').replace(/[^\d.]/g, '');
@@ -649,6 +661,7 @@
     AUTO_PASTE_MAX_AGE_MS,
     normalizeThai,
     escapeHtml,
+    extractSbCodeFromText,
     parseComsetCodeFromText,
     mapUpgradeCategoryToSection,
     formatNumberWithCommas,

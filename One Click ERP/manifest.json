@@ -1,11 +1,15 @@
 {
   "manifest_version": 3,
   "name": "One Click ERP",
-  "version": "3.4",
-  "description": "Copy ข้อมูลจากหน้าแชทลูกค้า และวางลงฟอร์มข้อมูลลูกค้า + ฟอร์มใบสั่งซื้อ",
+  "version": "3.5",
+  "description": "Copy ข้อมูลจากหน้าแชทลูกค้า ดึงสเปค SB จาก Admeta และวางลงฟอร์มข้อมูลลูกค้า + ฟอร์มใบสั่งซื้อ",
   "permissions": [
-    "storage"
+    "storage",
+    "tabs"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -32,6 +36,15 @@
         "form/ihc_filler.js",
         "platforms/zaapi.js",
         "bootstrap.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://admeta.me/*"
+      ],
+      "js": [
+        "shared/utils.js",
+        "targets/admeta.js"
       ]
     }
   ]
