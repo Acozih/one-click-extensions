@@ -139,7 +139,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.7, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.8, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -149,7 +149,7 @@ async function runTest(name, fn) {
       'platforms/zaapi.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.7');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.8');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -1721,9 +1721,14 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
     assert.strictEqual(order.sbCode, 'SB-2612-08987');
 
     const bar = IHC.uiBar.renderOrderBar({
-      parsedOrders: [{ index: 1, el: smallSbBubble, data: order }]
+      parsedOrders: [
+        { index: 1, el: smallSbBubble, data: { ...order, sbCode: 'SB-2612-08900', totalAmount: '19,080' } },
+        { index: 2, el: smallSbBubble, data: order }
+      ]
     });
-    assert.ok(bar.children[1].innerHTML.includes('1Click SB-2612-08987'), 'Button should show SB code directly');
+    assert.ok(bar.children[1].innerHTML.includes('1Click SB-2612-08987'), 'Primary button should show latest SB code');
+    assert.ok(bar.children[1].innerHTML.includes('2 ออเดอร์ ▾'), 'Compact bar should include dropdown toggle');
+    assert.ok(bar.children[1].innerHTML.includes('chat-orders-dropdown'), 'Dropdown menu should render vertical order list');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

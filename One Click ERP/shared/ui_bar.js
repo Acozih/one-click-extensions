@@ -35,32 +35,70 @@
     const container = document.getElementById(containerId);
     if (!container) return;
 
-    const buttons = Array.from(container.querySelectorAll('#btn-copy-chat-order, .btn-pick-chat-order'));
-    for (const btn of buttons) {
+    const primaryBtn = container.querySelector('#btn-copy-chat-order');
+    if (primaryBtn) {
+      const fp = primaryBtn.getAttribute('data-fp') || '';
+      const doneEntry = fp && completedOrdersMap ? completedOrdersMap[fp] : null;
+      const baseLabel = primaryBtn.getAttribute('data-base-label') || '1Click';
+      const baseTitle = primaryBtn.getAttribute('data-base-title') || '';
+
+      if (doneEntry) {
+        primaryBtn.dataset.completed = '1';
+        primaryBtn.style.background = '#455a64';
+        primaryBtn.style.opacity = '0.9';
+        const timeStr = formatDoneTime(doneEntry.doneAt);
+        const doneNote = normalizeThai(timeStr ? `ทำแล้วเมื่อ ${timeStr} (กดซ้ำได้)` : 'ทำแล้ว (กดซ้ำได้)');
+        primaryBtn.title = baseTitle ? `${baseTitle} — ${doneNote}` : doneNote;
+        primaryBtn.innerHTML = `✓ ${escapeHtml(baseLabel)}`;
+      } else {
+        primaryBtn.dataset.completed = '0';
+        primaryBtn.style.background = '#00897b';
+        primaryBtn.style.opacity = '1';
+        primaryBtn.title = baseTitle;
+        primaryBtn.innerHTML = `⚡ ${escapeHtml(baseLabel)}`;
+      }
+    }
+
+    const rowBtns = Array.from(container.querySelectorAll('.btn-pick-chat-order'));
+    for (const btn of rowBtns) {
       const fp = btn.getAttribute('data-fp') || '';
       const doneEntry = fp && completedOrdersMap ? completedOrdersMap[fp] : null;
-      const baseLabel = btn.getAttribute('data-base-label') || '1Click';
-      const meta = btn.getAttribute('data-meta') || '';
       const baseTitle = btn.getAttribute('data-base-title') || '';
+      const orderNum = btn.getAttribute('data-order-num') || '';
+      const isLatest = btn.getAttribute('data-is-latest') === '1';
+      const badgeEl = btn.querySelector('.erp-order-badge');
+      const stateEl = btn.querySelector('.erp-order-state');
 
       if (doneEntry) {
         btn.dataset.completed = '1';
-        btn.style.background = '#455a64';
-        btn.style.opacity = '0.88';
+        btn.style.opacity = '0.78';
         const timeStr = formatDoneTime(doneEntry.doneAt);
         const doneNote = normalizeThai(timeStr ? `ทำแล้วเมื่อ ${timeStr} (กดซ้ำได้)` : 'ทำแล้ว (กดซ้ำได้)');
         btn.title = baseTitle ? `${baseTitle} — ${doneNote}` : doneNote;
-        btn.innerHTML = meta
-          ? `✓ ${escapeHtml(baseLabel)} <span style="opacity:0.88; font-size:11px;">${escapeHtml(meta)}</span>`
-          : `✓ ${escapeHtml(baseLabel)}`;
+        if (badgeEl) {
+          badgeEl.textContent = `✓ #${orderNum}`;
+          badgeEl.style.background = '#455a64';
+          badgeEl.style.color = '#ffffff';
+        }
+        if (stateEl) {
+          stateEl.textContent = timeStr ? `ทำแล้ว ${timeStr}` : 'ทำแล้ว';
+          stateEl.style.background = '#e8f5e9';
+          stateEl.style.color = '#1b5e20';
+        }
       } else {
         btn.dataset.completed = '0';
-        btn.style.background = '#00897b';
         btn.style.opacity = '1';
         btn.title = baseTitle;
-        btn.innerHTML = meta
-          ? `⚡ ${escapeHtml(baseLabel)} <span style="opacity:0.88; font-size:11px;">${escapeHtml(meta)}</span>`
-          : `⚡ ${escapeHtml(baseLabel)}`;
+        if (badgeEl) {
+          badgeEl.textContent = `#${orderNum}`;
+          badgeEl.style.background = isLatest ? '#00897b' : '#e2e8f0';
+          badgeEl.style.color = isLatest ? '#ffffff' : '#334155';
+        }
+        if (stateEl) {
+          stateEl.textContent = isLatest ? 'ล่าสุด' : 'รอส่ง';
+          stateEl.style.background = isLatest ? '#e0f2fe' : '#f1f5f9';
+          stateEl.style.color = isLatest ? '#0369a1' : '#64748b';
+        }
       }
     }
   }
@@ -84,17 +122,17 @@
     if (!statusEl) return;
     statusEl.innerHTML = htmlText;
     statusEl.title = normalizeThai(plainTooltip || statusEl.innerText || '');
+    statusEl.style.display = htmlText ? 'block' : 'none';
   }
 
-  function scheduleStatusReset(delayMs = 4000, isMulti = false) {
+  function scheduleStatusReset(delayMs = 4000) {
     if (activeStatusResetTimer) clearTimeout(activeStatusResetTimer);
     activeStatusResetTimer = setTimeout(() => {
       const el = document.getElementById('chat-helper-status');
       if (!el) return;
-      const multiNow = isMulti || document.querySelectorAll('.btn-pick-chat-order').length > 0;
-      const msg = multiNow ? 'กดเลือกเพื่อ 1Click' : 'พร้อมใช้งาน';
-      el.innerText = msg;
-      el.title = msg;
+      el.innerHTML = '';
+      el.title = '';
+      el.style.display = 'none';
     }, delayMs);
   }
 
@@ -497,6 +535,7 @@
     const existingBox = document.getElementById(containerId);
     if (existingBox) {
       if (typeof existingBox.__ihcDragCleanup === 'function') existingBox.__ihcDragCleanup();
+      if (typeof existingBox.__ihcOutsideCleanup === 'function') existingBox.__ihcOutsideCleanup();
       existingBox.remove();
     }
   }
@@ -515,7 +554,7 @@
     const existingBox = document.getElementById(containerId);
 
     const signature = `${EXT_VERSION}|` + parsedOrders
-      .map(o => `${o.index}:${o.data.firstName || o.data.contactName}:${o.data.totalAmount}:${o.data.fingerprint || ''}`)
+      .map(o => `${o.index}:${o.data.firstName || o.data.contactName}:${o.data.totalAmount}:${o.data.sbCode || ''}:${o.data.fingerprint || ''}`)
       .join('|');
 
     if (existingBox && existingBox.dataset.ordersSig === signature) {
@@ -527,6 +566,7 @@
 
     if (existingBox) {
       if (typeof existingBox.__ihcDragCleanup === 'function') existingBox.__ihcDragCleanup();
+      if (typeof existingBox.__ihcOutsideCleanup === 'function') existingBox.__ihcOutsideCleanup();
       existingBox.remove();
     }
 
@@ -536,94 +576,94 @@
     container.style.cssText = `
       position: fixed;
       top: 10px;
-      left: 48%;
+      left: 52%;
       transform: translateX(-50%);
       z-index: 999999;
-      background: rgba(255, 255, 255, 0.96);
+      background: rgba(255, 255, 255, 0.97);
       border: 2px solid #00897b;
-      padding: 5px 12px;
+      padding: 5px 10px;
       border-radius: 26px;
-      box-shadow: 0 3px 12px rgba(0,0,0,0.18);
-      font-family: sans-serif;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.16);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       font-size: 13px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       white-space: nowrap;
-      max-width: min(92vw, 780px);
     `;
 
     const contentWrap = document.createElement('div');
-    contentWrap.style.cssText = 'display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0;';
+    contentWrap.style.cssText = 'position: relative; display: flex; align-items: center; gap: 6px; min-width: 0;';
 
-    const statusStyle = 'color: #555; font-size: 12px; font-weight: 500; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+    const latestItem = parsedOrders.length > 0 ? parsedOrders[parsedOrders.length - 1] : null;
+    const latestOrder = latestItem?.data || null;
+    const latestFp = latestOrder
+      ? (latestOrder.fingerprint || (typeof buildOrderFingerprint === 'function' ? buildOrderFingerprint(latestOrder) : ''))
+      : '';
+    const latestSbTag = latestOrder && latestOrder.sbCode ? ' +SB' : '';
+    const latestBaseLabel = latestOrder && latestOrder.totalAmount
+      ? `1Click ฿${latestOrder.totalAmount}${latestSbTag}`
+      : (latestOrder && latestOrder.sbCode ? `1Click ${latestOrder.sbCode}` : '1Click');
+    const latestBaseTitle = latestOrder
+      ? normalizeThai(`#${latestItem.index} ${latestOrder.firstName || latestOrder.contactName || ''}${latestOrder.totalAmount ? ` ฿${latestOrder.totalAmount}` : ''}${latestOrder.sbCode ? ` (${latestOrder.sbCode})` : ''}`).trim()
+      : 'กดเพื่อ 1Click';
 
-    if (parsedOrders.length <= 1) {
-      const singleItem = parsedOrders[0] || null;
-      const singleOrder = singleItem?.data || null;
-      const singleFp = singleOrder
-        ? (singleOrder.fingerprint || (typeof buildOrderFingerprint === 'function' ? buildOrderFingerprint(singleOrder) : ''))
-        : '';
-      const singleSbTag = singleOrder && singleOrder.sbCode ? ' +SB' : '';
-      const singleBaseLabel = singleOrder && singleOrder.totalAmount
-        ? `1Click ฿${singleOrder.totalAmount}${singleSbTag}`
-        : (singleOrder && singleOrder.sbCode ? `1Click ${singleOrder.sbCode}` : '1Click');
-      const singleBaseTitle = singleOrder
-        ? normalizeThai(`${singleOrder.firstName || singleOrder.contactName || ''}${singleOrder.totalAmount ? ` ฿${singleOrder.totalAmount}` : ''}${singleOrder.sbCode ? ` (${singleOrder.sbCode})` : ''}`).trim()
-        : '';
+    const dropdownBtnHtml = parsedOrders.length > 1
+      ? `<button id="btn-toggle-orders-menu" type="button" style="background:#e0f2f1; color:#00695c; border:1px solid #00897b; padding:4px 10px; border-radius:18px; font-weight:700; font-size:12px; cursor:pointer; line-height:1.25;">${parsedOrders.length} ออเดอร์ ▾</button>`
+      : '';
 
-      contentWrap.innerHTML = `
-        <span style="color:#00695c; font-weight:bold; font-size:11px;">(${escapeHtml(EXT_VERSION)})</span>
-        <button id="btn-copy-chat-order" data-fp="${escapeHtml(singleFp)}" data-base-label="${escapeHtml(singleBaseLabel)}" data-base-title="${escapeHtml(singleBaseTitle)}" title="${escapeHtml(singleBaseTitle)}" style="background:#00897b; color:#fff; border:none; padding:5px 14px; border-radius:18px; font-weight:bold; font-size:13px; cursor:pointer; line-height:1.25;">
-          ⚡ ${escapeHtml(singleBaseLabel)}
-        </button>
-        <div id="chat-helper-status" title="พร้อมใช้งาน" style="${statusStyle}">
-          พร้อมใช้งาน
-        </div>
-      `;
-    } else {
-      const indexedOrders = parsedOrders.map((item, origIdx) => ({ ...item, origIdx }));
-      const visibleOrders = indexedOrders.length > 3 ? indexedOrders.slice(-3) : indexedOrders;
-      const hiddenOrders = indexedOrders.length > 3 ? indexedOrders.slice(0, -3) : [];
+    let dropdownMenuHtml = '';
+    if (parsedOrders.length > 1) {
+      const indexedReversed = parsedOrders
+        .map((item, origIdx) => ({ ...item, origIdx, isLatest: origIdx === parsedOrders.length - 1 }))
+        .reverse();
 
-      const renderOrderBtnHtml = (item) => {
+      const rowsHtml = indexedReversed.map((item) => {
         const fp = item.data.fingerprint || (typeof buildOrderFingerprint === 'function' ? buildOrderFingerprint(item.data) : '');
         const priceTxt = item.data.totalAmount ? `฿${item.data.totalAmount}` : '';
-        const sbTag = item.data.sbCode ? ' +SB' : '';
-        const baseLabel = priceTxt
-          ? `1Click ${priceTxt}${sbTag}`
-          : (item.data.sbCode ? `1Click ${item.data.sbCode}` : `1Click #${item.index}`);
-        const metaTxt = (priceTxt || item.data.sbCode) ? `(#${item.index})` : '';
-        const fullTitle = normalizeThai(`#${item.index} ${item.data.firstName || item.data.contactName || ''}${priceTxt ? ` ${priceTxt}` : ''}${item.data.sbCode ? ` (${item.data.sbCode})` : ''}`).trim();
+        const sbTxt = item.data.sbCode || '';
+        const mainText = priceTxt
+          ? `${priceTxt}${sbTxt ? ` • ${sbTxt}` : ''}`
+          : (sbTxt || `ออเดอร์ #${item.index}`);
+        const custTxt = normalizeThai(item.data.firstName || item.data.contactName || '').trim();
+        const shortCust = custTxt.length > 14 ? custTxt.slice(0, 14) + '…' : custTxt;
+        const fullTitle = normalizeThai(`#${item.index} ${custTxt}${priceTxt ? ` ${priceTxt}` : ''}${sbTxt ? ` (${sbTxt})` : ''}`).trim();
+
         return `
-          <button class="btn-pick-chat-order" data-idx="${item.origIdx}" data-fp="${escapeHtml(fp)}" data-base-label="${escapeHtml(baseLabel)}" data-meta="${escapeHtml(metaTxt)}" data-base-title="${escapeHtml(fullTitle)}" title="${escapeHtml(fullTitle)}" style="background:#00897b; color:#fff; border:none; padding:4px 10px; border-radius:14px; font-weight:bold; font-size:12px; cursor:pointer; line-height:1.25;">
-            ⚡ ${escapeHtml(baseLabel)}${metaTxt ? ` <span style="opacity:0.88; font-size:11px;">${escapeHtml(metaTxt)}</span>` : ''}
+          <button type="button" class="btn-pick-chat-order" data-idx="${item.origIdx}" data-order-num="${item.index}" data-is-latest="${item.isLatest ? '1' : '0'}" data-fp="${escapeHtml(fp)}" data-base-title="${escapeHtml(fullTitle)}" title="${escapeHtml(fullTitle)}" style="width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border:none; border-radius:8px; background:transparent; cursor:pointer; text-align:left; font-family:inherit;">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0; flex:1;">
+              <span class="erp-order-badge" style="font-size:11px; font-weight:700; padding:1px 6px; border-radius:6px; background:${item.isLatest ? '#00897b' : '#e2e8f0'}; color:${item.isLatest ? '#ffffff' : '#334155'}; flex-shrink:0;">#${item.index}</span>
+              <div style="min-width:0; overflow:hidden;">
+                <div style="font-size:12px; font-weight:700; color:#0f172a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(mainText)}</div>
+                ${shortCust ? `<div style="font-size:10.5px; color:#64748b; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(shortCust)}</div>` : ''}
+              </div>
+            </div>
+            <span class="erp-order-state" style="font-size:10.5px; font-weight:600; padding:2px 7px; border-radius:999px; background:${item.isLatest ? '#e0f2fe' : '#f1f5f9'}; color:${item.isLatest ? '#0369a1' : '#64748b'}; flex-shrink:0;">${item.isLatest ? 'ล่าสุด' : 'รอส่ง'}</span>
           </button>
         `;
-      };
+      }).join('');
 
-      const visibleBtnsHtml = visibleOrders.map(renderOrderBtnHtml).join('');
-      const hiddenBtnsHtml = hiddenOrders.map(renderOrderBtnHtml).join('');
-      const toggleHiddenBtnHtml = hiddenOrders.length > 0
-        ? `<button id="btn-toggle-hidden-orders" type="button" style="background:#e0f2f1; color:#00695c; border:1px solid #00897b; padding:4px 9px; border-radius:14px; font-weight:bold; font-size:11px; cursor:pointer;">ดูเพิ่ม (+${hiddenOrders.length}) ▾</button>`
-        : '';
-      const hiddenPanelHtml = hiddenOrders.length > 0
-        ? `<div id="chat-hidden-orders-panel" style="display:none; width:100%; align-items:center; gap:6px; flex-wrap:wrap; padding-top:5px; margin-top:2px; border-top:1px dashed #b2dfdb;">
-             <span style="color:#666; font-size:11px; font-weight:bold;">ออเดอร์ก่อนหน้า:</span>
-             ${hiddenBtnsHtml}
-           </div>`
-        : '';
-
-      contentWrap.innerHTML = `
-        <span style="color:#00695c; font-weight:bold; font-size:11px;">(${escapeHtml(EXT_VERSION)}) ${parsedOrders.length} ออเดอร์:</span>
-        ${visibleBtnsHtml}
-        ${toggleHiddenBtnHtml}
-        <div id="chat-helper-status" title="กดเลือกเพื่อ 1Click" style="${statusStyle}">
-          กดเลือกเพื่อ 1Click
+      dropdownMenuHtml = `
+        <div id="chat-orders-dropdown" style="display:none; position:absolute; top:calc(100% + 8px); right:0; width:285px; background:#ffffff; border:1px solid #cbd5e1; border-radius:12px; box-shadow:0 10px 26px rgba(15,23,42,0.18); padding:6px; z-index:1000000;">
+          <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 8px 6px; margin-bottom:4px; border-bottom:1px solid #f1f5f9; font-size:11px; color:#64748b;">
+            <strong style="color:#00695c;">One Click ERP (${escapeHtml(EXT_VERSION)})</strong>
+            <span>คลิกเพื่อส่งลง IU</span>
+          </div>
+          <div style="max-height:260px; overflow-y:auto; display:flex; flex-direction:column; gap:2px;">
+            ${rowsHtml}
+          </div>
         </div>
-        ${hiddenPanelHtml}
       `;
     }
+
+    contentWrap.innerHTML = `
+      <button id="btn-copy-chat-order" type="button" data-fp="${escapeHtml(latestFp)}" data-base-label="${escapeHtml(latestBaseLabel)}" data-base-title="${escapeHtml(latestBaseTitle)}" title="${escapeHtml(latestBaseTitle)}" style="background:#00897b; color:#fff; border:none; padding:5px 13px; border-radius:18px; font-weight:700; font-size:12.5px; cursor:pointer; line-height:1.25;">
+        ⚡ ${escapeHtml(latestBaseLabel)}
+      </button>
+      ${dropdownBtnHtml}
+      ${dropdownMenuHtml}
+      <div id="chat-helper-status" style="display:none; position:absolute; top:calc(100% + 8px); left:50%; transform:translateX(-50%); background:#ffffff; border:1px solid #cbd5e1; border-radius:999px; padding:4px 12px; font-size:12px; font-weight:600; color:#334155; box-shadow:0 4px 12px rgba(15,23,42,0.14); max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; z-index:999999;"></div>
+    `;
 
     container.appendChild(contentWrap);
     document.body.appendChild(container);
@@ -635,37 +675,55 @@
       refreshCompletedBadges(containerId);
     }
 
-    const toggleHiddenBtn = container.querySelector('#btn-toggle-hidden-orders');
-    const hiddenOrdersPanel = container.querySelector('#chat-hidden-orders-panel');
-    if (toggleHiddenBtn && hiddenOrdersPanel) {
-      const hiddenCount = Math.max(0, parsedOrders.length - 3);
-      toggleHiddenBtn.onclick = (e) => {
+    const dropdownBtn = container.querySelector('#btn-toggle-orders-menu');
+    const dropdownMenu = container.querySelector('#chat-orders-dropdown');
+    const closeDropdown = () => {
+      if (dropdownMenu) dropdownMenu.style.display = 'none';
+      if (dropdownBtn) dropdownBtn.innerText = `${parsedOrders.length} ออเดอร์ ▾`;
+    };
+
+    if (dropdownBtn && dropdownMenu) {
+      dropdownBtn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const isHidden = hiddenOrdersPanel.style.display === 'none';
-        hiddenOrdersPanel.style.display = isHidden ? 'flex' : 'none';
-        toggleHiddenBtn.innerText = isHidden ? 'ซ่อน ▴' : `ดูเพิ่ม (+${hiddenCount}) ▾`;
-        container.style.borderRadius = isHidden ? '16px' : '26px';
+        const willOpen = dropdownMenu.style.display === 'none';
+        dropdownMenu.style.display = willOpen ? 'block' : 'none';
+        dropdownBtn.innerText = willOpen ? `${parsedOrders.length} ออเดอร์ ▴` : `${parsedOrders.length} ออเดอร์ ▾`;
       };
+
+      const onDocClick = (ev) => {
+        if (!container.isConnected) {
+          document.removeEventListener('click', onDocClick);
+          return;
+        }
+        if (dropdownMenu.style.display !== 'none' && !container.contains(ev.target)) {
+          closeDropdown();
+        }
+      };
+      document.addEventListener('click', onDocClick);
+      container.__ihcOutsideCleanup = () => document.removeEventListener('click', onDocClick);
     }
 
-    const singleBtn = document.getElementById('btn-copy-chat-order');
+    const singleBtn = container.querySelector('#btn-copy-chat-order') || document.getElementById('btn-copy-chat-order');
     if (singleBtn) {
       singleBtn.onclick = async (e) => {
         e.preventDefault();
-        if (typeof onLeaveOrder === 'function') onLeaveOrder(parsedOrders[0] || null);
-        if (typeof onSingleClick === 'function') {
+        closeDropdown();
+        if (typeof onLeaveOrder === 'function') onLeaveOrder(latestItem || null);
+        if (parsedOrders.length > 1 && typeof onPickOrder === 'function') {
+          await onPickOrder(latestItem, parsedOrders.length - 1);
+        } else if (typeof onSingleClick === 'function') {
           await onSingleClick();
         } else {
-          await dispatchOrderToForm(parsedOrders[0]?.data || null, false);
+          await dispatchOrderToForm(latestItem?.data || null, parsedOrders.length > 1);
         }
       };
-      if (parsedOrders[0]) {
+      if (latestItem) {
         if (typeof onHoverOrder === 'function') {
-          singleBtn.onmouseenter = () => onHoverOrder(parsedOrders[0]);
+          singleBtn.onmouseenter = () => onHoverOrder(latestItem);
         }
         if (typeof onLeaveOrder === 'function') {
-          singleBtn.onmouseleave = () => onLeaveOrder(parsedOrders[0]);
+          singleBtn.onmouseleave = () => onLeaveOrder(latestItem);
         }
       }
     }
@@ -676,6 +734,7 @@
       const item = parsedOrders[idx] || null;
       btn.onclick = async (e) => {
         e.preventDefault();
+        closeDropdown();
         if (typeof onLeaveOrder === 'function') onLeaveOrder(item);
         if (typeof onPickOrder === 'function') {
           await onPickOrder(item, idx);
@@ -684,12 +743,14 @@
         }
       };
       if (item) {
-        if (typeof onHoverOrder === 'function') {
-          btn.onmouseenter = () => onHoverOrder(item);
-        }
-        if (typeof onLeaveOrder === 'function') {
-          btn.onmouseleave = () => onLeaveOrder(item);
-        }
+        btn.onmouseenter = () => {
+          btn.style.background = '#f0fdfa';
+          if (typeof onHoverOrder === 'function') onHoverOrder(item);
+        };
+        btn.onmouseleave = () => {
+          btn.style.background = 'transparent';
+          if (typeof onLeaveOrder === 'function') onLeaveOrder(item);
+        };
       }
     }
 
