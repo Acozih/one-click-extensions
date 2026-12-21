@@ -10,6 +10,7 @@
 | --- | :---: | --- | --- |
 | `One Click ALL` | `v3.3.0` | Shopee / Lazada / TikTok Seller, Admeta, IU System | คัดลอกออเดอร์ ใบกำกับภาษี และดึงสเปคอัปเกรดจาก Admeta ไปวางลงระบบ IU อัตโนมัติ |
 | `One Click Admeta` | `v1.1.0` | Admeta, iHAVECPU | คัดลอกสรุปราคา Shopee/Lazada/TikTok, คัดลอกรายการปรับแต่ง และส่งสเปคไปคำนวณราคาแพลตฟอร์มอัตโนมัติ |
+| `One Click Customer` | `v1.0.0` | แชท Zaapi, Admeta (V2 / DIY) | แยกเฉพาะฟีเจอร์คัดลอกข้อมูลลูกค้าจาก Zaapi ไปวางลงกล่องข้อมูลลูกค้าบน Admeta พร้อมเลือก ตำบล/อำเภอ/จังหวัด อัตโนมัติ |
 | `One Click ERP` | `v3.9` | แชทลูกค้า (เช่น Zaapi), Admeta, ระบบ ERP / IU | คัดลอกข้อมูลลูกค้าจากหน้าแชท ดึงสเปค SB + ยอดเงิน/ข้อมูลลูกค้าจาก Admeta, ปุ่มวางข้อมูลลูกค้าลง Admeta และวางลงฟอร์มใบสั่งซื้อพร้อมการ์ดสรุปตรวจสอบ |
 | `One Click Seller` | `v1.7.0` | แชท TikTok / Shopee / Lazada Seller, Admeta, Zaapi | แสดงชื่อสินค้าเต็มในการ์ดแชทให้คัดลอกง่าย ค้นหา/เปิด Admeta อัตโนมัติ คัดลอกสเปค และเลือกเคส |
 | `One Click VAT SHP` | `v1.2.0` | Shopee Seller, Facebook Messenger | ส่งข้อมูลใบกำกับภาษี Shopee เข้าแชทกลุ่ม Admin x บัญชี และส่งข้อความแจ้งลูกค้าในแชท Shopee อัตโนมัติ |

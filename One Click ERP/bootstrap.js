@@ -63,7 +63,8 @@
     ].filter(Boolean);
     if (helperBoxes.length === 0) return false;
     const isInHelper = (node) =>
-      helperBoxes.some(box => node === box || (typeof box.contains === 'function' && box.contains(node)));
+      helperBoxes.some(box => node === box || (typeof box.contains === 'function' && box.contains(node))) ||
+      Boolean(node?.getAttribute?.('data-oc-sb-open-btn') || node?.closest?.('[data-oc-sb-open-btn]'));
     const target = mutation?.target;
     if (target && isInHelper(target)) {
       return true;

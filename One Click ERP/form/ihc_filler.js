@@ -27,6 +27,7 @@
 
   let isAutoPasteRunning = false;
   let pendingRecheckAfterRun = false;
+  let isReloadingForClean = false;
   let lastHandledPasteRequestId = '';
   let lastActiveTabMarkAt = 0;
   let lastFilledOrderMeta = null;
@@ -1852,7 +1853,50 @@
     return false;
   }
 
+  function hasExistingOrderFormData() {
+    try {
+      // 1) มีชื่อผู้ติดต่อ / ชื่อ / นามสกุล / เบอร์โทร / ที่อยู่ ค้างอยู่
+      const checks = [
+        findInputSmart('ชื่อผู้ติดต่อ', 'Enter ชื่อผู้ติดต่อ', 0),
+        findInputSmart('ชื่อ', 'Enter ชื่อ', 0),
+        findInputSmart('นามสกุล', 'Enter นามสกุล', 0),
+        findInputSmart('หมายเลขโทรศัพท์', 'Enter หมายเลขโทรศัพท์', 0),
+        findInputSmart('ที่อยู่', '', 0)
+      ];
+      if (checks.some(inp => inp && String(inp.value || '').trim() !== '')) return true;
+
+      // 2) ช่อง "ขอใบกำกับภาษี" ถูกติ๊กค้างไว้
+      const taxCheckbox = Array.from(document.querySelectorAll('input[type="checkbox"]')).find(cb => {
+        const containerTxt = normalizeThai(cb.closest?.('label, div')?.innerText || '').trim();
+        return containerTxt.includes('ขอใบกำกับภาษี');
+      });
+      if (taxCheckbox && taxCheckbox.checked) return true;
+
+      // 3) มีแถว "สินค้าเพิ่มเติม" หรือ "อัพเกรด ..." เปิดค้างอยู่
+      const hasExtraOrUpgradeRow = Array.from(document.querySelectorAll('label, div, span, p')).some(el => {
+        if (isOwnHelperEl(el) || el.closest?.('button') || !isVisible(el)) return false;
+        const t = normalizeThai(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+        return (
+          /^สินค้าเพิ่มเติม\s*\d*/.test(t) ||
+          ((t.startsWith('อัพเกรด ') || t.startsWith('อัปเกรด ')) && t.length <= 36)
+        );
+      });
+      if (hasExtraOrUpgradeRow) return true;
+
+      // 4) ค้างอยู่โหมด "จัดสเปกเอง" หรือ "สินค้าแยกชิ้น"
+      const nonPresetRadioChecked = Array.from(document.querySelectorAll('input[type="radio"]')).some(r => {
+        if (!r.checked) return false;
+        const lbl = r.closest?.('label') || r.parentElement;
+        const txt = normalizeThai(lbl?.innerText || '').trim();
+        return txt === 'จัดสเปกเอง' || txt === 'จัดสเปคเอง' || txt === 'สินค้าแยกชิ้น';
+      });
+      if (nonPresetRadioChecked) return true;
+    } catch (_) {}
+    return false;
+  }
+
   async function checkAndRunPendingAutoPaste() {
+    if (isReloadingForClean) return;
     if (isAutoPasteRunning) {
       pendingRecheckAfterRun = true;
       return;
@@ -1944,6 +1988,33 @@
       const onOrderList = isOrderListPage();
       const createBtn = onOrderList ? findCreateOrderButton() : null;
       if (onOrderList && !createBtn) return;
+
+      // ถ้าหน้าฟอร์ม IU มีข้อมูลลูกค้าเดิมค้างอยู่ ให้รีเฟรชหน้า 1 ครั้งเพื่อล้างข้อมูลเดิม 100% ก่อนวางออเดอร์ใหม่
+      if (!onOrderList && !pending.reloadedForClean && hasExistingOrderFormData()) {
+        isReloadingForClean = true;
+        pendingRecheckAfterRun = false;
+        const reloadNow = Date.now();
+        try {
+          await chrome.storage.local.set({
+            [STORAGE_KEYS.PENDING_AUTO_PASTE]: {
+              ...pending,
+              claimedBy: null,
+              claimedAt: null,
+              reloadedForClean: true,
+              createdAt: reloadNow
+            }
+          });
+          await setAutoPasteStatus(
+            pending.requestId,
+            'navigating',
+            normalizeThai(orderData.firstName || orderData.contactName || ''),
+            [],
+            pending.fingerprint || orderData.fingerprint || ''
+          );
+        } catch (_) {}
+        window.location.reload();
+        return;
+      }
 
       try {
         await chrome.storage.local.set({
@@ -2053,6 +2124,7 @@
     getTabInstanceId: () => TAB_INSTANCE_ID,
     executeChatFormPaste,
     checkAndRunPendingAutoPaste,
+    hasExistingOrderFormData,
     manageFormPasteButton,
     renderIuVerificationSummary,
     removeIuSummaryCard

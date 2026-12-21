@@ -1827,6 +1827,33 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
     assert.strictEqual(storageData.erpCopiedCustomerForAdmeta.phone, '0991928244');
   });
 
+  // 33. hasExistingOrderFormData detects dirty IU form before pasting new order
+  await runTest('33. hasExistingOrderFormData detects existing customer data on IU form and returns false on clean form', () => {
+    const makeInp = (ph, value) => ({
+      tagName: 'INPUT',
+      value,
+      children: [],
+      attributes: { placeholder: ph },
+      getAttribute(k) { return this.attributes[k] ?? null; },
+      getBoundingClientRect: () => ({ left: 50, top: 80, width: 240, height: 34, right: 290, bottom: 114 })
+    });
+
+    const dirtyInp = makeInp('Enter ชื่อผู้ติดต่อ', 'ลูกค้าเดิม');
+    const cleanInp = makeInp('Enter ชื่อผู้ติดต่อ', '');
+
+    let activeInputs = [dirtyInp];
+    const { IHC } = createBaseEnv({
+      hostname: '203.154.78.194',
+      href: 'http://203.154.78.194:3000/sale-order/create',
+      querySelectorAll: (sel) => (sel.startsWith('input:not') ? activeInputs : [])
+    });
+
+    assert.strictEqual(IHC.formFiller.hasExistingOrderFormData(), true, 'Dirty form should trigger reload-for-clean');
+
+    activeInputs = [cleanInp];
+    assert.strictEqual(IHC.formFiller.hasExistingOrderFormData(), false, 'Clean form should paste immediately');
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 })();

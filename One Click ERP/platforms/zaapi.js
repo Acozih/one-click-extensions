@@ -1596,6 +1596,69 @@
     return null;
   }
 
+  // ==================== แปะปุ่ม "เปิด Admeta ↗" ตรงกล่องข้อความที่มีเลข SB ในแชท Zaapi ====================
+  function injectInlineSbOpenButtons() {
+    if (!isChatPage() || !document.body) return;
+    const minX = window.innerWidth * 0.25;
+    const maxX = window.innerWidth * 0.78;
+    const sbRe = /\b(SB-\d{4}-\d{3,6})\b/i;
+
+    const candidates = Array.from(document.querySelectorAll('div, p, span')).filter(el => {
+      if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, #occ-zaapi-customer-bar, [data-oc-sb-open-btn], button, a, [contenteditable="true"], textarea, input')) {
+        return false;
+      }
+      const r = el.getBoundingClientRect();
+      if (r.width < 40 || r.height < 14 || r.left < minX || r.left > maxX) return false;
+      const txt = normalizeThai(el.innerText || '').trim();
+      if (!txt || txt.length > 4500 || !sbRe.test(txt)) return false;
+      return true;
+    });
+
+    const leaves = candidates.filter(el => !candidates.some(other => other !== el && el.contains(other)));
+
+    for (const el of leaves) {
+      const m = normalizeThai(el.innerText || '').match(sbRe);
+      if (!m) continue;
+      const sbCode = m[1].toUpperCase();
+      if (
+        el.querySelector(`[data-oc-sb-open-btn="${sbCode}"]`) ||
+        el.parentElement?.querySelector(`:scope > [data-oc-sb-open-btn="${sbCode}"]`)
+      ) {
+        continue;
+      }
+
+      const link = document.createElement('a');
+      link.setAttribute('data-oc-sb-open-btn', sbCode);
+      link.href = `https://admeta.me/admin/spec-builder-v2/${encodeURIComponent(sbCode)}`;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'เปิด Admeta ↗';
+      link.title = `เปิดสเปก ${sbCode} บน Admeta`;
+      link.style.cssText = `
+        display: inline-flex;
+        align-items: center;
+        margin-left: 8px;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: #ffffff;
+        color: #0369a1;
+        border: 1px solid #7dd3fc;
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1.5;
+        text-decoration: none;
+        vertical-align: middle;
+        white-space: nowrap;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      `;
+      link.addEventListener('click', (e) => e.stopPropagation());
+      link.addEventListener('mouseenter', () => { link.style.background = '#f0f9ff'; });
+      link.addEventListener('mouseleave', () => { link.style.background = '#ffffff'; });
+      el.appendChild(link);
+    }
+  }
+
   // ==================== ปุ่ม 1Click บนหน้าแชท (ใช้ shared/ui_bar.js) ====================
   function manageChatCopyButton() {
     const uiBar = IHC.uiBar;
@@ -1606,6 +1669,8 @@
       uiBar.removeBar('chat-order-helper-box');
       return;
     }
+
+    injectInlineSbOpenButtons();
 
     const bubbleEntries = findAllOrderBubbleEntries();
     const parsedOrders = bubbleEntries
@@ -1669,6 +1734,7 @@
     formatCustomerClipboardText,
     extractCustomerInfoForAdmeta,
     findLatestCustomerInfoEntry,
+    injectInlineSbOpenButtons,
     highlightBubbleElement,
     clearHighlightedBubble,
     manageChatCopyButton,
