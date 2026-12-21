@@ -139,7 +139,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.8, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.9, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -149,7 +149,7 @@ async function runTest(name, fn) {
       'platforms/zaapi.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.8');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.9');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -1729,6 +1729,66 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
     assert.ok(bar.children[1].innerHTML.includes('1Click SB-2612-08987'), 'Primary button should show latest SB code');
     assert.ok(bar.children[1].innerHTML.includes('2 ออเดอร์ ▾'), 'Compact bar should include dropdown toggle');
     assert.ok(bar.children[1].innerHTML.includes('chat-orders-dropdown'), 'Dropdown menu should render vertical order list');
+  });
+
+  // 31. v3.9 Admeta clipboard customer parser (labeled + deposit + shirt + raw unlabeled)
+  await runTest('31. v3.9 Admeta parseCustomerClipboardText handles labeled summary, shirt/no-deposit, and raw unlabeled text', () => {
+    const { IHC } = createBaseEnv({
+      hostname: 'admeta.me',
+      href: 'https://admeta.me/admin/spec-builder-v2',
+      pathname: '/admin/spec-builder-v2'
+    });
+    const admetaCode = fs.readFileSync(path.join(ROOT, 'targets', 'admeta.js'), 'utf8');
+    eval(admetaCode);
+    assert.ok(IHC.admeta && typeof IHC.admeta.parseCustomerClipboardText === 'function');
+
+    // 1) Exact labeled summary with deposit
+    const sample1 = [
+      'ยอดรวมสุทธิ: ฿42,449',
+      'มัดจำ: ฿3,000',
+      'ยอดคงเหลือ: ฿39,449',
+      '',
+      'ลูกค้า: วัฒนศักดิ์ อื๊ดเหล็ง 0991928244',
+      'ที่อยู่: ร้าน ธีรภัทร์ ค้าส่ง สาขาจางวาง  ตลาดจางวาง 24 หมู่ 9 ต.หนองตาคง อ.โป่งน้ำร้อน จ.จันทบุรี',
+      '22140'
+    ].join('\n');
+    const r1 = IHC.admeta.parseCustomerClipboardText(sample1);
+    assert.strictEqual(r1.name, 'วัฒนศักดิ์ อื๊ดเหล็ง');
+    assert.strictEqual(r1.phone, '0991928244');
+    assert.strictEqual(r1.address, 'ร้าน ธีรภัทร์ ค้าส่ง สาขาจางวาง ตลาดจางวาง 24 หมู่ 9');
+    assert.strictEqual(r1.tambon, 'หนองตาคง');
+    assert.strictEqual(r1.amphoe, 'โป่งน้ำร้อน');
+    assert.strictEqual(r1.province, 'จันทบุรี');
+    assert.strictEqual(r1.postalCode, '22140');
+    assert.strictEqual(r1.deposit, '3000');
+    assert.strictEqual(r1.shirtSize, '');
+
+    // 2) No มัดจำ: line (must stay empty) + เสื้อ: 2XL
+    const sample2 = [
+      'ยอดรวมสุทธิ: ฿25,900',
+      'เสื้อ: 2XL',
+      'ลูกค้า: สมหญิง ใจงาม 089-111-2233',
+      'ที่อยู่: 88/1 หมู่ 2 ต.ไม้ขาว อ.ถลาง จ.ภูเก็ต 83110'
+    ].join('\n');
+    const r2 = IHC.admeta.parseCustomerClipboardText(sample2);
+    assert.strictEqual(r2.deposit, '');
+    assert.strictEqual(r2.shirtSize, '2XL');
+    assert.strictEqual(r2.phone, '0891112233');
+
+    // 3) Raw unlabeled customer message
+    const sample3 = [
+      'สมชาย ใจดี',
+      '123/4 หมู่ 5 ต.ไม้ขาว อ.ถลาง จ.ภูเก็ต 83110',
+      '081-234-5678'
+    ].join('\n');
+    const r3 = IHC.admeta.parseCustomerClipboardText(sample3);
+    assert.strictEqual(r3.name, 'สมชาย ใจดี');
+    assert.strictEqual(r3.phone, '0812345678');
+    assert.strictEqual(r3.address, '123/4 หมู่ 5');
+    assert.strictEqual(r3.tambon, 'ไม้ขาว');
+    assert.strictEqual(r3.amphoe, 'ถลาง');
+    assert.strictEqual(r3.province, 'ภูเก็ต');
+    assert.strictEqual(r3.postalCode, '83110');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

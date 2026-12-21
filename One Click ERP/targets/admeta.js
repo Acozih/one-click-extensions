@@ -1219,9 +1219,433 @@
     }
   }
 
+  // ==================== วางข้อมูลลูกค้าจาก Clipboard ลงกล่อง "ข้อมูลลูกค้า" บน Admeta ====================
+  const PASTE_CUST_BTN_ID = 'erp-admeta-paste-customer-btn';
+
+  function parseCustomerClipboardText(rawText) {
+    const utils = global.IHC_EXT || {};
+    const norm = (s) => (typeof utils.normalizeThai === 'function'
+      ? utils.normalizeThai(s)
+      : String(s || '').normalize('NFC').replace(/\u0E4D\s*\u0E32/g, '\u0E33')).trim();
+    const getPhone = (s) => (typeof utils.extractPhoneNumber === 'function'
+      ? utils.extractPhoneNumber(s)
+      : ((norm(s).match(/(?:^|[^\d])(0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{3,4})(?!\d)/)?.[1] || '').replace(/[-\s]/g, '')));
+    const stripPhone = (s) => (typeof utils.stripPhoneFromText === 'function'
+      ? utils.stripPhoneFromText(s)
+      : norm(s).replace(/(?:เบอร์โทรศัพท์|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|Phone)\s*:?\s*0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{3,4}/gi, ' ')
+          .replace(/0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{3,4}/g, ' ').replace(/\s{2,}/g, ' ').trim());
+
+    const cleaned = norm(rawText || '');
+    if (!cleaned) return null;
+
+    // ตัดส่วนใบกำกับภาษี (VAT) ท้ายข้อความออกก่อน เพื่อไม่ให้ปนกับข้อมูลจัดส่งลูกค้า
+    const mainPart = cleaned.split(
+      /\n\s*(?:ที่อยู่ออกใบกำกับภาษี|ที่อยู่ใบกำกับภาษี|ข้อมูลออกใบกำกับภาษี|ข้อมูลใบกำกับภาษี|ขอออกใบกำกับภาษี|ขอใบกำกับภาษี|ออกใบกำกับภาษี|ใบกำกับภาษีเต็มรูปแบบ|ใบกำกับภาษี|VAT|TAX\s*INVOICE)(?:\s*:?\s*\n|\s*:\s*)/i
+    )[0] || cleaned;
+
+    const lines = mainPart
+      .split(/\r?\n/)
+      .map(l => norm(l).replace(/\s{2,}/g, ' ').trim())
+      .filter(Boolean);
+
+    if (lines.length === 0) return null;
+
+    let deposit = '';
+    let shirtSize = '';
+    let name = '';
+    let phone = '';
+    let addrLines = [];
+
+    for (const line of lines) {
+      if (!deposit && /^มัดจำ\s*:/i.test(line)) {
+        const dm = line.match(/([\d,]+(?:\.\d+)?)/);
+        if (dm) {
+          const num = parseFloat(dm[1].replace(/,/g, ''));
+          if (Number.isFinite(num) && num > 0) deposit = String(Math.round(num));
+        }
+      }
+      if (!shirtSize && /^(?:เสื้อ|Size|ไซส์|ไซซ์)\s*:?\s*([A-Za-z0-9]+)\s*$/i.test(line)) {
+        const sm = line.match(/^(?:เสื้อ|Size|ไซส์|ไซซ์)\s*:?\s*([A-Za-z0-9]+)\s*$/i);
+        if (sm && sm[1]) shirtSize = sm[1].toUpperCase();
+      }
+    }
+
+    const isMetaLine = (l) =>
+      /^(?:ยอดรวมสุทธิ|มัดจำ|ยอดคงเหลือ|เลขที่จัดสเป[กค]|สเป[กค]\s+SB-|SB-\d{4}-|รายการปรับแต่ง|อุปกรณ์เสริม|เสื้อ|Size\s*:|ไซส์\s*:|ไซซ์\s*:|ความคิดเห็นภายใน|ดูรูปภาพ|https?:\/\/)/i.test(l) ||
+      /^-+$/.test(l) ||
+      /^[฿B]\s*[\d,]+/.test(l) ||
+      /^=\s*[฿B]?\s*[\d,]+/.test(l);
+
+    const CUSTOMER_LABEL_RE = /^(?:ลูกค้า|ชื่อลูกค้า|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้รับ|ผู้รับ|ชื่อ)\s*:\s*/i;
+    const ADDR_LABEL_RE = /^ที่อยู่(?:ในการจัดส่ง|จัดส่ง)?\s*:\s*/i;
+    const PHONE_ONLY_LABEL_RE = /^(?:เบอร์โทรศัพท์|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|Phone)\s*:?\s*/i;
+
+    const custIdx = lines.findIndex(l => CUSTOMER_LABEL_RE.test(l));
+    const addrIdx = lines.findIndex(l => ADDR_LABEL_RE.test(l));
+
+    if (custIdx !== -1 || addrIdx !== -1) {
+      if (custIdx !== -1) {
+        const rawCust = lines[custIdx].replace(CUSTOMER_LABEL_RE, '').trim();
+        const foundPhone = getPhone(rawCust);
+        if (foundPhone) phone = foundPhone;
+        name = stripPhone(rawCust);
+        if (!name && custIdx + 1 < lines.length && !ADDR_LABEL_RE.test(lines[custIdx + 1]) && !isMetaLine(lines[custIdx + 1])) {
+          const nextPhone = getPhone(lines[custIdx + 1]);
+          if (nextPhone && !phone) phone = nextPhone;
+          name = stripPhone(lines[custIdx + 1]);
+        }
+      }
+      if (addrIdx !== -1) {
+        for (let i = addrIdx; i < lines.length; i++) {
+          const l = lines[i];
+          if (i > addrIdx && (isMetaLine(l) || CUSTOMER_LABEL_RE.test(l))) break;
+          const p = getPhone(l);
+          if (p && !phone) phone = p;
+          const cleanedLine = stripPhone(i === addrIdx ? l.replace(ADDR_LABEL_RE, '').trim() : l);
+          if (cleanedLine && !PHONE_ONLY_LABEL_RE.test(cleanedLine)) {
+            addrLines.push(cleanedLine);
+          }
+        }
+      }
+      if (!phone) {
+        for (const l of lines) {
+          if (isMetaLine(l)) continue;
+          const p = getPhone(l);
+          if (p) { phone = p; break; }
+        }
+      }
+    } else {
+      // โหมดข้อความดิบ (ลูกค้าส่งมาไม่มีหัวข้อ ลูกค้า:/ที่อยู่:)
+      const contentLines = lines.filter(l => !isMetaLine(l));
+      for (const l of contentLines) {
+        const p = getPhone(l);
+        if (p) { phone = p; break; }
+      }
+      const nonPhoneOnly = contentLines
+        .map(l => stripPhone(l).replace(PHONE_ONLY_LABEL_RE, '').trim())
+        .filter(Boolean);
+
+      if (nonPhoneOnly.length >= 2) {
+        const firstLooksAddr = /^(?:\d+\/\d+|บ้านเลขที่|เลขที่\s*\d|หมู่บ้าน|หมู่\s*\d|อาคาร|คอนโด|ที่อยู่)/i.test(nonPhoneOnly[0]) ||
+          /(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|\b\d{5}\b)/.test(nonPhoneOnly[0]);
+        if (!firstLooksAddr) {
+          name = nonPhoneOnly[0];
+          addrLines = nonPhoneOnly.slice(1);
+        } else {
+          addrLines = nonPhoneOnly;
+        }
+      } else if (nonPhoneOnly.length === 1) {
+        const single = nonPhoneOnly[0];
+        if (/(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|\b\d{5}\b)/.test(single)) {
+          addrLines = [single];
+        } else {
+          name = single;
+        }
+      }
+    }
+
+    const addrParts = typeof utils.extractAddressParts === 'function'
+      ? utils.extractAddressParts(addrLines)
+      : { address: addrLines.join(' '), rawAddress: addrLines.join(' '), tambon: '', amphoe: '', province: '', postalCode: '' };
+
+    return {
+      name: norm(name),
+      phone: String(phone || '').replace(/\D/g, ''),
+      address: norm(addrParts.address || ''),
+      rawAddress: norm(addrParts.rawAddress || ''),
+      tambon: norm(addrParts.tambon || ''),
+      amphoe: norm(addrParts.amphoe || ''),
+      province: norm(addrParts.province || ''),
+      postalCode: norm(addrParts.postalCode || ''),
+      deposit,
+      shirtSize
+    };
+  }
+
+  function findCustomerCardContainer() {
+    const headings = Array.from(document.querySelectorAll('div, span, h2, h3, h4, p, strong, b')).filter(el => {
+      if (!isElementVisible(el)) return false;
+      const t = getElText(el);
+      if (t !== 'ข้อมูลลูกค้า') return false;
+      return !Array.from(el.children || []).some(ch => getElText(ch) === 'ข้อมูลลูกค้า');
+    });
+
+    for (const h of headings) {
+      let cur = h.parentElement;
+      for (let d = 0; d < 6 && cur && cur !== document.body; d++) {
+        const hasNameInput = Boolean(cur.querySelector('input[placeholder*="สมชาย"], input[placeholder*="รหัส ปณ"]'));
+        if (hasNameInput) {
+          return { card: cur, heading: h };
+        }
+        cur = cur.parentElement;
+      }
+    }
+    return null;
+  }
+
+  async function selectAdmetaPostalOption(zipInput, parsed) {
+    if (!zipInput || !parsed.postalCode) return { matched: false, adminText: '' };
+
+    setReactInputValue(zipInput, parsed.postalCode);
+    await delay(250);
+
+    const targetTambon = parsed.tambon || '';
+    const targetAmphoe = parsed.amphoe || '';
+    const targetProvince = parsed.province || '';
+    const rawSearch = parsed.rawAddress || '';
+
+    let bestOpt = null;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      await delay(180);
+      const zr = zipInput.getBoundingClientRect();
+      const candidates = Array.from(document.querySelectorAll(
+        'button, li, [role="option"], [class*="option"], [class*="item"], [class*="dropdown"] div, [class*="menu"] div, [class*="list"] div, div'
+      )).filter(el => {
+        if (!isElementVisible(el) || el === zipInput || el.contains?.(zipInput)) return false;
+        const t = getElText(el);
+        if (!t || t.length > 140) return false;
+        if (!/(?:ต\.|แขวง|ตำบล)/.test(t) || !/(?:อ\.|เขต|อำเภอ)/.test(t)) return false;
+        const r = el.getBoundingClientRect();
+        if (r.height < 18 || r.height > 75) return false;
+        if (r.top < zr.bottom - 10 || r.top > zr.bottom + 420) return false;
+        if (Math.abs(r.left - zr.left) > 220) return false;
+        const hasChildMatch = Array.from(el.children || []).some(ch => {
+          const ct = getElText(ch);
+          return /(?:ต\.|แขวง|ตำบล)/.test(ct) && /(?:อ\.|เขต|อำเภอ)/.test(ct) && isElementVisible(ch);
+        });
+        return !hasChildMatch;
+      });
+
+      if (candidates.length > 0) {
+        const scored = candidates.map(el => {
+          const t = getElText(el);
+          let score = 0;
+          if (targetTambon && t.includes(targetTambon)) score += 6;
+          if (targetAmphoe && t.includes(targetAmphoe)) score += 4;
+          if (targetProvince && t.includes(targetProvince)) score += 2;
+          if (!targetTambon && rawSearch) {
+            const tm = t.match(/(?:ต\.|แขวง|ตำบล)\s*([^\s,]+)/);
+            if (tm && rawSearch.includes(tm[1])) score += 5;
+          }
+          if (!targetAmphoe && rawSearch) {
+            const am = t.match(/(?:อ\.|เขต|อำเภอ)\s*([^\s,]+)/);
+            if (am && rawSearch.includes(am[1])) score += 3;
+          }
+          return { el, t, score };
+        });
+        scored.sort((a, b) => b.score - a.score);
+        if (scored[0].score > 0 || candidates.length === 1 || attempt >= 5) {
+          bestOpt = scored[0];
+          break;
+        }
+      }
+    }
+
+    if (bestOpt) {
+      triggerRealClick(bestOpt.el);
+      await delay(200);
+      return { matched: true, adminText: bestOpt.t };
+    }
+    return { matched: false, adminText: '' };
+  }
+
+  async function fillAdmetaCustomerCardFromClipboard(btn) {
+    const defaultLabel = btn.dataset.defaultLabel || '📋 วางข้อมูลลูกค้า';
+    const setBtnState = (label, bg, resetMs = 0) => {
+      btn.textContent = label;
+      btn.style.background = bg;
+      clearTimeout(btn._resetTimer);
+      if (resetMs > 0) {
+        btn._resetTimer = setTimeout(() => {
+          if (!btn.isConnected) return;
+          btn.textContent = defaultLabel;
+          btn.style.background = '#00897b';
+        }, resetMs);
+      }
+    };
+
+    let clipText = '';
+    try {
+      clipText = await navigator.clipboard.readText();
+    } catch (_) {
+      setBtnState('⚠️ อ่าน Clipboard ไม่ได้', '#dc2626', 2500);
+      return;
+    }
+
+    const parsed = parseCustomerClipboardText(clipText);
+    if (!parsed || (!parsed.name && !parsed.phone && !parsed.address && !parsed.deposit && !parsed.shirtSize)) {
+      setBtnState('⚠️ ไม่พบข้อมูลลูกค้าในคลิปบอร์ด', '#d97706', 2500);
+      return;
+    }
+
+    const found = findCustomerCardContainer();
+    if (!found) {
+      setBtnState('⚠️ ไม่พบกล่องข้อมูลลูกค้า', '#dc2626', 2500);
+      return;
+    }
+
+    const { card } = found;
+    setBtnState('⏳ กำลังวาง...', '#0284c7');
+
+    const findControlByLabel = (labelText) => {
+      const labels = Array.from(card.querySelectorAll('label, span, div, p')).filter(el => {
+        if (!isElementVisible(el) || (el.children || []).length > 0) return false;
+        const t = getElText(el);
+        return t === labelText || t === `${labelText}:`;
+      });
+      for (const lbl of labels) {
+        const ctrl = lbl.parentElement?.querySelector('input:not([type="hidden"]), select, textarea');
+        if (ctrl && isElementVisible(ctrl)) return ctrl;
+      }
+      return null;
+    };
+
+    // 1) ชื่อ
+    if (parsed.name) {
+      const nameInput = card.querySelector('input[placeholder*="สมชาย"]') || findControlByLabel('ชื่อ');
+      if (nameInput) setReactInputValue(nameInput, parsed.name);
+    }
+
+    // 2) โทร
+    if (parsed.phone) {
+      const phoneInput = card.querySelector('input[placeholder*="08X"]') || findControlByLabel('โทร');
+      if (phoneInput) setReactInputValue(phoneInput, parsed.phone);
+    }
+
+    // 3) กดแท็บ "จัดส่ง" อัตโนมัติเมื่อมีที่อยู่
+    if (parsed.address || parsed.postalCode) {
+      const shipBtn = Array.from(card.querySelectorAll('button, [role="button"], div')).find(el => {
+        if (!isElementVisible(el)) return false;
+        return getElText(el) === 'จัดส่ง' && (el.children || []).length <= 1;
+      });
+      if (shipBtn) {
+        triggerRealClick(shipBtn);
+        await delay(120);
+      }
+    }
+
+    // 4) รหัส ปณ. + เลือก ตำบล/อำเภอ/จังหวัด จาก dropdown
+    let postalMatched = true;
+    let finalAddr = parsed.address;
+    if (parsed.postalCode) {
+      const zipInput = card.querySelector('input[placeholder*="รหัส ปณ"]') || findControlByLabel('รหัส ปณ.');
+      if (zipInput) {
+        const zipRes = await selectAdmetaPostalOption(zipInput, parsed);
+        postalMatched = zipRes.matched;
+        if (zipRes.adminText && typeof global.IHC_EXT?.stripTrailingAddressAdminParts === 'function') {
+          const tm = zipRes.adminText.match(/(?:ต\.|แขวง|ตำบล)\s*([^\s,]+)/)?.[1] || parsed.tambon;
+          const am = zipRes.adminText.match(/(?:อ\.|เขต|อำเภอ)\s*([^\s,]+)/)?.[1] || parsed.amphoe;
+          const pm = zipRes.adminText.match(/(?:จ\.|จังหวัด)\s*([^\s,]+)/)?.[1] || parsed.province;
+          finalAddr = global.IHC_EXT.stripTrailingAddressAdminParts(finalAddr, {
+            tambon: tm,
+            amphoe: am,
+            province: pm
+          });
+        }
+      }
+    }
+
+    // 5) บ้านเลขที่ / หมู่ / ซอย / ถนน / อาคาร
+    if (finalAddr) {
+      const addrInput = card.querySelector('input[placeholder*="บ้านเลขที่"], textarea[placeholder*="บ้านเลขที่"]');
+      if (addrInput) setReactInputValue(addrInput, finalAddr);
+    }
+
+    // 6) มัดจำ (เฉพาะเมื่อมีบรรทัด มัดจำ: ในข้อความ)
+    if (parsed.deposit) {
+      const depInput = findControlByLabel('มัดจำ');
+      if (depInput) setReactInputValue(depInput, parsed.deposit);
+    }
+
+    // 7) เสื้อ (select dropdown)
+    if (parsed.shirtSize) {
+      const shirtSelect = findControlByLabel('เสื้อ');
+      if (shirtSelect && shirtSelect.tagName === 'SELECT') {
+        const targetSize = parsed.shirtSize.toUpperCase();
+        const opt = Array.from(shirtSelect.options || []).find(
+          o => String(o.value || '').trim().toUpperCase() === targetSize ||
+               String(o.text || '').trim().toUpperCase() === targetSize
+        );
+        if (opt) {
+          shirtSelect.value = opt.value;
+          shirtSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+    }
+
+    if (parsed.postalCode && !postalMatched) {
+      setBtnState('⚠️ วางแล้ว (เช็กตำบล/ปณ.)', '#d97706', 3200);
+    } else {
+      setBtnState('✅ วางข้อมูลแล้ว', '#16a34a', 2000);
+    }
+  }
+
+  function ensureAdmetaCustomerPasteButton() {
+    if (typeof document === 'undefined' || !document.body) return;
+    const path = String(window.location?.pathname || '').toLowerCase();
+    if (!path.includes('/admin/spec-builder')) {
+      const old = document.getElementById(PASTE_CUST_BTN_ID);
+      if (old) old.remove();
+      return;
+    }
+
+    const found = findCustomerCardContainer();
+    if (!found) return;
+    if (found.card.querySelector(`#${PASTE_CUST_BTN_ID}`)) return;
+
+    const headerRow = found.heading.parentElement;
+    if (!headerRow) return;
+
+    headerRow.style.display = 'flex';
+    headerRow.style.alignItems = 'center';
+    headerRow.style.justifyContent = 'space-between';
+    headerRow.style.gap = '8px';
+
+    const btn = document.createElement('button');
+    btn.id = PASTE_CUST_BTN_ID;
+    btn.type = 'button';
+    btn.dataset.defaultLabel = '📋 วางข้อมูลลูกค้า';
+    btn.textContent = '📋 วางข้อมูลลูกค้า';
+    btn.title = 'วางข้อมูลลูกค้าจาก Clipboard ลงกล่องนี้พร้อมเลือก ตำบล/อำเภอ/จังหวัด อัตโนมัติ';
+    btn.style.cssText = `
+      background: #00897b;
+      color: #ffffff;
+      border: none;
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 1px 4px rgba(0, 137, 123, 0.25);
+      transition: background 0.15s ease;
+    `;
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      fillAdmetaCustomerCardFromClipboard(btn);
+    });
+
+    headerRow.appendChild(btn);
+  }
+
+  let pasteBtnTimer = null;
+  function initAdmetaCustomerPasteObserver() {
+    if (typeof document === 'undefined' || !document.body) return;
+    ensureAdmetaCustomerPasteButton();
+    if (typeof MutationObserver === 'function') {
+      const obs = new MutationObserver(() => {
+        clearTimeout(pasteBtnTimer);
+        pasteBtnTimer = setTimeout(ensureAdmetaCustomerPasteButton, 250);
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
   let hasStartedAdmetaJob = false;
 
   async function init() {
+    initAdmetaCustomerPasteObserver();
     if (hasStartedAdmetaJob) return;
     if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -1245,4 +1669,10 @@
       init();
     }
   }
+
+  global.IHC_EXT = global.IHC_EXT || {};
+  global.IHC_EXT.admeta = {
+    parseCustomerClipboardText,
+    ensureAdmetaCustomerPasteButton
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
