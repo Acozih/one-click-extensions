@@ -139,7 +139,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.6, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.7, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -149,7 +149,7 @@ async function runTest(name, fn) {
       'platforms/zaapi.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.6');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.7');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -1686,6 +1686,44 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
     assert.strictEqual(mergedSbOnly.totalAmount, '42,809');
     assert.strictEqual(mergedSbOnly.depositAmount, '3,000');
     assert.strictEqual(mergedSbOnly.codAmount, '39,809');
+  });
+
+  // 30. v3.7 Single-line standalone SB bubble detection (height < 60px, no phone, no ความคิดเห็นภายใน)
+  await runTest('30. v3.7 Detects single-line standalone SB bubble (e.g. สเปก SB-2612-08987) and labels 1Click button with SB code', () => {
+    const smallSbBubble = {
+      tagName: 'DIV',
+      innerText: 'สเปก SB-2612-08987',
+      children: [],
+      style: {},
+      closest: () => null,
+      contains: (other) => other === smallSbBubble,
+      getBoundingClientRect: () => ({ left: 420, top: 300, width: 155, height: 38, right: 575, bottom: 338 })
+    };
+    const multiSbWrapper = {
+      tagName: 'DIV',
+      innerText: 'สเปก SB-2612-08987\nสเปก SB-2612-08988',
+      children: [smallSbBubble],
+      style: {},
+      closest: () => null,
+      contains: (other) => other === multiSbWrapper || other === smallSbBubble,
+      getBoundingClientRect: () => ({ left: 400, top: 200, width: 400, height: 300, right: 800, bottom: 500 })
+    };
+
+    const { IHC } = createBaseEnv({
+      querySelectorAll: (sel) => (sel === 'div, p, span' ? [multiSbWrapper, smallSbBubble] : [])
+    });
+
+    const entries = IHC.zaapi.findAllOrderBubbleEntries();
+    assert.strictEqual(entries.length, 1);
+    assert.strictEqual(entries[0].text, 'สเปก SB-2612-08987');
+
+    const order = IHC.zaapi.extractChatOrderData(entries[0].text);
+    assert.strictEqual(order.sbCode, 'SB-2612-08987');
+
+    const bar = IHC.uiBar.renderOrderBar({
+      parsedOrders: [{ index: 1, el: smallSbBubble, data: order }]
+    });
+    assert.ok(bar.children[1].innerHTML.includes('1Click SB-2612-08987'), 'Button should show SB code directly');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

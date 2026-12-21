@@ -242,12 +242,22 @@
     const maxX = window.innerWidth * 0.78;
 
     const candidates = Array.from(document.querySelectorAll('div, p, span')).filter(el => {
+      if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, [contenteditable="true"], textarea, input')) {
+        return false;
+      }
       const r = el.getBoundingClientRect();
-      if (r.width < 180 || r.height < 60) return false;
       if (r.left < minX || r.left > maxX) return false;
 
       const txt = normalizeThai(el.innerText || '').trim();
       if (!txt || txt.length > 4500) return false;
+
+      const hasSbCode = Boolean(extractSbCodeFromText ? extractSbCodeFromText(txt) : /\bSB-\d{4}-\d{3,6}\b/i.test(txt));
+      if (hasSbCode) {
+        if (r.width < 60 || r.height < 16) return false;
+      } else {
+        if (r.width < 180 || r.height < 60) return false;
+      }
+
       if (/^You\s*:/.test(txt) || txt.includes('นก (แอดมิน)')) return false;
       if (
         txt.includes('ดูทิกเก็ตก่อนหน้า') ||
@@ -262,18 +272,17 @@
         return false;
       }
 
-      const hasSbCode = Boolean(extractSbCodeFromText ? extractSbCodeFromText(txt) : /\bSB-\d{4}-\d{3,6}\b/i.test(txt));
-      const isInternalNote = txt.includes('ความคิดเห็นภายใน');
-      const lineCount = txt.split('\n').filter(l => l.trim()).length;
-      if (hasSbCode && isInternalNote) {
-        if (lineCount < 1) return false;
-      } else if (lineCount < (hasSbCode ? 3 : 5)) {
-        return false;
+      if (hasSbCode) {
+        const distinctSbs = new Set((txt.match(/\bSB-\d{4}-\d{3,6}\b/gi) || []).map(s => s.toUpperCase()));
+        if (distinctSbs.size > 1) return false;
+        return true;
       }
+
+      const lineCount = txt.split('\n').filter(l => l.trim()).length;
+      if (lineCount < 5) return false;
 
       const hasOrderStructure =
         (
-          hasSbCode ||
           txt.includes('ยอดรวมสุทธิ') ||
           /มัดจำ\s*:/.test(txt) ||
           /ยอดคงเหลือ\s*:/.test(txt) ||
@@ -286,7 +295,6 @@
           txt.includes('ที่อยู่') ||
           /(?:ลูกค้า|ชื่อลูกค้า|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้รับ|ผู้รับ|ชื่อ)\s*:/.test(txt) ||
           /เลขที่จัดสเป[กค]/.test(txt) ||
-          hasSbCode ||
           (
             /\b\d{5}\b/.test(txt) &&
             (
@@ -297,7 +305,6 @@
           )
         );
       const hasPhone = Boolean(extractPhoneNumber(txt));
-      if (hasSbCode && isInternalNote) return true;
       return hasOrderStructure && hasPhone;
     });
 
@@ -328,6 +335,7 @@
         (isDiySpecText(elTxt) && !isDiySpecText(childTxt)) ||
         (elTxt.includes('รายการปรับแต่ง') && !childTxt.includes('รายการปรับแต่ง')) ||
         (Boolean(parseComsetCodeFromText(elTxt)) && !parseComsetCodeFromText(childTxt)) ||
+        (Boolean(extractPhoneNumber(elTxt)) && !extractPhoneNumber(childTxt)) ||
         (countItemLines(elTxt) > countItemLines(childTxt));
       return parentHasMoreOrderContent;
     });

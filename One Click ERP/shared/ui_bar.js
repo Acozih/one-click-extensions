@@ -567,7 +567,7 @@
       const singleSbTag = singleOrder && singleOrder.sbCode ? ' +SB' : '';
       const singleBaseLabel = singleOrder && singleOrder.totalAmount
         ? `1Click ฿${singleOrder.totalAmount}${singleSbTag}`
-        : `1Click${singleSbTag}`;
+        : (singleOrder && singleOrder.sbCode ? `1Click ${singleOrder.sbCode}` : '1Click');
       const singleBaseTitle = singleOrder
         ? normalizeThai(`${singleOrder.firstName || singleOrder.contactName || ''}${singleOrder.totalAmount ? ` ฿${singleOrder.totalAmount}` : ''}${singleOrder.sbCode ? ` (${singleOrder.sbCode})` : ''}`).trim()
         : '';
@@ -590,8 +590,10 @@
         const fp = item.data.fingerprint || (typeof buildOrderFingerprint === 'function' ? buildOrderFingerprint(item.data) : '');
         const priceTxt = item.data.totalAmount ? `฿${item.data.totalAmount}` : '';
         const sbTag = item.data.sbCode ? ' +SB' : '';
-        const baseLabel = priceTxt ? `1Click ${priceTxt}${sbTag}` : `1Click #${item.index}${sbTag}`;
-        const metaTxt = priceTxt ? `(#${item.index})` : '';
+        const baseLabel = priceTxt
+          ? `1Click ${priceTxt}${sbTag}`
+          : (item.data.sbCode ? `1Click ${item.data.sbCode}` : `1Click #${item.index}`);
+        const metaTxt = (priceTxt || item.data.sbCode) ? `(#${item.index})` : '';
         const fullTitle = normalizeThai(`#${item.index} ${item.data.firstName || item.data.contactName || ''}${priceTxt ? ` ${priceTxt}` : ''}${item.data.sbCode ? ` (${item.data.sbCode})` : ''}`).trim();
         return `
           <button class="btn-pick-chat-order" data-idx="${item.origIdx}" data-fp="${escapeHtml(fp)}" data-base-label="${escapeHtml(baseLabel)}" data-meta="${escapeHtml(metaTxt)}" data-base-title="${escapeHtml(fullTitle)}" title="${escapeHtml(fullTitle)}" style="background:#00897b; color:#fff; border:none; padding:4px 10px; border-radius:14px; font-weight:bold; font-size:12px; cursor:pointer; line-height:1.25;">
