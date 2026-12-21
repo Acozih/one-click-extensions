@@ -263,8 +263,13 @@
       }
 
       const hasSbCode = Boolean(extractSbCodeFromText ? extractSbCodeFromText(txt) : /\bSB-\d{4}-\d{3,6}\b/i.test(txt));
+      const isInternalNote = txt.includes('ความคิดเห็นภายใน');
       const lineCount = txt.split('\n').filter(l => l.trim()).length;
-      if (lineCount < (hasSbCode ? 3 : 5)) return false;
+      if (hasSbCode && isInternalNote) {
+        if (lineCount < 1) return false;
+      } else if (lineCount < (hasSbCode ? 3 : 5)) {
+        return false;
+      }
 
       const hasOrderStructure =
         (
@@ -292,6 +297,7 @@
           )
         );
       const hasPhone = Boolean(extractPhoneNumber(txt));
+      if (hasSbCode && isInternalNote) return true;
       return hasOrderStructure && hasPhone;
     });
 

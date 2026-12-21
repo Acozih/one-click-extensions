@@ -237,6 +237,77 @@
         }));
     }
 
+    const billing = res.billing && typeof res.billing === 'object' ? res.billing : null;
+    if (billing) {
+      const parseAmt = (v) => {
+        const n = parseFloat(String(v || '').replace(/[^\d.-]/g, ''));
+        return Number.isFinite(n) ? n : 0;
+      };
+      const fmtAmt = (n) => (n > 0 ? Math.round(n).toLocaleString('en-US') : '0');
+
+      // ยึดข้อมูลจากโน้ต Zaapi ก่อน เติมเฉพาะช่องที่ว่างจาก Admeta
+      if (!nextOrder.totalAmount && billing.totalAmount) {
+        nextOrder.totalAmount = billing.totalAmount;
+        const totalNum = parseAmt(billing.totalAmount);
+        if (!nextOrder.depositAmount) {
+          if (billing.depositAmount !== '' && billing.depositAmount !== undefined) {
+            nextOrder.depositAmount = billing.depositAmount;
+            const depNum = parseAmt(billing.depositAmount);
+            nextOrder.codAmount = (billing.codAmount !== '' && billing.codAmount !== undefined)
+              ? billing.codAmount
+              : fmtAmt(Math.max(0, totalNum - depNum));
+          } else {
+            nextOrder.depositAmount = billing.totalAmount;
+            nextOrder.codAmount = '0';
+          }
+        } else if (!nextOrder.codAmount || nextOrder.codAmount === '0') {
+          const depNum = parseAmt(nextOrder.depositAmount);
+          if (totalNum > depNum) {
+            nextOrder.codAmount = fmtAmt(totalNum - depNum);
+          }
+        }
+      }
+
+      if (!nextOrder.shirtItem && billing.shirtItem) {
+        nextOrder.shirtItem = billing.shirtItem;
+      }
+
+      const cust = billing.customer && typeof billing.customer === 'object' ? billing.customer : null;
+      if (cust) {
+        if (!nextOrder.firstName && !nextOrder.lastName && cust.name) {
+          if (typeof IHC.isCompanyEntityName === 'function' && IHC.isCompanyEntityName(cust.name)) {
+            nextOrder.firstName = cust.name;
+            nextOrder.lastName = '';
+          } else if (typeof IHC.splitThaiPersonName === 'function') {
+            const parts = IHC.splitThaiPersonName(cust.name);
+            nextOrder.firstName = parts.firstName;
+            nextOrder.lastName = parts.lastName;
+          } else {
+            nextOrder.firstName = cust.name;
+          }
+        }
+        if (!nextOrder.phone && cust.phone) {
+          nextOrder.phone = cust.phone;
+        }
+        if (!nextOrder.address && cust.address) {
+          const parsedAddr = typeof IHC.extractAddressParts === 'function'
+            ? IHC.extractAddressParts([cust.address])
+            : { address: cust.address, rawAddress: cust.address, postalCode: '', tambon: '', amphoe: '', province: '' };
+          nextOrder.address = parsedAddr.address || cust.address;
+          nextOrder.rawAddress = parsedAddr.rawAddress || cust.address;
+          if (!nextOrder.postalCode) nextOrder.postalCode = parsedAddr.postalCode || cust.postalCode || '';
+          if (!nextOrder.tambon) nextOrder.tambon = parsedAddr.tambon || cust.tambon || '';
+          if (!nextOrder.amphoe) nextOrder.amphoe = parsedAddr.amphoe || cust.amphoe || '';
+          if (!nextOrder.province) nextOrder.province = parsedAddr.province || cust.province || '';
+        } else {
+          if (!nextOrder.postalCode && cust.postalCode) nextOrder.postalCode = cust.postalCode;
+          if (!nextOrder.tambon && cust.tambon) nextOrder.tambon = cust.tambon;
+          if (!nextOrder.amphoe && cust.amphoe) nextOrder.amphoe = cust.amphoe;
+          if (!nextOrder.province && cust.province) nextOrder.province = cust.province;
+        }
+      }
+    }
+
     nextOrder.fingerprint = typeof buildOrderFingerprint === 'function'
       ? buildOrderFingerprint(nextOrder)
       : (orderData.fingerprint || '');

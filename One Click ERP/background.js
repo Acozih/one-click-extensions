@@ -86,6 +86,7 @@ async function saveAdmetaResult(admetaJobId, payload) {
         presetCode: String(payload.presetCode || '').trim(),
         upgrades: Array.isArray(payload.upgrades) ? payload.upgrades : [],
         totalDelta: Number(payload.totalDelta) || 0,
+        billing: payload.billing && typeof payload.billing === 'object' ? payload.billing : null,
         error: payload.error || '',
         updatedAt: Date.now()
       };
@@ -186,6 +187,7 @@ async function finishAdmetaJob(jobMeta, rawPayload, { closeTab = false, tabId = 
     presetCode: String(rawPayload?.presetCode || '').trim(),
     upgrades: Array.isArray(rawPayload?.upgrades) ? rawPayload.upgrades : [],
     totalDelta: Number(rawPayload?.totalDelta) || 0,
+    billing: rawPayload?.billing && typeof rawPayload.billing === 'object' ? rawPayload.billing : null,
     error: rawPayload?.error || ''
   };
 

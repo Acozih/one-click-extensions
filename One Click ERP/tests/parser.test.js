@@ -139,7 +139,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.5, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.6, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -149,7 +149,7 @@ async function runTest(name, fn) {
       'platforms/zaapi.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.5');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.6');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -1612,6 +1612,80 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
 
     IHC.formFiller.removeIuSummaryCard();
     assert.strictEqual(document.getElementById('erp-iu-summary-card'), null);
+  });
+
+  // 29. v3.6 Short SB internal note + Admeta billing/customer fallback (Zaapi-first priority)
+  await runTest('29. v3.6 Short SB internal note fills missing price/deposit/customer from Admeta while preserving Zaapi fields', () => {
+    const { IHC } = createBaseEnv();
+
+    const admetaBilling = {
+      totalAmount: '42,809',
+      depositAmount: '3,000',
+      codAmount: '39,809',
+      shirtItem: 'เสื้อ : L',
+      customer: {
+        name: 'นุชดาว สิงฆาฬะ',
+        phone: '0962082511',
+        address: '122/3 หมู่1 ต.ไม้ขาว อ.ถลาง จ.ภูเก็ต 83110',
+        postalCode: '83110',
+        tambon: 'ไม้ขาว',
+        amphoe: 'ถลาง',
+        province: 'ภูเก็ต'
+      }
+    };
+
+    // Case A: Short note with SB + เสื้อ : M + customer/address/phone (no prices in Zaapi)
+    const shortNote = [
+      'ความคิดเห็นภายใน',
+      'สเปก SB-2612-08979',
+      '',
+      'เสื้อ : M',
+      'ลูกค้า : นุชดาว สิงฆาฬะ 0962082511',
+      'ที่อยู่ : 122/3 หมู่1 ตำบลไม้ขาว อำเภอถลาง จังหวัดภูเก็ต 83110'
+    ].join('\n');
+    const parsedShort = IHC.zaapi.extractChatOrderData(shortNote);
+    assert.strictEqual(parsedShort.sbCode, 'SB-2612-08979');
+    assert.strictEqual(parsedShort.shirtItem, 'เสื้อ : M');
+    assert.strictEqual(parsedShort.totalAmount, '');
+
+    const mergedShort = IHC.uiBar.applyAdmetaResultToOrder(parsedShort, {
+      ok: true,
+      sbCode: 'SB-2612-08979',
+      specMode: 'preset',
+      presetCode: 'DEC26-RDTP-012',
+      upgrades: [],
+      totalDelta: 0,
+      billing: admetaBilling
+    });
+    // Missing prices filled from Admeta; Zaapi shirtItem ('เสื้อ : M') preserved over Admeta's 'เสื้อ : L'
+    assert.strictEqual(mergedShort.totalAmount, '42,809');
+    assert.strictEqual(mergedShort.depositAmount, '3,000');
+    assert.strictEqual(mergedShort.codAmount, '39,809');
+    assert.strictEqual(mergedShort.shirtItem, 'เสื้อ : M');
+
+    // Case B: Internal note with ONLY SB code -> fills customer, address, shirt, and prices from Admeta
+    const sbOnlyNote = 'ความคิดเห็นภายใน\nสเปก SB-2612-08982';
+    const parsedSbOnly = IHC.zaapi.extractChatOrderData(sbOnlyNote);
+    assert.strictEqual(parsedSbOnly.sbCode, 'SB-2612-08982');
+    assert.strictEqual(parsedSbOnly.firstName, '');
+
+    const mergedSbOnly = IHC.uiBar.applyAdmetaResultToOrder(parsedSbOnly, {
+      ok: true,
+      sbCode: 'SB-2612-08982',
+      specMode: 'preset',
+      presetCode: 'DEC26-RDTP-012',
+      upgrades: [],
+      totalDelta: 0,
+      billing: admetaBilling
+    });
+    assert.strictEqual(mergedSbOnly.firstName, 'นุชดาว');
+    assert.strictEqual(mergedSbOnly.lastName, 'สิงฆาฬะ');
+    assert.strictEqual(mergedSbOnly.phone, '0962082511');
+    assert.strictEqual(mergedSbOnly.postalCode, '83110');
+    assert.strictEqual(mergedSbOnly.shirtItem, 'เสื้อ : L');
+    assert.strictEqual(mergedSbOnly.totalAmount, '42,809');
+    assert.strictEqual(mergedSbOnly.depositAmount, '3,000');
+    assert.strictEqual(mergedSbOnly.codAmount, '39,809');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

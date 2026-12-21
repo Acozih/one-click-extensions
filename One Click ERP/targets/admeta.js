@@ -564,6 +564,161 @@
     return '';
   }
 
+  function extractBillingAndCustomerFromAdmeta() {
+    const cleanText = (s) => String(s || '').replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ').trim();
+    const parseNum = (s) => {
+      const m = String(s || '').match(/([\d,]+(?:\.\d+)?)/);
+      if (!m) return 0;
+      const n = parseFloat(m[1].replace(/,/g, ''));
+      return Number.isFinite(n) ? n : 0;
+    };
+    const formatNum = (n) => (n > 0 ? Math.round(n).toLocaleString('en-US') : '');
+
+    let netTotalNum = 0;
+    let depositNum = null;
+    let codNum = null;
+    let shirtItem = '';
+    let customerName = '';
+    let phone = '';
+    let address = '';
+    let postalCode = '';
+    let tambon = '';
+    let amphoe = '';
+    let province = '';
+
+    // 1) อ่านจากกล่อง "ข้อความส่งลูกค้า" (textarea) ก่อนเพราะมี ยอดรวมสุทธิ / มัดจำ / ยอดคงเหลือ / เสื้อ / ลูกค้า / ที่อยู่ ครบ
+    const textareas = Array.from(document.querySelectorAll('textarea')).filter(isElementVisible);
+    const customerMsgTa = textareas.find(ta => {
+      const v = String(ta.value || '');
+      return v.includes('ยอดรวมสุทธิ') || v.includes('ลูกค้า:') || v.includes('ที่อยู่:');
+    });
+    const msgText = customerMsgTa ? String(customerMsgTa.value || '') : '';
+    if (msgText) {
+      const lines = msgText.split(/\r?\n/).map(l => cleanText(l)).filter(Boolean);
+      for (const line of lines) {
+        if (!netTotalNum && /^ยอดรวมสุทธิ\s*:/i.test(line)) {
+          netTotalNum = parseNum(line);
+        } else if (depositNum === null && /^มัดจำ\s*:/i.test(line)) {
+          depositNum = parseNum(line);
+        } else if (codNum === null && /^ยอดคงเหลือ\s*:/i.test(line)) {
+          codNum = parseNum(line);
+        } else if (!shirtItem && /^เสื้อ\s*:/i.test(line)) {
+          const sm = line.match(/^เสื้อ\s*:\s*([A-Za-z0-9]+)/i);
+          if (sm && sm[1]) shirtItem = `เสื้อ : ${sm[1].toUpperCase()}`;
+        } else if (!customerName && /^ลูกค้า\s*:/i.test(line)) {
+          const rest = line.replace(/^ลูกค้า\s*:\s*/i, '').trim();
+          const pm = rest.match(/(0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{3,4})/);
+          if (pm) {
+            phone = pm[1].replace(/[-\s]/g, '');
+            customerName = rest.replace(pm[0], '').replace(/\s{2,}/g, ' ').trim();
+          } else {
+            customerName = rest;
+          }
+        } else if (!address && /^ที่อยู่\s*:/i.test(line)) {
+          address = line.replace(/^ที่อยู่\s*:\s*/i, '').trim();
+        }
+      }
+    }
+
+    // 2) Fallback / เติมจาก "ยอดสุทธิชำระ" มุมขวาบน
+    if (!netTotalNum) {
+      const bt = getElText(document.body);
+      const m = bt.match(/ยอดสุทธิชำระ\s*฿?\s*([\d,]+(?:\.\d{1,2})?)/);
+      if (m) netTotalNum = parseNum(m[1]);
+    }
+
+    // 3) Fallback / เติมจากกล่อง "ข้อมูลลูกค้า" (input / select)
+    const customerCard = findSectionContainer('ข้อมูลลูกค้า');
+    if (customerCard) {
+      const findLabeledControl = (labelKeyword) => {
+        const labels = Array.from(customerCard.querySelectorAll('label, span, div, p')).filter(el => {
+          if (!isElementVisible(el) || (el.children || []).length > 0) return false;
+          const t = getElText(el);
+          return t === labelKeyword || t === `${labelKeyword}:`;
+        });
+        for (const lbl of labels) {
+          const parent = lbl.parentElement;
+          if (!parent) continue;
+          const ctrl = parent.querySelector('input:not([type="hidden"]), select, textarea');
+          if (ctrl && isElementVisible(ctrl)) return ctrl;
+        }
+        return null;
+      };
+
+      if (!customerName) {
+        const nameCtrl = findLabeledControl('ชื่อ');
+        if (nameCtrl && cleanText(nameCtrl.value)) customerName = cleanText(nameCtrl.value);
+      }
+      if (!phone) {
+        const phoneCtrl = findLabeledControl('โทร');
+        if (phoneCtrl && cleanText(phoneCtrl.value)) phone = cleanText(phoneCtrl.value).replace(/[-\s]/g, '');
+      }
+      if (depositNum === null) {
+        const depCtrl = findLabeledControl('มัดจำ');
+        if (depCtrl && String(depCtrl.value || '').trim() !== '') {
+          const parsedDep = parseNum(depCtrl.value);
+          if (parsedDep > 0) depositNum = parsedDep;
+        }
+      }
+      if (!shirtItem) {
+        const shirtCtrl = findLabeledControl('เสื้อ');
+        const sv = shirtCtrl ? cleanText(shirtCtrl.value) : '';
+        if (sv && /^[A-Za-z0-9]{1,5}$/.test(sv)) {
+          shirtItem = `เสื้อ : ${sv.toUpperCase()}`;
+        }
+      }
+
+      const cardInputs = Array.from(customerCard.querySelectorAll('input:not([type="hidden"])')).filter(isElementVisible);
+      for (const inp of cardInputs) {
+        const val = cleanText(inp.value);
+        if (!val) continue;
+        if (!postalCode && /^\d{5}$/.test(val)) {
+          postalCode = val;
+        } else if (!tambon && /(?:ต\.|แขวง|ตำบล)/.test(val) && /(?:อ\.|เขต|อำเภอ)/.test(val)) {
+          const tm = val.match(/(?:ต\.|แขวง|ตำบล)\s*([^\s,]+)/);
+          const am = val.match(/(?:อ\.|เขต|อำเภอ)\s*([^\s,]+)/);
+          const pm = val.match(/(?:จ\.|จังหวัด)\s*([^\s,]+)/);
+          if (tm) tambon = tm[1];
+          if (am) amphoe = am[1];
+          if (pm) province = /^(?:กรุงเทพ|กทม)/.test(pm[1]) ? 'กรุงเทพมหานคร' : pm[1];
+        }
+      }
+    }
+
+    if (address && (!postalCode || !tambon || !amphoe || !province)) {
+      const zm = address.match(/\b(\d{5})\b/);
+      if (zm && !postalCode) postalCode = zm[1];
+      const tm = address.match(/(?:ต\.|แขวง|ตำบล)\s*([^\s,]+)/);
+      const am = address.match(/(?:อ\.|เขต|อำเภอ)\s*([^\s,]+)/);
+      const pm = address.match(/(?:จ\.|จังหวัด)\s*([^\s,\d]+)/);
+      if (tm && !tambon) tambon = tm[1];
+      if (am && !amphoe) amphoe = am[1];
+      if (pm && !province) province = /^(?:กรุงเทพ|กทม)/.test(pm[1]) ? 'กรุงเทพมหานคร' : pm[1];
+    }
+
+    if (netTotalNum > 0 && depositNum !== null && codNum === null) {
+      codNum = Math.max(0, netTotalNum - depositNum);
+    } else if (netTotalNum > 0 && depositNum === null && codNum !== null) {
+      depositNum = Math.max(0, netTotalNum - codNum);
+    }
+
+    return {
+      totalAmount: formatNum(netTotalNum),
+      depositAmount: depositNum !== null ? (depositNum > 0 ? formatNum(depositNum) : '0') : '',
+      codAmount: codNum !== null ? (codNum > 0 ? formatNum(codNum) : '0') : '',
+      shirtItem,
+      customer: {
+        name: customerName,
+        phone,
+        address,
+        postalCode,
+        tambon,
+        amphoe,
+        province
+      }
+    };
+  }
+
   function extractUpgradesFromAdmetaPage() {
     const isDiy = isDiySpecPage();
     const presetCode = isDiy ? '' : extractPresetCodeFromAdmetaPage();
@@ -1056,7 +1211,8 @@
       }
 
       const { specMode, presetCode, upgrades, totalDelta } = extracted;
-      await report({ ok: true, specMode, presetCode: presetCode || '', upgrades, totalDelta });
+      const billing = extractBillingAndCustomerFromAdmeta();
+      await report({ ok: true, specMode, presetCode: presetCode || '', upgrades, totalDelta, billing });
     } catch (err) {
       console.error('[OneClick ERP Admeta] error:', err);
       await report({ ok: false, error: `เกิดข้อผิดพลาดที่ Admeta: ${err?.message || 'unknown'}` });
