@@ -221,13 +221,7 @@
     };
 
     if (specMode === 'diy') {
-      nextOrder.isDiyBuild = true;
-      nextOrder.isSeparateItem = false;
-      nextOrder.setCode = '';
-      nextOrder.productName = '';
-      nextOrder.separateItems = [];
-      nextOrder.upgrades = [];
-      nextOrder.diyComponents = rawItems
+      const mainDiyItems = rawItems
         .filter(u => !u.isAdditional)
         .map(u => ({
           sectionName: u.category || 'ACCESSORY',
@@ -235,7 +229,7 @@
           quantity: Number(u.quantity) || 1,
           unitPrice: Number(u.unitPrice) || Math.abs(Number(u.priceDelta) || 0)
         }));
-      nextOrder.addonItems = rawItems
+      const extraDiyItems = rawItems
         .filter(u => Boolean(u.isAdditional))
         .map(u => ({
           sectionName: u.category || 'ACCESSORY',
@@ -243,6 +237,28 @@
           quantity: Number(u.quantity) || 1,
           unitPrice: Number(u.unitPrice) || Math.abs(Number(u.priceDelta) || 0)
         }));
+
+      if (mainDiyItems.length === 0 && extraDiyItems.length > 0) {
+        // กรณีใน Admeta ไม่มีอะไหล่หลักคอมเลย มีแต่อุปกรณ์เสริม/สินค้าแยกชิ้น -> ใช้โหมดสินค้าแยกชิ้น
+        nextOrder.specMode = 'separate';
+        nextOrder.isDiyBuild = false;
+        nextOrder.isSeparateItem = true;
+        nextOrder.setCode = '';
+        nextOrder.productName = '';
+        nextOrder.upgrades = [];
+        nextOrder.diyComponents = [];
+        nextOrder.addonItems = [];
+        nextOrder.separateItems = extraDiyItems;
+      } else {
+        nextOrder.isDiyBuild = true;
+        nextOrder.isSeparateItem = false;
+        nextOrder.setCode = '';
+        nextOrder.productName = '';
+        nextOrder.separateItems = [];
+        nextOrder.upgrades = [];
+        nextOrder.diyComponents = mainDiyItems;
+        nextOrder.addonItems = extraDiyItems;
+      }
     } else {
       nextOrder.isDiyBuild = false;
       nextOrder.isSeparateItem = false;
@@ -372,7 +388,14 @@
       } catch (_) {}
 
       let preparedOrder = { ...orderData };
-      if (preparedOrder.sbCode && typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+      // ถ้าเป็นออเดอร์ "สินค้าแยกชิ้น" ที่มีรายการสินค้าและยอด/ข้อมูลลูกค้าครบในแชทแล้ว ให้ส่งลง IU ทันทีโดยไม่ต้องเปิดดึง Admeta
+      const isCompleteSeparateOrder = Boolean(
+        preparedOrder.isSeparateItem &&
+        Array.isArray(preparedOrder.separateItems) &&
+        preparedOrder.separateItems.length > 0 &&
+        (preparedOrder.totalAmount || preparedOrder.firstName || preparedOrder.phone)
+      );
+      if (preparedOrder.sbCode && !isCompleteSeparateOrder && typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
         const sbCode = String(preparedOrder.sbCode).trim().toUpperCase();
         const admetaJobId = `erp_adm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
         if (activeStatusResetTimer) clearTimeout(activeStatusResetTimer);

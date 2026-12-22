@@ -5,7 +5,7 @@ const DEFAULT_SETTINGS = {
   hideFreebies: true,
   includeSbCode: true,
   showCardCalcButton: true,
-  autoCloseAfterCopy: true
+  autoCloseAfterCopy: false
 };
 
 const KEYS = Object.keys(DEFAULT_SETTINGS);

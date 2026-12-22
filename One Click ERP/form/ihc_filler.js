@@ -2132,10 +2132,14 @@
 
     const formSubtotal = readDisplayedAmountByLabel('รวมราคาสินค้า');
     const formShipping = readDisplayedAmountByLabel('ค่าส่ง') || 0;
+    const chatShipping = parseNumericAmount(order.shippingFee || 0);
     if (formSubtotal !== null && formSubtotal > 0) {
       const diffWithoutShip = Math.abs(formSubtotal - expectedTotal);
       const diffWithShip = Math.abs((formSubtotal + formShipping) - expectedTotal);
-      if (diffWithoutShip > 10 && diffWithShip > 10) {
+      const diffWithChatShip = chatShipping > 0
+        ? Math.abs((formSubtotal + chatShipping) - expectedTotal)
+        : Infinity;
+      if (diffWithoutShip > 10 && diffWithShip > 10 && diffWithChatShip > 10) {
         warnings.push(
           normalizeThai(`ยอดสินค้าฟอร์ม (${formatNumberWithCommas(formSubtotal)}) ≠ แชท (${order.totalAmount})`)
         );

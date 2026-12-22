@@ -1960,6 +1960,42 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
     assert.ok(queries.includes('CH-910971E-TH'), 'Should also include part code fallback');
   });
 
+  // 38. Separate item with SB code & shipping fee (ค่าส่ง DHL +฿50.-) parses shippingFee & stays separate mode
+  await runTest('38. Separate item with SB code & ค่าส่ง DHL +฿50.- parses shippingFee and keeps separate mode', () => {
+    const { IHC } = createBaseEnv();
+    const msg = `สินค้าแยกชิ้น
+-----------------
+อุปกรณ์เสริม (ซื้อเพิ่ม):
++280.- BT USB ADAPTER (ยูเอสบีบลูทูธ) NETWORK TP-LINK UB500 BLUETOOTH 5.4 (LT)
+-----------------
+
+ค่าส่ง DHL +฿50.-
+
+ยอดรวมสุทธิ: ฿330
+มัดจำ: ฿330
+ยอดคงเหลือ: ฿0
+
+ลูกค้า: ณัชพล 0811822763
+ที่อยู่: อมตะคอนโด เลขที่ 127/164 หมู่ที่ 5 ต.คลองตำหรุ อ.เมืองชลบุรี จ.ชลบุรี 20000
+
+-----------------
+เลขที่จัดสเปก: SB-2612-09434
+ดูรูปภาพอุปกรณ์และสเปกเต็ม: https://admeta.me/s/eL2eaU4S`;
+
+    const r = IHC.zaapi.extractChatOrderData(msg);
+    assert.strictEqual(r.isSeparateItem, true);
+    assert.strictEqual(r.specMode, 'separate');
+    assert.strictEqual(r.sbCode, 'SB-2612-09434');
+    assert.strictEqual(r.shippingFee, 50);
+    assert.strictEqual(r.totalAmount, '330');
+    assert.strictEqual(r.depositAmount, '330');
+    assert.strictEqual(r.codAmount, '0');
+    assert.strictEqual(r.separateItems.length, 1);
+    assert.strictEqual(r.separateItems[0].unitPrice, 280);
+    assert.strictEqual(r.firstName, 'ณัชพล');
+    assert.strictEqual(r.postalCode, '20000');
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 })();

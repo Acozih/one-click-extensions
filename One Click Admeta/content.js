@@ -9,7 +9,7 @@ const ONE_CLICK_SETTINGS = (() => {
     hideFreebies: true,
     includeSbCode: true,
     showCardCalcButton: true,
-    autoCloseAfterCopy: true
+    autoCloseAfterCopy: false
   };
   let current = Object.assign({}, DEFAULTS);
   const listeners = new Set();

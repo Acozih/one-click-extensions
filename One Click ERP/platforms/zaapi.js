@@ -1435,6 +1435,18 @@
       };
     }
 
+    let shippingFee = 0;
+    for (const line of mainLines) {
+      const shipMatch = line.match(/(?:ค่าส่ง|ค่าจัดส่ง|ค่าขนส่ง|ค่าบริการจัดส่ง)[^\d\n]{0,30}\+?\s*฿?\s*([\d,]+(?:\.\d+)?)/i);
+      if (shipMatch) {
+        const val = parseFloat(shipMatch[1].replace(/,/g, ''));
+        if (Number.isFinite(val) && val > 0 && val <= 10000) {
+          shippingFee = Math.round(val);
+          break;
+        }
+      }
+    }
+
     const orderData = {
       version: EXT_VERSION,
       channel,
@@ -1456,6 +1468,7 @@
       separateItems,
       productName,
       baseSetPrice,
+      shippingFee,
       totalAmount,
       depositAmount,
       codAmount,
