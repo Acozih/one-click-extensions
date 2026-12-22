@@ -1907,6 +1907,59 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
     );
   });
 
+  // 36. Center chat pane guard ignores left sidebar chat list previews (even on narrow windows)
+  await runTest('36. Zaapi findAllOrderBubbleEntries ignores left sidebar chat preview items', () => {
+    const composer = {
+      tagName: 'TEXTAREA',
+      closest: () => null,
+      getBoundingClientRect: () => ({ left: 420, top: 720, width: 620, height: 60, right: 1040, bottom: 780 })
+    };
+    const sidebarPreview = {
+      tagName: 'DIV',
+      innerText: 'Poramed Noodang\n16:03\nYou: สเปกจัดประกอบ DIY SB-2612-09517',
+      children: [],
+      style: {},
+      closest: () => null,
+      contains: (other) => other === sidebarPreview,
+      getBoundingClientRect: () => ({ left: 80, top: 420, width: 310, height: 56, right: 390, bottom: 476 })
+    };
+    const centerOrderBubble = {
+      tagName: 'DIV',
+      innerText: 'สเปก SB-2612-09489',
+      children: [],
+      style: {},
+      closest: () => null,
+      contains: (other) => other === centerOrderBubble,
+      getBoundingClientRect: () => ({ left: 460, top: 300, width: 360, height: 42, right: 820, bottom: 342 })
+    };
+
+    const { IHC } = createBaseEnv({
+      querySelectorAll: (sel) => {
+        if (sel === 'textarea, [contenteditable="true"]') return [composer];
+        if (sel === 'div, p, span') return [sidebarPreview, centerOrderBubble];
+        return [];
+      }
+    });
+
+    const entries = IHC.zaapi.findAllOrderBubbleEntries();
+    assert.strictEqual(entries.length, 1, 'Should only capture bubble inside center chat pane');
+    assert.strictEqual(entries[0].text, 'สเปก SB-2612-09489');
+  });
+
+  // 37. Search fallback strips trailing (2Y) warranty tag so CORSAIR K70 CORE finds in-stock non-DEMO item
+  await runTest('37. buildProductSearchFallbacks strips trailing (2Y) warranty tag for IU lookup', () => {
+    const { IHC } = createBaseEnv();
+    const raw = 'KEYBOARD (คีย์บอร์ด) CORSAIR K70 CORE RGB (BLACK) (MLX RED LINEAR SWITCH) (EN/TH) (CH-910971E-TH) (2Y)';
+    const queries = IHC.formFiller.buildProductSearchFallbacks(raw);
+    assert.strictEqual(queries[0], raw);
+    assert.strictEqual(
+      queries[1],
+      'KEYBOARD (คีย์บอร์ด) CORSAIR K70 CORE RGB (BLACK) (MLX RED LINEAR SWITCH) (EN/TH) (CH-910971E-TH)',
+      'Second fallback query should strip trailing (2Y) warranty tag'
+    );
+    assert.ok(queries.includes('CH-910971E-TH'), 'Should also include part code fallback');
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 })();

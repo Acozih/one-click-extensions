@@ -131,20 +131,61 @@
     return null;
   }
 
+  function findAdditionalProductRows() {
+    const labels = Array.from(document.querySelectorAll('label, div, span, p')).filter(el => {
+      if (isOwnHelperEl(el) || !isVisible(el) || el.closest?.('button')) return false;
+      const t = normalizeThai(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!/^สินค้าเพิ่มเติม\s*\d+$/.test(t)) return false;
+      return !Array.from(el.children || []).some(
+        ch => isVisible(ch) && /^สินค้าเพิ่มเติม\s*\d+$/.test(normalizeThai(ch.innerText || ch.textContent || '').replace(/\s+/g, ' ').trim())
+      );
+    });
+    const rows = [];
+    const seen = new Set();
+    for (const lbl of labels) {
+      let cur = lbl.parentElement;
+      for (let d = 0; d < 5 && cur && cur !== document.body; d++) {
+        const r = cur.getBoundingClientRect();
+        if (r.width >= 300 && r.height >= 40 && r.height <= 260) {
+          const otherLblCount = Array.from(cur.querySelectorAll('label, div, span, p')).filter(
+            x => !isOwnHelperEl(x) && !x.closest?.('button') &&
+              /^สินค้าเพิ่มเติม\s*\d+$/.test(normalizeThai(x.innerText || x.textContent || '').replace(/\s+/g, ' ').trim()) &&
+              !Array.from(x.children || []).some(ch => /^สินค้าเพิ่มเติม\s*\d+$/.test(normalizeThai(ch.innerText || ch.textContent || '').replace(/\s+/g, ' ').trim()))
+          ).length;
+          if (otherLblCount > 1) break;
+
+          const inputs = Array.from(cur.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea')).filter(
+            inp => !isOwnHelperEl(inp) && isVisible(inp) && inp.getBoundingClientRect().width >= 150
+          );
+          if (inputs.length > 0) {
+            inputs.sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width);
+            const searchEl = inputs[0];
+            if (!seen.has(searchEl)) {
+              seen.add(searchEl);
+              rows.push({ rowEl: cur, labelEl: lbl, inputEl: searchEl });
+            }
+            break;
+          }
+        }
+        cur = cur.parentElement;
+      }
+    }
+    return rows;
+  }
+
   function scanPageLowStockItems() {
     const categories = ['CPU', 'COOLING SYSTEM', 'MAINBOARD', 'GRAPHIC CARD', 'MEMORY', 'STORAGE', 'POWER SUPPLY', 'CASE', 'MONITOR', 'ACCESSORY'];
-    for (const cat of categories) {
-      const slot = findIuSlotRowByCategory(cat);
-      if (!slot?.rowEl) continue;
-      const inputVal = String(slot.inputEl?.value || '').trim();
+    const inspectRow = (rowEl, inputEl, cat) => {
+      if (!rowEl) return;
+      const inputVal = String(inputEl?.value || '').trim();
       if (inputVal) {
         const stVal = parseStockFromOptionTexts(inputVal);
         if (stVal === 0 || stVal === 1) {
           recordStockAlert(inputVal, stVal, 'page', cat);
-          continue;
+          return;
         }
       }
-      const stockEls = Array.from(slot.rowEl.querySelectorAll('span, div, p, small, b, strong')).filter(el => {
+      const stockEls = Array.from(rowEl.querySelectorAll('span, div, p, small, b, strong')).filter(el => {
         if (isOwnHelperEl(el) || (el.children || []).length > 0) return false;
         const t = normalizeThai(el.innerText || '').trim();
         if (!t || t.length > 90) return false;
@@ -157,6 +198,14 @@
           break;
         }
       }
+    };
+
+    for (const cat of categories) {
+      const slot = findIuSlotRowByCategory(cat);
+      if (slot?.rowEl) inspectRow(slot.rowEl, slot.inputEl, cat);
+    }
+    for (const extra of findAdditionalProductRows()) {
+      if (extra?.rowEl) inspectRow(extra.rowEl, extra.inputEl, 'สินค้าเพิ่มเติม');
     }
   }
 
@@ -234,13 +283,42 @@
       }
     };
 
+    const normProductKey = (s) => normalizeThai(s || '')
+      .toLowerCase()
+      .replace(/\s*[-–—]\s*\d+\s*$/, '')
+      .replace(/\s*\((?:\d+\s*y(?:\s+onsite)?|lt)\)\s*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const extraRows = findAdditionalProductRows();
+
     for (const alert of stockAlerts) {
       if (!alert || (alert.stock !== 0 && alert.stock !== 1)) continue;
-      const slotName = shortToIuSlot[String(alert.category || '').toUpperCase()] || '';
-      if (slotName) {
-        const slot = findIuSlotRowByCategory(slotName);
-        if (slot?.rowEl) {
-          styleRow(slot.rowEl, slot.labelEl, slot.inputEl, alert.stock);
+      let matched = false;
+      if (alert.name && extraRows.length > 0) {
+        const targetNorm = normProductKey(alert.name);
+        const targetTokens = targetNorm.replace(/[()[\],/]+/g, ' ').split(/\s+/).filter(t => t.length >= 3);
+        const extraMatch = extraRows.find(r => {
+          const val = normProductKey(r.inputEl?.value || r.inputEl?.innerText || '');
+          if (!val) return false;
+          if (val.includes(targetNorm) || targetNorm.includes(val)) return true;
+          if (targetTokens.length >= 2) {
+            const hits = targetTokens.filter(tk => val.includes(tk)).length;
+            return hits >= Math.ceil(targetTokens.length * 0.65);
+          }
+          return false;
+        });
+        if (extraMatch?.rowEl) {
+          styleRow(extraMatch.rowEl, extraMatch.labelEl, extraMatch.inputEl, alert.stock);
+          matched = true;
+        }
+      }
+      if (!matched) {
+        const slotName = shortToIuSlot[String(alert.category || '').toUpperCase()] || '';
+        if (slotName) {
+          const slot = findIuSlotRowByCategory(slotName);
+          if (slot?.rowEl) {
+            styleRow(slot.rowEl, slot.labelEl, slot.inputEl, alert.stock);
+          }
         }
       }
     }
@@ -536,6 +614,12 @@
 
     if (/^เสื้อ(?:\s|:|$)/i.test(clean)) return queries;
 
+    // 1.5) ตัดแท็กประกันท้ายชื่อ เช่น (2Y), (3Y), (5Y), (LT) เผื่อฐานข้อมูล IU ไม่ได้ใส่วงเล็บประกันต่อท้าย (เช่น CORSAIR K70 CORE ... (CH-910971E-TH))
+    const withoutWarranty = clean.replace(/\s*\((?:\d+\s*Y(?:\s+ONSITE)?|LT)\)\s*$/i, '').trim();
+    if (withoutWarranty && withoutWarranty !== clean) {
+      addUnique(withoutWarranty);
+    }
+
     // 2) รหัสรุ่น / Part Code ที่เจาะจง (เช่น KF556C40BBK2-32, HS-SSD-FUTURE LITE 1024G)
     const genericParenRe = /^(?:\d+\s*Y(?:\s+ONSITE)?|LT|ATX|mATX|EN\/TH|BLACK|WHITE|\d+\s*[x×]\s*\d+|\d+\s*(?:GB|MB|TB)\s*[x×]\s*\d+|\d+\s*MHz)$/i;
     const parenMatches = Array.from(clean.matchAll(/\(([^()]{5,40})\)/g)).map(m => m[1].trim());
@@ -604,6 +688,7 @@
     if (!inputEl) return false;
     const rawSearch = normalizeThai(searchKeyword || '').trim();
     const requestedColors = extractColorVariants(rawSearch);
+    const wantsDemo = /\bDEMO\b/i.test(rawSearch);
     const normCompare = (s) => normalizeThai(s || '').toLowerCase().replace(/×/g, 'x').replace(/\s+/g, ' ').trim();
     const rawNorm = normCompare(rawSearch);
     const searchKey = rawNorm.slice(0, 18);
@@ -682,9 +767,10 @@
               const lowTxt = normCompare(txt);
               const overlap = rawTokens.reduce((acc, tk) => acc + (lowTxt.includes(tk) ? 1 : 0), 0);
               const colorOk = isColorVariantCompatible(requestedColors, txt);
-              return { el, txt, stockCount, overlap, colorOk };
+              const isDemo = /\bDEMO\b/i.test(txt);
+              return { el, txt, stockCount, overlap, colorOk, isDemo };
             })
-            .filter(opt => opt.colorOk);
+            .filter(opt => opt.colorOk && (wantsDemo || !opt.isDemo));
 
           const minOverlap = qIdx > 0 && rawTokens.length > 0
             ? (rawTokens.length >= 3 ? 2 : 1)
@@ -706,14 +792,12 @@
           if (parsedOptions.length > 0 && parsedOptions.every(opt => opt.stockCount === 0)) {
             sawZeroStockOnly = true;
             zeroStockPolls++;
-            if (zeroStockPolls >= 3) break;
+            if (zeroStockPolls >= 2) break;
           }
         }
       }
 
       if (bestOptionEl) break;
-      // ถ้าคำค้นหาเต็ม (qIdx === 0) เจอสินค้าสีตรงเป๊ะแต่สต็อกเป็น 0 -> หยุดทันที ห้ามไปค้นหาแบบหลวมแล้วเผลอเลือกตัวอื่น
-      if (qIdx === 0 && sawZeroStockOnly) break;
     }
 
     if (bestOptionEl) {

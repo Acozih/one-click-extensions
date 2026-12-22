@@ -1901,6 +1901,17 @@
     // 1) ชื่อเต็มจาก Admeta ก่อนเสมอ (ตรงกับ dropdown IU ~95% ของเคส)
     pushUnique(clean);
 
+    // สำหรับคำสั่งเสื้อ (เช่น "เสื้อ XL") ค้นตรงๆ ไม่ต้องแตกคำสำรอง
+    if (/^เสื้อ(?:\s|:|$)/i.test(clean)) {
+      return queries;
+    }
+
+    // 1.5) ตัดแท็กประกันท้ายชื่อ เช่น (2Y), (3Y), (5Y), (LT) เผื่อ IU ไม่มีวงเล็บประกันต่อท้าย
+    const withoutWarranty = clean.replace(/\s*\((?:\d+\s*Y(?:\s+ONSITE)?|LT)\)\s*$/i, '').trim();
+    if (withoutWarranty && withoutWarranty !== clean) {
+      pushUnique(withoutWarranty);
+    }
+
     // 2) คำหลัก 4 คำ (ตัด prefix หมวดหมู่ภาษาไทย/อังกฤษ และ SKU/ประกันออก)
     const stripped = clean
       .replace(/^(?:RAM|AIR COOLER|LIQUID COOLER|MONITOR|CPU|MAINBOARD|VGA|M\.2|SSD|HDD|PSU|CASE|MOUSEPAD|MOUSE|KEYBOARD|HEADSET|SPEAKER|WEBCAM|UPS|WIFI|MICROPHONE|CHAIR|OS|WINDOWS|MICROSOFT OFFICE)\s*(?:\([^)]*\))?\s*(?:\([^)]*\))?\s*/i, '')
@@ -1931,7 +1942,7 @@
       }
     }
 
-    return queries.slice(0, 3);
+    return queries.slice(0, 4);
   }
 
   function fillRowUnitPriceInput(rowEl, searchEl, unitPrice, allowZero = false) {
@@ -2137,6 +2148,29 @@
     return /(?:^|[\s,;/|(])\+\s*(?:KBสี|Kสี|KB)(?=$|[\s,;/|)+.\-])/i.test(text);
   }
 
+  function extractShirtShortcuts(sellerNote) {
+    const text = String(sellerNote || '').trim();
+    if (!text) return [];
+    const results = [];
+    const bySize = new Map();
+    const re = /(?:^|[\s,;/|(+])(?:\+\s*)?เสื้อ(?:\s*(?:ยืด|แถม|ไซส์|size))?\s*[:：=]?\s*(5XL|4XL|3XL|2XL|XXXL|XXL|XL|XS|[SML])(?=$|[\s,;/|)+x×*.\-])(?:\s*(?:\(?\s*[x×*]\s*(\d+)\s*(?:ตัว|ชิ้น)?\s*\)?|จำนวน\s*(\d+)\s*(?:ตัว|ชิ้น)?))?/gi;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const size = String(m[1] || '').toUpperCase();
+      if (!size) continue;
+      const qtyRaw = parseInt(m[2] || m[3] || '1', 10);
+      const qty = Number.isFinite(qtyRaw) && qtyRaw > 0 ? qtyRaw : 1;
+      if (bySize.has(size)) {
+        bySize.get(size).quantity += qty;
+      } else {
+        const entry = { size, name: `เสื้อ ${size}`, quantity: qty };
+        bySize.set(size, entry);
+        results.push(entry);
+      }
+    }
+    return results;
+  }
+
   function buildEffectiveUpgrades(order) {
     const base = Array.isArray(order?.upgrades) ? order.upgrades.slice() : [];
     if (hasKbBundleShortcut(order?.sellerNote)) {
@@ -2155,6 +2189,28 @@
           forcePrice: 0,
           isAdditional: true,
           fromShortcut: '+KB'
+        });
+      }
+    }
+
+    const shirtShortcuts = extractShirtShortcuts(order?.sellerNote);
+    for (const sh of shirtShortcuts) {
+      const sizeRe = new RegExp(`(?:^|[\\s()/_-])${sh.size}(?=$|[\\s()/_-])`, 'i');
+      const alreadyHasShirt = base.some(u => {
+        const nm = String(u?.name || '').trim();
+        return /เสื้อ/.test(nm) && sizeRe.test(nm);
+      });
+      if (!alreadyHasShirt) {
+        base.push({
+          category: 'ADDITIONAL',
+          name: sh.name,
+          barcode: '',
+          quantity: sh.quantity,
+          unitPrice: 0,
+          forcePrice: 0,
+          isAdditional: true,
+          fromShortcut: 'SHIRT',
+          shirtSize: sh.size
         });
       }
     }
@@ -2193,6 +2249,12 @@
       return colors;
     };
     const requestedColors = extractColorVariants(productName);
+    const wantsDemo = /\bDEMO\b/i.test(cleanFullName);
+    const shirtSizeMatch = cleanFullName.match(/^เสื้อ\s+(5XL|4XL|3XL|2XL|XXXL|XXL|XL|XS|[SML])$/i);
+    const requestedShirtSize = shirtSizeMatch ? shirtSizeMatch[1].toUpperCase() : '';
+    const requestedShirtSizeRe = requestedShirtSize
+      ? new RegExp(`(?:^|[\\s()/_-])${requestedShirtSize}(?=$|[\\s()/_-])`, 'i')
+      : null;
     const isColorCompatible = (optText) => {
       if (requestedColors.size === 0) return true;
       const optColors = extractColorVariants(optText);
@@ -2214,6 +2276,7 @@
     );
 
     let lastWritableInput = null;
+    let sawZeroStockOnly = false;
 
     for (let qIdx = 0; qIdx < queries.length; qIdx++) {
       const query = queries[qIdx];
@@ -2328,8 +2391,17 @@
           candidates = Array.from(document.querySelectorAll('div, span, button, li, p')).filter(el => filterOptionEl(el, true));
         }
 
-        if (candidates.length > 0 && requestedColors.size > 0) {
-          candidates = candidates.filter(el => isColorCompatible(el.innerText || ''));
+        if (candidates.length > 0) {
+          candidates = candidates.filter(el => {
+            const rawOpt = el.innerText || '';
+            if (requestedColors.size > 0 && !isColorCompatible(rawOpt)) return false;
+            if (!wantsDemo && /\bDEMO\b/i.test(rawOpt)) return false;
+            if (requestedShirtSizeRe) {
+              const noStockOpt = rawOpt.replace(/\s*[-–—]\s*\d+\s*$/, '').trim();
+              if (!/เสื้อ/.test(noStockOpt) || !requestedShirtSizeRe.test(noStockOpt)) return false;
+            }
+            return true;
+          });
         }
 
         if (candidates.length > 0) {
@@ -2340,29 +2412,49 @@
             // ตัดเลขสต็อกต่อท้าย เช่น " - 39", " - 437" ออกตอนเทียบชื่อ
             const txt = rawTxt.replace(/\s*[-–—]\s*\d+\s*$/, '').trim();
             const hasStockSuffix = /[-–—]\s*\d+\s*$/.test(rawTxt) || (parentTxt.length <= rawTxt.length + 12 && /[-–—]\s*\d+\s*$/.test(parentTxt));
-            if (txt === targetNorm) return 10000 + (hasStockSuffix ? 200 : 0);
-            if (txt.includes(targetNorm)) return 8000 - Math.abs(txt.length - targetNorm.length) + (hasStockSuffix ? 200 : 0);
+            const optStock = parseStockFromOptionTexts(el.innerText || '', el.parentElement?.innerText || '');
             let score = 0;
-            for (const tok of targetTokens) {
-              if (txt.includes(tok)) score += tok.length >= 4 ? 20 : 8;
+            if (txt === targetNorm) score = 10000 + (hasStockSuffix ? 200 : 0);
+            else if (txt.includes(targetNorm)) score = 8000 - Math.abs(txt.length - targetNorm.length) + (hasStockSuffix ? 200 : 0);
+            else {
+              for (const tok of targetTokens) {
+                if (txt.includes(tok)) score += tok.length >= 4 ? 20 : 8;
+              }
+              if (barcode && rawTxt.includes(String(barcode).split('/')[0].toLowerCase())) score += 500;
+              if (requestedShirtSizeRe && requestedShirtSizeRe.test(txt)) score += 40;
+              if (hasStockSuffix) score += 200;
+              if (el.getAttribute?.('role') === 'option' || el.closest?.('[role="listbox"], [role="menu"], ul')) score += 30;
+              score -= Math.abs(txt.length - targetNorm.length) * 0.2;
             }
-            if (barcode && rawTxt.includes(String(barcode).split('/')[0].toLowerCase())) score += 500;
-            if (hasStockSuffix) score += 200;
-            if (el.getAttribute?.('role') === 'option' || el.closest?.('[role="listbox"], [role="menu"], ul')) score += 30;
-            score -= Math.abs(txt.length - targetNorm.length) * 0.2;
+            // ให้ความสำคัญตัวที่มีสต็อก > 0 มากกว่าสต็อก 0 เสมอ
+            if (optStock !== null && optStock > 0) score += 2000;
+            else if (optStock === 0) score -= 2000;
             return score;
           };
 
           candidates.sort((a, b) => scoreOption(b) - scoreOption(a));
           const best = candidates[0];
-          const bestScore = scoreOption(best);
+          const detectedStock = parseStockFromOptionTexts(best.innerText || '', best.parentElement?.innerText || '');
+          const bestRawScore = scoreOption(best) + (detectedStock === 0 ? 2000 : (detectedStock !== null && detectedStock > 0 ? -2000 : 0));
+
+          // ถ้าคำค้นปัจจุบันเจอแต่สินค้าหมด (สต็อก 0) และยังมีคำค้นสำรองเหลืออยู่ ให้ลองคำค้นถัดไปก่อน (เช่น ตัด (2Y) ออก)
+          if (detectedStock === 0 && qIdx < queries.length - 1) {
+            sawZeroStockOnly = true;
+            if (attempt >= 2) break;
+            continue;
+          }
+
           // อย่างน้อยต้องตรง token สำคัญสัก 2 ตัว (หรือตรง barcode/exact)
-          if (bestScore >= 24) {
+          if (bestRawScore >= 24) {
+            if (detectedStock === 0) {
+              sawZeroStockOnly = true;
+              recordStockAlert(best.innerText || cleanFullName, 0, 'dropdown');
+              break;
+            }
             const clickTarget = best.closest?.('[role="option"], li, [class*="option"], [class*="item"], button') || best;
             const targetToClick = (clickTarget !== inputEl && !clickTarget.contains?.(inputEl)) ? clickTarget : best;
-            const detectedStock = parseStockFromOptionTexts(best.innerText || '', best.parentElement?.innerText || '');
-            if (detectedStock === 0 || detectedStock === 1) {
-              recordStockAlert(best.innerText || cleanFullName, detectedStock, 'dropdown');
+            if (detectedStock === 1) {
+              recordStockAlert(best.innerText || cleanFullName, 1, 'dropdown');
             }
             targetToClick.scrollIntoView({ behavior: 'instant', block: 'nearest' });
             await delay(40);
@@ -2385,6 +2477,10 @@
           }
         }
       }
+    }
+
+    if (sawZeroStockOnly && cleanFullName) {
+      recordStockAlert(cleanFullName, 0, 'dropdown');
     }
 
     // ถ้าค้นหาใน dropdown ไม่เจอเลย ให้ใส่ "ชื่อเต็มสินค้า" ค้างไว้ในช่องแทนคำค้นตัวสุดท้าย (ไม่ค้างเป็นบาร์โค้ด)
@@ -2909,6 +3005,9 @@
       if (typeof item?.forcePrice === 'number') {
         await delay(120);
         fillRowUnitPriceInput(targetRow.rowEl, targetRow.searchEl, item.forcePrice, true);
+        if (!selected) {
+          warnings.push(`สินค้าเพิ่ม: ${name} (ไม่พบในรายการ/สต็อก 0)`);
+        }
       } else if (!selected) {
         const unitPrice = computeFallbackUnitPrice(item);
         const priceFilled = unitPrice > 0 ? fillRowUnitPriceInput(targetRow.rowEl, targetRow.searchEl, unitPrice) : false;
@@ -3251,7 +3350,10 @@
       hasTaxInvoice: hasTax && Boolean(taxResult?.opened),
       warnings,
       stockAlerts,
-      addedKbBundle: effectiveUpgrades.some(u => u?.fromShortcut === '+KB')
+      addedKbBundle: effectiveUpgrades.some(u => u?.fromShortcut === '+KB'),
+      addedShirts: effectiveUpgrades
+        .filter(u => u?.fromShortcut === 'SHIRT')
+        .map(u => (u.quantity > 1 ? `${u.name} x${u.quantity}` : u.name))
     };
   }
 
@@ -3468,26 +3570,41 @@
     };
 
     const extraRows = findAdditionalProductRows();
+    const normKey = (s) => normalizeSpecText(s || '')
+      .replace(/\s*[-–—]\s*\d+\s*$/, '')
+      .replace(/\s*\((?:\d+\s*y(?:\s+onsite)?|lt)\)\s*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
     for (const alert of stockAlerts) {
       if (!alert || (alert.stock !== 0 && alert.stock !== 1)) continue;
-      const slotName = shortToIuSlot[String(alert.category || '').toUpperCase()] || '';
       let matched = false;
-      if (slotName) {
-        const slot = findComponentSlotRow(slotName) || findDiySlotRow(slotName);
-        if (slot?.rowEl) {
-          styleRow(slot.rowEl, slot.labelEl, slot.originalInput || slot.searchEl, alert.stock);
+      if (alert.name && extraRows.length > 0) {
+        const targetNorm = normKey(alert.name);
+        const targetTokens = targetNorm.replace(/[()[\],/]+/g, ' ').split(/\s+/).filter(t => t.length >= 3);
+        const extraMatch = extraRows.find(r => {
+          const val = normKey(r.searchEl?.value || r.searchEl?.innerText || '');
+          if (!val) return false;
+          if (val.includes(targetNorm) || targetNorm.includes(val)) return true;
+          if (targetTokens.length >= 2) {
+            const hits = targetTokens.filter(tk => val.includes(tk)).length;
+            return hits >= Math.ceil(targetTokens.length * 0.65);
+          }
+          return false;
+        });
+        if (extraMatch?.rowEl) {
+          const extraLabel = extraMatch.labelEl || extraMatch.rowEl.querySelector('label, span, div');
+          styleRow(extraMatch.rowEl, extraLabel, extraMatch.searchEl, alert.stock);
           matched = true;
         }
       }
-      if (!matched && alert.name && extraRows.length > 0) {
-        const targetNorm = normalizeSpecText(alert.name);
-        const extraMatch = extraRows.find(r => {
-          const val = normalizeSpecText(r.searchEl?.value || r.searchEl?.innerText || r.rowEl?.innerText || '');
-          return val && (val.includes(targetNorm) || targetNorm.includes(val));
-        });
-        if (extraMatch?.rowEl) {
-          const extraLabel = extraMatch.rowEl.querySelector('label, span, div');
-          styleRow(extraMatch.rowEl, extraLabel, extraMatch.searchEl, alert.stock);
+      if (!matched) {
+        const slotName = shortToIuSlot[String(alert.category || '').toUpperCase()] || '';
+        if (slotName) {
+          const slot = findComponentSlotRow(slotName) || findDiySlotRow(slotName);
+          if (slot?.rowEl) {
+            styleRow(slot.rowEl, slot.labelEl, slot.originalInput || slot.searchEl, alert.stock);
+          }
         }
       }
     }
@@ -3511,7 +3628,8 @@
     const hasWarnings = warnings.length > 0;
     const accent = hasOutOfStock ? '#dc2626' : (hasWarnings ? '#e65100' : '#00897b');
     const bgTint = hasOutOfStock ? '#fef2f2' : (hasWarnings ? '#fff8f1' : '#f0fdf9');
-    const upgradesCount = (Array.isArray(order.upgrades) ? order.upgrades.length : 0) + (summary?.addedKbBundle ? 1 : 0);
+    const addedShirts = Array.isArray(summary?.addedShirts) ? summary.addedShirts : [];
+    const upgradesCount = (Array.isArray(order.upgrades) ? order.upgrades.length : 0) + (summary?.addedKbBundle ? 1 : 0) + addedShirts.length;
     const modeLabel = order.specMode === 'diy' ? 'จัดสเปกเอง (DIY)' : (order.setName || 'โปรคอมเซต');
     const vatLabel = summary?.hasTaxInvoice
       ? (order.taxInvoice?.isCompany ? 'VAT นิติบุคคล' : 'VAT บุคคลธรรมดา')
@@ -3589,6 +3707,11 @@
       ? `<span style="background:#dcfce7;color:#166534;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;border:1px solid #86efac;">⌨️ +KB (IHC-102)</span>`
       : '';
 
+    const blackShirtIconSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="#111827" style="flex-shrink:0;" aria-hidden="true"><path d="M16.2 3.2 14.5 2c-.6 1.2-1.5 1.8-2.5 1.8S10.1 3.2 9.5 2L7.8 3.2 2 6.8l2.4 4.1 2.6-1.3V21h10V9.6l2.6 1.3L22 6.8l-5.8-3.6z"/></svg>`;
+    const shirtShortcutBadges = addedShirts.map(label =>
+      `<span style="display:inline-flex;align-items:center;gap:4px;background:#f3f4f6;color:#111827;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;border:1px solid #d1d5db;">${blackShirtIconSvg}${esc(label)}</span>`
+    ).join('');
+
     const renderStockCategoryChips = (items, badgeBg, badgeColor) => items.map(i => {
       const label = i.category || i.name;
       return `<span title="${esc(i.name || label)}" style="display:inline-block;background:${badgeBg};color:${badgeColor};padding:1px 6px;border-radius:5px;font-size:11px;font-weight:700;margin-left:4px;vertical-align:middle;">${esc(label)}</span>`;
@@ -3624,6 +3747,7 @@
           ${sbBadge}
           ${vatBadge}
           ${kbShortcutBadge}
+          ${shirtShortcutBadges}
         </div>
         <button type="button" id="oc-iu-summary-close" style="border:none;background:transparent;color:#6b7280;font-size:16px;line-height:1;cursor:pointer;padding:0 2px;">×</button>
       </div>

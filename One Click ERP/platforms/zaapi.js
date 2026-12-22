@@ -236,20 +236,76 @@
     return 20;
   }
 
-  // ==================== ดึงกล่องข้อความสรุปออเดอร์ทั้งหมดในแชท (เฉพาะช่องแชทตรงกลาง) ====================
+  // ==================== หาขอบเขตซ้าย-ขวาของ "ช่องแชทใหญ่ตรงกลาง" จริงๆ (กันจับแถบรายการแชทด้านซ้าย/ขวา) ====================
+  function getCenterChatPaneBounds() {
+    let left = window.innerWidth * 0.25;
+    let right = window.innerWidth * 0.94;
+    let top = 0;
+
+    try {
+      // 1) อ้างอิงจากช่องพิมพ์ข้อความด้านล่างของช่องแชทตรงกลาง (แม่นยำที่สุดในทุกขนาดจอ)
+      const composers = Array.from(document.querySelectorAll('textarea, [contenteditable="true"]')).filter(el => {
+        const tag = (el.tagName || '').toUpperCase();
+        const isEditable = tag === 'TEXTAREA' || el.getAttribute?.('contenteditable') === 'true';
+        if (!isEditable) return false;
+        if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, #occ-zaapi-customer-bar')) return false;
+        const r = el.getBoundingClientRect();
+        return r.width >= 220 && r.height >= 24 && r.top > window.innerHeight * 0.45;
+      });
+      if (composers.length > 0) {
+        composers.sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width);
+        const cr = composers[0].getBoundingClientRect();
+        const crRight = typeof cr.right === 'number' ? cr.right : (cr.left + (cr.width || 0));
+        left = Math.max(left, cr.left - 36);
+        right = Math.min(window.innerWidth, crRight + 48);
+      }
+
+      // 2) อ้างอิงจากหัวแชทตรงกลาง (แท็ก iHAVECPU ด้านบนของแชทที่เปิดอยู่)
+      const headerEls = Array.from(document.querySelectorAll('div, span, p')).filter(el => {
+        const txt = normalizeThai(el.innerText || '').trim();
+        if (txt !== 'iHAVECPU') return false;
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.top < 140 && r.left > window.innerWidth * 0.15 && r.height > 0 && r.height < 40;
+      });
+      if (headerEls.length > 0) {
+        const hr = headerEls[0].getBoundingClientRect();
+        const hrBottom = typeof hr.bottom === 'number' ? hr.bottom : (hr.top + (hr.height || 0));
+        // รูปโปรไฟล์หน้าชื่อลูกค้าอยู่ซ้ายกว่าแท็ก iHAVECPU ประมาณ 56px
+        const headerPaneLeft = Math.max(0, hr.left - 72);
+        if (headerPaneLeft > left) left = headerPaneLeft;
+        top = Math.max(top, hrBottom);
+      }
+    } catch (_) {}
+
+    if (right - left < 240) {
+      left = window.innerWidth * 0.30;
+      right = window.innerWidth * 0.92;
+    }
+
+    return { left, right, top };
+  }
+
+  function isInsideCenterChatPane(rect, pane) {
+    if (!rect || !pane) return false;
+    const rectRight = typeof rect.right === 'number' ? rect.right : (rect.left + (rect.width || 0));
+    return rect.left >= pane.left - 8 && rectRight <= pane.right + 16 && rect.top >= pane.top - 4;
+  }
+
+  // ==================== ดึงกล่องข้อความสรุปออเดอร์ทั้งหมดในแชท (เฉพาะช่องแชทใหญ่ตรงกลาง) ====================
   function findAllOrderBubbleEntries() {
-    const minX = window.innerWidth * 0.25;
-    const maxX = window.innerWidth * 0.78;
+    const pane = getCenterChatPaneBounds();
 
     const candidates = Array.from(document.querySelectorAll('div, p, span')).filter(el => {
       if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, [contenteditable="true"], textarea, input')) {
         return false;
       }
       const r = el.getBoundingClientRect();
-      if (r.left < minX || r.left > maxX) return false;
+      if (!isInsideCenterChatPane(r, pane)) return false;
 
       const txt = normalizeThai(el.innerText || '').trim();
       if (!txt || txt.length > 4500) return false;
+      // กันการ์ดพรีวิวจากแถบรายการแชท (มักขึ้นต้นหรือมีบรรทัด "You: ...")
+      if (/^You\s*:|\nYou\s*:/i.test(txt) || txt.includes('นก (แอดมิน)')) return false;
 
       const hasSbCode = Boolean(extractSbCodeFromText ? extractSbCodeFromText(txt) : /\bSB-\d{4}-\d{3,6}\b/i.test(txt));
       if (hasSbCode) {
@@ -353,7 +409,7 @@
       if (finalBubbles.some(b => b === el || b.contains(el))) return false;
       const r = el.getBoundingClientRect();
       if (r.width < 180 || r.height < 60) return false;
-      if (r.left < minX || r.left > maxX) return false;
+      if (!isInsideCenterChatPane(r, pane)) return false;
 
       const txt = normalizeThai(el.innerText || '').trim();
       if (!txt || txt.length > 3500) return false;
@@ -1538,8 +1594,7 @@
   }
 
   function findLatestCustomerInfoEntry() {
-    const minX = window.innerWidth * 0.25;
-    const maxX = window.innerWidth * 0.78;
+    const pane = getCenterChatPaneBounds();
 
     const candidates = Array.from(document.querySelectorAll('div, p, span')).filter(el => {
       if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, [contenteditable="true"], textarea, input')) {
@@ -1547,11 +1602,11 @@
       }
       const r = el.getBoundingClientRect();
       if (r.width < 120 || r.height < 28) return false;
-      if (r.left < minX || r.left > maxX) return false;
+      if (!isInsideCenterChatPane(r, pane)) return false;
 
       const txt = normalizeThai(el.innerText || '').trim();
       if (!txt || txt.length > 4500) return false;
-      if (/^You\s*:/.test(txt) || txt.includes('นก (แอดมิน)')) return false;
+      if (/^You\s*:|\nYou\s*:/i.test(txt) || txt.includes('นก (แอดมิน)')) return false;
       if (
         txt.includes('ดูทิกเก็ตก่อนหน้า') ||
         txt.includes('ถูกเปิดอัตโนมัติเมื่อ') ||
@@ -1599,8 +1654,7 @@
   // ==================== แปะปุ่ม "เปิด Admeta ↗" ตรงกล่องข้อความที่มีเลข SB ในแชท Zaapi ====================
   function injectInlineSbOpenButtons() {
     if (!isChatPage() || !document.body) return;
-    const minX = window.innerWidth * 0.25;
-    const maxX = window.innerWidth * 0.78;
+    const pane = getCenterChatPaneBounds();
     const sbRe = /\b(SB-\d{4}-\d{3,6})\b/i;
 
     const candidates = Array.from(document.querySelectorAll('div, p, span')).filter(el => {
@@ -1608,9 +1662,10 @@
         return false;
       }
       const r = el.getBoundingClientRect();
-      if (r.width < 40 || r.height < 14 || r.left < minX || r.left > maxX) return false;
+      if (r.width < 40 || r.height < 14 || !isInsideCenterChatPane(r, pane)) return false;
       const txt = normalizeThai(el.innerText || '').trim();
       if (!txt || txt.length > 4500 || !sbRe.test(txt)) return false;
+      if (/^You\s*:|\nYou\s*:/i.test(txt)) return false;
       return true;
     });
 
