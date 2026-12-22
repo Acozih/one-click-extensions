@@ -20,3 +20,7 @@ desktop.ini
 *.log
 tmp/
 temp/
+
+# Local agent skills
+.agents/
+skills-lock.json
