@@ -562,10 +562,48 @@
     return queries;
   }
 
-  // ==================== เลือกตัวเลือกที่มีสต็อก (> 0) และมีจำนวนเยอะที่สุดเท่านั้น ====================
+  // ==================== ตัวช่วยดึงสีของสินค้า (ห้ามสลับสี เช่น WHITE <-> BLACK เด็ดขาด) ====================
+  function extractColorVariants(text) {
+    const norm = normalizeThai(text || '').toLowerCase();
+    const colors = new Set();
+    const rules = [
+      ['WHITE', /(?:^|[^a-z])(?:white|snow)(?:[^a-z]|$)|สีขาว|ขาว/i],
+      ['BLACK', /(?:^|[^a-z])black(?:[^a-z]|$)|สีดำ|ดำ/i],
+      ['PINK', /(?:^|[^a-z])pink(?:[^a-z]|$)|สีชมพู|ชมพู/i],
+      ['RED', /(?:^|[^a-z])red(?:[^a-z]|$)|สีแดง|แดง/i],
+      ['BLUE', /(?:^|[^a-z])(?:blue|cyan|navy)(?:[^a-z]|$)|สีน้ำเงิน|น้ำเงิน|สีฟ้า/i],
+      ['GREEN', /(?:^|[^a-z])green(?:[^a-z]|$)|สีเขียว|เขียว/i],
+      ['GRAY', /(?:^|[^a-z])(?:gray|grey)(?:[^a-z]|$)|สีเทา|เทา/i],
+      ['SILVER', /(?:^|[^a-z])silver(?:[^a-z]|$)|สีเงิน/i],
+      ['GOLD', /(?:^|[^a-z])gold(?:[^a-z]|$)|สีทอง/i],
+      ['YELLOW', /(?:^|[^a-z])yellow(?:[^a-z]|$)|สีเหลือง|เหลือง/i],
+      ['ORANGE', /(?:^|[^a-z])orange(?:[^a-z]|$)|สีส้ม/i],
+      ['PURPLE', /(?:^|[^a-z])(?:purple|violet)(?:[^a-z]|$)|สีม่วง|ม่วง/i],
+      ['WOOD', /(?:^|[^a-z])(?:wood|walnut|oak)(?:[^a-z]|$)|ลายไม้/i]
+    ];
+    for (const [colorKey, re] of rules) {
+      if (re.test(norm)) colors.add(colorKey);
+    }
+    return colors;
+  }
+
+  function isColorVariantCompatible(requestedColors, optionText) {
+    if (!requestedColors || requestedColors.size === 0) return true;
+    const optColors = extractColorVariants(optionText);
+    for (const req of requestedColors) {
+      if (!optColors.has(req)) return false;
+    }
+    for (const oc of optColors) {
+      if (!requestedColors.has(oc)) return false;
+    }
+    return true;
+  }
+
+  // ==================== เลือกตัวเลือกที่มีสต็อก (> 0) และมีจำนวนเยอะที่สุดเท่านั้น (ห้ามสลับสี) ====================
   async function selectBestStockAutocompleteOption(inputEl, searchKeyword) {
     if (!inputEl) return false;
     const rawSearch = normalizeThai(searchKeyword || '').trim();
+    const requestedColors = extractColorVariants(rawSearch);
     const normCompare = (s) => normalizeThai(s || '').toLowerCase().replace(/×/g, 'x').replace(/\s+/g, ' ').trim();
     const rawNorm = normCompare(rawSearch);
     const searchKey = rawNorm.slice(0, 18);
@@ -573,7 +611,7 @@
     const rawTokens = rawNorm
       .replace(/[()[\],/]+/g, ' ')
       .split(/\s+/)
-      .filter(t => t.length >= 3 && !/^(?:ram|cpu|vga|psu|ssd|case|m\.2|ddr\d|black|white)$/.test(t));
+      .filter(t => t.length >= 3 && !/^(?:ram|cpu|vga|psu|ssd|case|m\.2|ddr\d)$/.test(t));
 
     const queries = buildProductSearchFallbacks(rawSearch);
     let bestOptionEl = null;
@@ -636,14 +674,17 @@
         }
 
         if (candidates.length > 0) {
-          const parsedOptions = candidates.map(el => {
-            const txt = normalizeThai(el.innerText || '').trim();
-            const stockMatch = txt.match(/(?:-|–|—)\s*(\d+)\s*$/);
-            const stockCount = stockMatch ? parseInt(stockMatch[1], 10) : 1;
-            const lowTxt = normCompare(txt);
-            const overlap = rawTokens.reduce((acc, tk) => acc + (lowTxt.includes(tk) ? 1 : 0), 0);
-            return { el, txt, stockCount, overlap };
-          });
+          const parsedOptions = candidates
+            .map(el => {
+              const txt = normalizeThai(el.innerText || '').trim();
+              const stockMatch = txt.match(/(?:-|–|—)\s*(\d+)\s*$/);
+              const stockCount = stockMatch ? parseInt(stockMatch[1], 10) : 1;
+              const lowTxt = normCompare(txt);
+              const overlap = rawTokens.reduce((acc, tk) => acc + (lowTxt.includes(tk) ? 1 : 0), 0);
+              const colorOk = isColorVariantCompatible(requestedColors, txt);
+              return { el, txt, stockCount, overlap, colorOk };
+            })
+            .filter(opt => opt.colorOk);
 
           const minOverlap = qIdx > 0 && rawTokens.length > 0
             ? (rawTokens.length >= 3 ? 2 : 1)
@@ -662,7 +703,7 @@
             break;
           }
 
-          if (parsedOptions.every(opt => opt.stockCount === 0)) {
+          if (parsedOptions.length > 0 && parsedOptions.every(opt => opt.stockCount === 0)) {
             sawZeroStockOnly = true;
             zeroStockPolls++;
             if (zeroStockPolls >= 3) break;
@@ -671,6 +712,8 @@
       }
 
       if (bestOptionEl) break;
+      // ถ้าคำค้นหาเต็ม (qIdx === 0) เจอสินค้าสีตรงเป๊ะแต่สต็อกเป็น 0 -> หยุดทันที ห้ามไปค้นหาแบบหลวมแล้วเผลอเลือกตัวอื่น
+      if (qIdx === 0 && sawZeroStockOnly) break;
     }
 
     if (bestOptionEl) {
@@ -1831,8 +1874,18 @@
     await fillAddressReliably(cleanedCustomerAddr, 0);
     setNativeInputValue(findInputSmart('หมายเลขโทรศัพท์', 'Enter หมายเลขโทรศัพท์', 0), cleanThaiValue(order.phone));
 
-    if (order.note) {
-      setNativeInputValue(findInputSmart('หมายเหตุ', 'Enter หมายเหตุ', 0), cleanThaiValue(order.note));
+    const cleanSbForNote = String(order.sbCode || '').trim().toUpperCase();
+    const baseNote = cleanThaiValue(order.note || '').trim();
+    const noteInput = findInputSmart('หมายเหตุ', 'Enter หมายเหตุ', 0);
+    if (noteInput && (baseNote || cleanSbForNote)) {
+      const existingNote = cleanThaiValue(noteInput.value || '').trim();
+      let finalNote = baseNote || existingNote;
+      if (cleanSbForNote && !finalNote.toUpperCase().includes(cleanSbForNote)) {
+        finalNote = finalNote ? `${finalNote}\n${cleanSbForNote}` : cleanSbForNote;
+      }
+      if (finalNote) {
+        setNativeInputValue(noteInput, finalNote);
+      }
     }
 
     if (order.vat && order.vat.hasVat) {
@@ -2382,6 +2435,8 @@
     waitForOrderFormReady,
     checkOrderPriceConsistency,
     buildProductSearchFallbacks,
+    extractColorVariants,
+    isColorVariantCompatible,
     findRowQuantityElement,
     findRowPlusButton,
     clickRowQuantityPlus,

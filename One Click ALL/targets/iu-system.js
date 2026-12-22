@@ -2169,6 +2169,41 @@
 
     const targetNorm = normalizeSpecText(productName);
     const targetTokens = targetNorm.split(/[\s()/,_-]+/).filter(t => t.length >= 2);
+    const extractColorVariants = (text) => {
+      const norm = String(text || '').toLowerCase();
+      const colors = new Set();
+      const rules = [
+        ['WHITE', /(?:^|[^a-z])(?:white|snow)(?:[^a-z]|$)|สีขาว|ขาว/i],
+        ['BLACK', /(?:^|[^a-z])black(?:[^a-z]|$)|สีดำ|ดำ/i],
+        ['PINK', /(?:^|[^a-z])pink(?:[^a-z]|$)|สีชมพู|ชมพู/i],
+        ['RED', /(?:^|[^a-z])red(?:[^a-z]|$)|สีแดง|แดง/i],
+        ['BLUE', /(?:^|[^a-z])(?:blue|cyan|navy)(?:[^a-z]|$)|สีน้ำเงิน|น้ำเงิน|สีฟ้า/i],
+        ['GREEN', /(?:^|[^a-z])green(?:[^a-z]|$)|สีเขียว|เขียว/i],
+        ['GRAY', /(?:^|[^a-z])(?:gray|grey)(?:[^a-z]|$)|สีเทา|เทา/i],
+        ['SILVER', /(?:^|[^a-z])silver(?:[^a-z]|$)|สีเงิน/i],
+        ['GOLD', /(?:^|[^a-z])gold(?:[^a-z]|$)|สีทอง/i],
+        ['YELLOW', /(?:^|[^a-z])yellow(?:[^a-z]|$)|สีเหลือง|เหลือง/i],
+        ['ORANGE', /(?:^|[^a-z])orange(?:[^a-z]|$)|สีส้ม/i],
+        ['PURPLE', /(?:^|[^a-z])(?:purple|violet)(?:[^a-z]|$)|สีม่วง|ม่วง/i],
+        ['WOOD', /(?:^|[^a-z])(?:wood|walnut|oak)(?:[^a-z]|$)|ลายไม้/i]
+      ];
+      for (const [k, re] of rules) {
+        if (re.test(norm)) colors.add(k);
+      }
+      return colors;
+    };
+    const requestedColors = extractColorVariants(productName);
+    const isColorCompatible = (optText) => {
+      if (requestedColors.size === 0) return true;
+      const optColors = extractColorVariants(optText);
+      for (const req of requestedColors) {
+        if (!optColors.has(req)) return false;
+      }
+      for (const oc of optColors) {
+        if (!requestedColors.has(oc)) return false;
+      }
+      return true;
+    };
     const optionSelector =
       '[role="option"], [role="listbox"] li, [role="menu"] li, ' +
       '[class*="option"], [class*="result"], [class*="item"], [class*="menu"] div, ' +
@@ -2291,6 +2326,10 @@
         // Fallback สำหรับ dropdown Tailwind ที่ใช้ <div>/<span>/<button> ธรรมดาไม่มี class option/menu/item
         if (candidates.length === 0) {
           candidates = Array.from(document.querySelectorAll('div, span, button, li, p')).filter(el => filterOptionEl(el, true));
+        }
+
+        if (candidates.length > 0 && requestedColors.size > 0) {
+          candidates = candidates.filter(el => isColorCompatible(el.innerText || ''));
         }
 
         if (candidates.length > 0) {
@@ -3084,6 +3123,23 @@
     const firstNameInput = findInputByLabel('ชื่อ', ['นามสกุล', 'ชื่อผู้ติดต่อ']);
     if (firstNameInput && order.buyerId) {
       setNativeInputValue(firstNameInput, order.buyerId);
+    }
+
+    // กรอกเลข SB ลงช่อง "หมายเหตุ" เมื่อมีเลข SB (ต่อท้ายถ้ามีข้อความอื่นอยู่แล้ว ไม่ให้ซ้ำ)
+    const cleanSbForNote = String(order.sbCode || '').trim().toUpperCase();
+    if (cleanSbForNote) {
+      const noteInput =
+        findInputByLabel('หมายเหตุ') ||
+        Array.from(document.querySelectorAll('textarea[placeholder*="หมายเหตุ"], input[placeholder*="หมายเหตุ"]'))
+          .find(el => isVisibleRect(el.getBoundingClientRect()));
+      if (noteInput) {
+        const curNote = String(noteInput.value || '').trim();
+        if (!curNote) {
+          setNativeInputValue(noteInput, cleanSbForNote);
+        } else if (!curNote.toUpperCase().includes(cleanSbForNote)) {
+          setNativeInputValue(noteInput, `${curNote}\n${cleanSbForNote}`);
+        }
+      }
     }
 
     // ขั้นตอน 2: หากมีข้อมูลใบกำกับภาษี -> กรอกส่วนใบกำกับภาษี

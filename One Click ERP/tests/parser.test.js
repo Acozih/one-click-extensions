@@ -1888,6 +1888,25 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
     assert.ok(card.style.cssText.includes('#dc2626'), 'Card border should turn red for out-of-stock');
   });
 
+  // 35. Strict color variant guard prevents picking BLACK when WHITE is out of stock
+  await runTest('35. Color variant guard rejects BLACK when WHITE is requested and keeps color match strict', () => {
+    const { IHC } = createBaseEnv();
+    const reqColors = IHC.formFiller.extractColorVariants('CASE (เคส) iHAVECPU CRYSTAL Z6 MINI (WHITE)(mATX) (1Y)');
+    assert.strictEqual(reqColors.has('WHITE'), true);
+    assert.strictEqual(reqColors.has('BLACK'), false);
+
+    assert.strictEqual(
+      IHC.formFiller.isColorVariantCompatible(reqColors, 'CASE (เคส) iHAVECPU CRYSTAL Z6 MINI (WHITE)(mATX) (1Y) - 0'),
+      true,
+      'WHITE option should match WHITE request'
+    );
+    assert.strictEqual(
+      IHC.formFiller.isColorVariantCompatible(reqColors, 'CASE (เคส) iHAVECPU CRYSTAL Z6 MINI (BLACK)(mATX) (1Y) - 20'),
+      false,
+      'BLACK option must NEVER match WHITE request'
+    );
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 })();
