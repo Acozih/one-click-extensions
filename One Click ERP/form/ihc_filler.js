@@ -2190,8 +2190,9 @@
   }
 
   // ==================== บันทึกประวัติออเดอร์ที่ทำแล้ว (กันกดซ้ำ + ประหยัดพื้นที่) ====================
-  async function recordCompletedOrder(fingerprint, customerName = '', warnings = []) {
-    if (!fingerprint || !STORAGE_KEYS.COMPLETED_ORDERS_MAP) return;
+  async function recordCompletedOrder(fingerprint, customerName = '', warnings = [], sbCode = '') {
+    const cleanSb = String(sbCode || '').trim().toUpperCase();
+    if ((!fingerprint && !cleanSb) || !STORAGE_KEYS.COMPLETED_ORDERS_MAP) return;
     try {
       const stored = await chrome.storage.local.get(STORAGE_KEYS.COMPLETED_ORDERS_MAP);
       const rawMap = stored[STORAGE_KEYS.COMPLETED_ORDERS_MAP];
@@ -2200,11 +2201,14 @@
         : {};
 
       const now = Date.now();
-      currentMap[fingerprint] = {
+      const entry = {
         doneAt: now,
         customerName: normalizeThai(customerName || ''),
+        sbCode: cleanSb,
         warnings: Array.isArray(warnings) ? warnings.map(w => normalizeThai(w)).filter(Boolean) : []
       };
+      if (fingerprint) currentMap[fingerprint] = entry;
+      if (cleanSb) currentMap[`sb:${cleanSb}`] = entry;
 
       const prunedEntries = Object.entries(currentMap)
         .filter(([, entry]) => {
@@ -2496,7 +2500,7 @@
       const pasteResult = await executeChatFormPaste(latestOrder);
       const warnings = Array.isArray(pasteResult?.warnings) ? pasteResult.warnings : [];
 
-      await recordCompletedOrder(fingerprint, customerLabel, warnings);
+      await recordCompletedOrder(fingerprint, customerLabel, warnings, latestOrder.sbCode || '');
       await setAutoPasteStatus(requestId, 'done', customerLabel, warnings, fingerprint);
     } catch (err) {
       console.error('Auto paste error:', err);

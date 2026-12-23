@@ -1,0 +1,12 @@
+{
+  "updatedAt": "2026-12-23",
+  "summary": "เพิ่มป้ายสถานะส่งแล้วบน Zaapi และระบบเช็กอัปเดตอัตโนมัติใน Popup",
+  "versions": {
+    "One Click ERP": "3.9",
+    "One Click ALL": "3.3.0",
+    "One Click Seller": "1.7.0",
+    "One Click Admeta": "1.1.0",
+    "One Click Customer": "1.0.0",
+    "One Click VAT SHP": "1.2.0"
+  }
+}

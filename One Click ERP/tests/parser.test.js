@@ -1996,6 +1996,45 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
     assert.strictEqual(r.postalCode, '20000');
   });
 
+  // 39. Colonless deposit/COD ("มัดจำ 36,690บาท", "ปลายทาง 50,000") & typo shirt ("สื้อ XL")
+  await runTest('39. Parses colonless มัดจำ 36,690บาท, ปลายทาง 50,000, and typo สื้อ XL', () => {
+    const { IHC } = createBaseEnv();
+    const msg = `DEC26AMD-D5-067 AMD RYZEN 7 9800X3D 4.7GHz 8C/16T / X870 / RTX 5070 12GB / 16GB DDR5 6000MHz / M.2 500GB / 850W (80+GOLD) / CS240
+฿74,990
+
+รายการปรับแต่ง:
++9,600.- RAM → KINGSTON FURY BEAST 32GB (16×2) DDR5 5600MHz BLACK (KF556C40BBK2-32) (LT)
++2,100.- SSD → KINGSTON NV3 1TB PCIe 4/NVMe M.2 2280 (SNV3S/1000G) (5Y)
+
+ยอดรวมสุทธิ: ฿86,690
+
+-----------------
+เลขที่จัดสเปก: SB-2612-09825
+ดูรูปภาพอุปกรณ์และสเปกเต็ม: https://admeta.me/s/3xEk6zJK
+
+มัดจำ 36,690บาท
+ปลายทาง 50,000
+
+สื้อ XL
+ปฐพล อ่อนแก้ว
+108/3 ซอยชุมชนตลาดปีนัง ถนนสุนทรโกษา แขวงคลองเตย เขตคลองเตย
+กรุงเทพฯ 10110
+เบอร์ 0628710855`;
+
+    const r = IHC.zaapi.extractChatOrderData(msg);
+    assert.strictEqual(r.totalAmount, '86,690');
+    assert.strictEqual(r.depositAmount, '36,690');
+    assert.strictEqual(r.codAmount, '50,000');
+    assert.strictEqual(r.shirtItem, 'เสื้อ XL');
+    assert.strictEqual(r.firstName, 'ปฐพล');
+    assert.strictEqual(r.lastName, 'อ่อนแก้ว');
+    assert.strictEqual(r.phone, '0628710855');
+
+    const cust = IHC.zaapi.extractCustomerInfoForAdmeta(msg);
+    assert.strictEqual(cust.deposit, '36690');
+    assert.strictEqual(cust.shirtSize, 'XL');
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 })();

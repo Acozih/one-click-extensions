@@ -31,6 +31,21 @@
     }
   }
 
+  function findCompletedEntry(fp, sbCode) {
+    if (!completedOrdersMap || typeof completedOrdersMap !== 'object') return null;
+    if (fp && completedOrdersMap[fp]) return completedOrdersMap[fp];
+    const cleanSb = String(sbCode || '').trim().toUpperCase();
+    if (cleanSb && completedOrdersMap[`sb:${cleanSb}`]) return completedOrdersMap[`sb:${cleanSb}`];
+    return null;
+  }
+
+  function classifyCompletedEntry(doneEntry) {
+    const warns = Array.isArray(doneEntry?.warnings) ? doneEntry.warnings : [];
+    const hasOutOfStock = warns.some(w => /สินค้าหมด|สต็อก\s*0/i.test(String(w || '')));
+    const hasWarnings = warns.length > 0;
+    return { hasOutOfStock, hasWarnings, warns };
+  }
+
   function applyCompletedBadgesToDOM(containerId = activeContainerId) {
     const container = document.getElementById(containerId);
     if (!container) return;
@@ -38,18 +53,29 @@
     const primaryBtn = container.querySelector('#btn-copy-chat-order');
     if (primaryBtn) {
       const fp = primaryBtn.getAttribute('data-fp') || '';
-      const doneEntry = fp && completedOrdersMap ? completedOrdersMap[fp] : null;
+      const sb = primaryBtn.getAttribute('data-sb') || '';
+      const doneEntry = findCompletedEntry(fp, sb);
       const baseLabel = primaryBtn.getAttribute('data-base-label') || '1Click';
       const baseTitle = primaryBtn.getAttribute('data-base-title') || '';
 
       if (doneEntry) {
+        const { hasOutOfStock, hasWarnings, warns } = classifyCompletedEntry(doneEntry);
         primaryBtn.dataset.completed = '1';
-        primaryBtn.style.background = '#455a64';
-        primaryBtn.style.opacity = '0.9';
+        primaryBtn.style.opacity = '0.96';
         const timeStr = formatDoneTime(doneEntry.doneAt);
-        const doneNote = normalizeThai(timeStr ? `ทำแล้วเมื่อ ${timeStr} (กดซ้ำได้)` : 'ทำแล้ว (กดซ้ำได้)');
+        const warnNote = hasWarnings ? ` — ${warns.join(' • ')}` : '';
+        const doneNote = normalizeThai(timeStr ? `ส่งแล้วเมื่อ ${timeStr}${warnNote} (กดซ้ำได้)` : `ส่งแล้ว${warnNote} (กดซ้ำได้)`);
         primaryBtn.title = baseTitle ? `${baseTitle} — ${doneNote}` : doneNote;
-        primaryBtn.innerHTML = `✓ ${escapeHtml(baseLabel)}`;
+        if (hasOutOfStock) {
+          primaryBtn.style.background = '#ea580c';
+          primaryBtn.innerHTML = `⚠️ ส่งแล้ว (สินค้าหมด)`;
+        } else if (hasWarnings) {
+          primaryBtn.style.background = '#d97706';
+          primaryBtn.innerHTML = `⚠️ ส่งแล้ว ${escapeHtml(baseLabel.replace(/^1Click\s*/i, '') || '')}`.trim();
+        } else {
+          primaryBtn.style.background = '#047857';
+          primaryBtn.innerHTML = `✓ ส่งแล้ว ${escapeHtml(baseLabel.replace(/^1Click\s*/i, '') || '')}`.trim();
+        }
       } else {
         primaryBtn.dataset.completed = '0';
         primaryBtn.style.background = '#00897b';
@@ -62,7 +88,8 @@
     const rowBtns = Array.from(container.querySelectorAll('.btn-pick-chat-order'));
     for (const btn of rowBtns) {
       const fp = btn.getAttribute('data-fp') || '';
-      const doneEntry = fp && completedOrdersMap ? completedOrdersMap[fp] : null;
+      const sb = btn.getAttribute('data-sb') || '';
+      const doneEntry = findCompletedEntry(fp, sb);
       const baseTitle = btn.getAttribute('data-base-title') || '';
       const orderNum = btn.getAttribute('data-order-num') || '';
       const isLatest = btn.getAttribute('data-is-latest') === '1';
@@ -70,20 +97,32 @@
       const stateEl = btn.querySelector('.erp-order-state');
 
       if (doneEntry) {
+        const { hasOutOfStock, hasWarnings, warns } = classifyCompletedEntry(doneEntry);
         btn.dataset.completed = '1';
-        btn.style.opacity = '0.78';
+        btn.style.opacity = '0.88';
         const timeStr = formatDoneTime(doneEntry.doneAt);
-        const doneNote = normalizeThai(timeStr ? `ทำแล้วเมื่อ ${timeStr} (กดซ้ำได้)` : 'ทำแล้ว (กดซ้ำได้)');
+        const warnNote = hasWarnings ? ` — ${warns.join(' • ')}` : '';
+        const doneNote = normalizeThai(timeStr ? `ส่งแล้วเมื่อ ${timeStr}${warnNote} (กดซ้ำได้)` : `ส่งแล้ว${warnNote} (กดซ้ำได้)`);
         btn.title = baseTitle ? `${baseTitle} — ${doneNote}` : doneNote;
         if (badgeEl) {
-          badgeEl.textContent = `✓ #${orderNum}`;
-          badgeEl.style.background = '#455a64';
+          badgeEl.textContent = hasWarnings ? `! #${orderNum}` : `✓ #${orderNum}`;
+          badgeEl.style.background = hasOutOfStock ? '#ea580c' : (hasWarnings ? '#d97706' : '#047857');
           badgeEl.style.color = '#ffffff';
         }
         if (stateEl) {
-          stateEl.textContent = timeStr ? `ทำแล้ว ${timeStr}` : 'ทำแล้ว';
-          stateEl.style.background = '#e8f5e9';
-          stateEl.style.color = '#1b5e20';
+          if (hasOutOfStock) {
+            stateEl.textContent = '⚠️ สินค้าหมด';
+            stateEl.style.background = '#fee2e2';
+            stateEl.style.color = '#b91c1c';
+          } else if (hasWarnings) {
+            stateEl.textContent = timeStr ? `⚠️ ส่งแล้ว ${timeStr}` : '⚠️ ส่งแล้ว';
+            stateEl.style.background = '#fef3c7';
+            stateEl.style.color = '#b45309';
+          } else {
+            stateEl.textContent = timeStr ? `✓ ส่งแล้ว ${timeStr}` : '✓ ส่งแล้ว';
+            stateEl.style.background = '#dcfce7';
+            stateEl.style.color = '#166534';
+          }
         }
       } else {
         btn.dataset.completed = '0';
@@ -754,7 +793,7 @@
         const fullTitle = normalizeThai(`#${item.index} ${custTxt}${priceTxt ? ` ${priceTxt}` : ''}${sbTxt ? ` (${sbTxt})` : ''}`).trim();
 
         return `
-          <button type="button" class="btn-pick-chat-order" data-idx="${item.origIdx}" data-order-num="${item.index}" data-is-latest="${item.isLatest ? '1' : '0'}" data-fp="${escapeHtml(fp)}" data-base-title="${escapeHtml(fullTitle)}" title="${escapeHtml(fullTitle)}" style="width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border:none; border-radius:8px; background:transparent; cursor:pointer; text-align:left; font-family:inherit;">
+          <button type="button" class="btn-pick-chat-order" data-idx="${item.origIdx}" data-order-num="${item.index}" data-is-latest="${item.isLatest ? '1' : '0'}" data-fp="${escapeHtml(fp)}" data-sb="${escapeHtml(sbTxt)}" data-base-title="${escapeHtml(fullTitle)}" title="${escapeHtml(fullTitle)}" style="width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border:none; border-radius:8px; background:transparent; cursor:pointer; text-align:left; font-family:inherit;">
             <div style="display:flex; align-items:center; gap:6px; min-width:0; flex:1;">
               <span class="erp-order-badge" style="font-size:11px; font-weight:700; padding:1px 6px; border-radius:6px; background:${item.isLatest ? '#00897b' : '#e2e8f0'}; color:${item.isLatest ? '#ffffff' : '#334155'}; flex-shrink:0;">#${item.index}</span>
               <div style="min-width:0; overflow:hidden;">
@@ -788,7 +827,7 @@
       : '';
 
     contentWrap.innerHTML = `
-      <button id="btn-copy-chat-order" type="button" data-fp="${escapeHtml(latestFp)}" data-base-label="${escapeHtml(latestBaseLabel)}" data-base-title="${escapeHtml(latestBaseTitle)}" title="${escapeHtml(latestBaseTitle)}" style="background:#00897b; color:#fff; border:none; padding:5px 13px; border-radius:18px; font-weight:700; font-size:12.5px; cursor:pointer; line-height:1.25;">
+      <button id="btn-copy-chat-order" type="button" data-fp="${escapeHtml(latestFp)}" data-sb="${escapeHtml(latestOrder?.sbCode || '')}" data-base-label="${escapeHtml(latestBaseLabel)}" data-base-title="${escapeHtml(latestBaseTitle)}" title="${escapeHtml(latestBaseTitle)}" style="background:#00897b; color:#fff; border:none; padding:5px 13px; border-radius:18px; font-weight:700; font-size:12.5px; cursor:pointer; line-height:1.25;">
         ⚡ ${escapeHtml(latestBaseLabel)}
       </button>
       ${dropdownBtnHtml}

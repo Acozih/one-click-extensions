@@ -1041,8 +1041,10 @@
 
     let depositAmount = '';
     let codAmount = '0';
-    const depositLine = mainLines.find(l => /^มัดจำ\s*:/.test(l));
-    const remainLine = mainLines.find(l => /^ยอดคงเหลือ\s*:/.test(l));
+    const DEPOSIT_LINE_RE = /^(?:จ่ายมัดจำ|โอนมัดจำ|มัดจำ)(?:\s*[:：=]|\s+|\s*฿|\s*\d)/i;
+    const REMAIN_LINE_RE = /^(?:ยอดคงเหลือ|คงเหลือ|เก็บเงินปลายทาง|เก็บปลายทาง|ปลายทาง|COD)(?:\s*[:：=]|\s+|\s*฿|\s*\d)/i;
+    const depositLine = mainLines.find(l => DEPOSIT_LINE_RE.test(l) && /\d/.test(l));
+    const remainLine = mainLines.find(l => REMAIN_LINE_RE.test(l) && /\d/.test(l));
 
     if (depositLine) {
       const dm = depositLine.match(/[\d,]+(?:\.\d+)?/);
@@ -1074,8 +1076,8 @@
       codAmount = formatNumberWithCommas(Math.max(0, netTotalNum - depNum));
     }
 
-    const rawShirtLine = mainLines.find(l => /^เสื้อ(?:\s*:|\s|$|[A-Za-z0-9])/i.test(l)) || '';
-    let shirtItem = normalizeThai(rawShirtLine.trim());
+    const rawShirtLine = mainLines.find(l => /^เ?สื้อ(?:\s*:|\s|$|[A-Za-z0-9])/i.test(l)) || '';
+    let shirtItem = normalizeThai(rawShirtLine.trim()).replace(/^สื้อ/, 'เสื้อ');
     if (!shirtItem) {
       const sizeLine = mainLines.find(l => /^(?:Size|ไซส์|ไซซ์)\s*:\s*([A-Za-z0-9]+)$/i.test(l));
       const sizeMatch = sizeLine ? sizeLine.match(/^(?:Size|ไซส์|ไซซ์)\s*:\s*([A-Za-z0-9]+)$/i) : null;
@@ -1085,7 +1087,7 @@
     }
 
     const isFinancialOrMetaLine = (l) =>
-      /^(?:ยอดรวมสุทธิ|มัดจำ|ยอดคงเหลือ|เลขที่จัดสเป[กค]|รายการปรับแต่ง|อุปกรณ์เสริม|SKU-|Size\s*:|ไซส์\s*:|ไซซ์\s*:)/i.test(l) ||
+      /^(?:ยอดรวมสุทธิ|จ่ายมัดจำ|โอนมัดจำ|มัดจำ|ยอดคงเหลือ|คงเหลือ|เก็บเงินปลายทาง|เก็บปลายทาง|ปลายทาง|COD\b|เ?สื้อ(?:\s*:|\s|$)|เลขที่จัดสเป[กค]|รายการปรับแต่ง|อุปกรณ์เสริม|SKU-|Size\s*:|ไซส์\s*:|ไซซ์\s*:)/i.test(l) ||
       /^=\s*[฿B]?\s*[\d,]+/.test(l) ||
       BULLET_PRICE_LINE_REGEX.test(l);
 
@@ -1562,15 +1564,15 @@
     let deposit = '';
     let shirtSize = '';
     for (const line of lines) {
-      if (!deposit && /^มัดจำ\s*:/i.test(line)) {
+      if (!deposit && /^(?:จ่ายมัดจำ|โอนมัดจำ|มัดจำ)(?:\s*[:：=]|\s+|\s*฿|\s*\d)/i.test(line)) {
         const dm = line.match(/([\d,]+(?:\.\d+)?)/);
         if (dm) {
           const num = parseFloat(dm[1].replace(/,/g, ''));
           if (Number.isFinite(num) && num > 0) deposit = String(Math.round(num));
         }
       }
-      if (!shirtSize && /^(?:เสื้อ|Size|ไซส์|ไซซ์)\s*:?\s*([A-Za-z0-9]+)\s*$/i.test(line)) {
-        const sm = line.match(/^(?:เสื้อ|Size|ไซส์|ไซซ์)\s*:?\s*([A-Za-z0-9]+)\s*$/i);
+      if (!shirtSize && /^(?:เ?สื้อ|Size|ไซส์|ไซซ์)\s*:?\s*([A-Za-z0-9]+)\s*$/i.test(line)) {
+        const sm = line.match(/^(?:เ?สื้อ|Size|ไซส์|ไซซ์)\s*:?\s*([A-Za-z0-9]+)\s*$/i);
         if (sm && sm[1]) shirtSize = sm[1].toUpperCase();
       }
     }
