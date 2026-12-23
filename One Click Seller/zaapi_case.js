@@ -105,15 +105,13 @@
         e.stopPropagation();
 
         if (selectedZone === zone) {
-          const openSite = () => {
-            const url = `${CASE_PICKER_URL}#tts_zone=${encodeURIComponent(zone)}`;
-            window.open(url, '_blank', 'noopener');
-          };
+          const url = `${CASE_PICKER_URL}#tts_zone=${encodeURIComponent(zone)}`;
           if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-            chrome.storage.local.set({ pendingCaseZone: { zone, ts: Date.now() } }, openSite);
-          } else {
-            openSite();
+            try {
+              chrome.storage.local.set({ pendingCaseZone: { zone, ts: Date.now() } });
+            } catch {}
           }
+          window.open(url, '_blank', 'noopener');
           closePopup();
           return;
         }
