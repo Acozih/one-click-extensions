@@ -524,9 +524,10 @@
         if (!txt || txt.length < 5 || txt.length > 200) return false;
         if (!txt.includes(zipcode)) return false;
         if (subdistrict && txt.includes(subdistrict)) return true;
-        if (allowDistrictFallback && district && txt.includes(district)) return true;
-        if (allowDistrictFallback && province && txt.includes(province)) return true;
-        if (allowZipOnlyFallback) return true;
+        // ถ้ามีชื่อตำบลระบุไว้ ห้ามมั่วเลือกตำบลอื่นที่อยู่คนละที่ (เช่น ปณ. 10540 บางพลี แต่ลูกค้าพิมพ์ ต.บางบ่อ)
+        if (!subdistrict && allowDistrictFallback && district && txt.includes(district)) return true;
+        if (!subdistrict && !district && allowDistrictFallback && province && txt.includes(province)) return true;
+        if (!subdistrict && !district && allowZipOnlyFallback) return true;
         return false;
       };
 
@@ -594,6 +595,21 @@
     zipInput.dispatchEvent(new Event('focus', { bubbles: true }));
     zipInput.dispatchEvent(new KeyboardEvent('keydown', { key: zipcode.slice(-1), bubbles: true }));
 
+    const hasAnyVisibleZipOption = () => {
+      const zipRect = zipInput.getBoundingClientRect();
+      return Array.from(document.querySelectorAll('div, li, span, p, button, [role="option"]')).some(el => {
+        if (el === zipInput || OC.isOwnHelperElement(el) || el.contains?.(zipInput)) return false;
+        if (el.querySelector?.('input, textarea')) return false;
+        const txt = normalizeThai(el.innerText || el.textContent || '');
+        if (!txt || txt.length < 8 || txt.length > 200 || !txt.includes(zipcode) || !txt.includes(',')) return false;
+        const r = el.getBoundingClientRect();
+        return r.width >= 80 && r.height >= 14 && r.height <= 95 && r.top >= zipRect.bottom - 10 && r.top <= zipRect.bottom + 420;
+      });
+    };
+
+    let sawVisibleZipOptions = false;
+    let visibleMismatchPolls = 0;
+
     for (let attempt = 0; attempt < 24; attempt++) {
       await delay(150);
       const allowDistrictFallback = attempt >= 10 || !subdistrict;
@@ -615,11 +631,18 @@
             await delay(220);
           }
         }
-        return true;
+        return { matched: true, mismatch: false };
+      }
+
+      if (attempt >= 3 && hasAnyVisibleZipOption()) {
+        sawVisibleZipOptions = true;
+        visibleMismatchPolls += 1;
+        // ตัวเลือกของรหัส ปณ. ขึ้นมาครบแล้วแต่ไม่ตรงกับตำบล/อำเภอ -> หยุดรอเร็วขึ้นและแจ้งเตือนให้แอดมินตรวจ
+        if (visibleMismatchPolls >= 5) break;
       }
     }
 
-    return false;
+    return { matched: false, mismatch: sawVisibleZipOptions };
   }
 
   async function fillTaxAddressField(label, value, taxAnchorEl, orderFormHeading, excludeElements = null) {
@@ -1089,8 +1112,19 @@
       setNativeInputValue(taxEmailInput, taxInvoice.email, 'instant');
     }
 
+    let zipWarning = '';
     if (zipInput && taxInvoice.zipcode) {
-      await selectZipcodeDropdownOption(zipInput, taxInvoice);
+      const zipRes = await selectZipcodeDropdownOption(zipInput, taxInvoice);
+      const zipMatched = typeof zipRes === 'object' ? Boolean(zipRes?.matched) : Boolean(zipRes);
+      if (!zipMatched) {
+        const areaText = [
+          taxInvoice.subdistrict ? `ต.${taxInvoice.subdistrict}` : '',
+          taxInvoice.district ? `อ.${taxInvoice.district}` : ''
+        ].filter(Boolean).join(' ');
+        zipWarning = (zipRes?.mismatch && areaText)
+          ? `ปณ. VAT ${taxInvoice.zipcode} ไม่ตรงกับ ${areaText} (เช็กที่อยู่ลูกค้า)`
+          : `เช็ก ปณ. VAT (${taxInvoice.zipcode})`;
+      }
     }
 
     const addrBounds = ensureTaxBounds();
@@ -1125,6 +1159,7 @@
 
     return {
       opened: true,
+      warning: zipWarning,
       ensureStreet: () => applyTaxStreetAddress(false),
       streetFilled: Boolean(finalAddrInput && String(finalAddrInput.value || '').trim())
     };
