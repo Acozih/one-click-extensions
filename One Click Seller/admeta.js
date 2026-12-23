@@ -2,7 +2,7 @@
   'use strict';
 
   const COPY_BTN_ID = 'tts-admeta-copy-spec-btn';
-  const COPY_BTN_DEFAULT_LABEL = '📋 คัดลอกสเปค';
+  const COPY_BTN_DEFAULT_LABEL = 'คัดลอกสเปค';
 
   function escapeRegex(str) {
     return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -237,9 +237,13 @@
   function extractSetCode() {
     const badges = document.querySelectorAll('div, span, p, h1, h2, h3, h4, h5, h6');
     for (const el of badges) {
-      if (el.children.length === 0 && (el.textContent || '').trim() === 'สเปคคอมพิวเตอร์ตั้งต้น') {
+      if ((el.textContent || '').replace(/\s+/g, ' ').trim() === 'สเปคคอมพิวเตอร์ตั้งต้น') {
+        const hasSameChild = Array.from(el.children || []).some(
+          (c) => (c.textContent || '').replace(/\s+/g, ' ').trim() === 'สเปคคอมพิวเตอร์ตั้งต้น'
+        );
+        if (hasSameChild) continue;
         let container = el.parentElement;
-        for (let depth = 0; depth < 3 && container && container !== document.body; depth++) {
+        for (let depth = 0; depth < 5 && container && container !== document.body; depth++) {
           const text = (container.textContent || '').trim();
           const m = text.match(
             /(?<![A-Za-z0-9_-])((?:SHOPEE|LAZADA)-\d+[A-Z0-9-]*|[A-Z]{2,6}\d{2}[A-Z0-9]*-[A-Z0-9]+(?:-[A-Z0-9]+)*)(?![A-Za-z0-9_-])/i
@@ -296,7 +300,8 @@
     const nodes = document.querySelectorAll('div, span, p, h1, h2, h3, h4, h5, h6');
     let headingEl = null;
     for (const el of nodes) {
-      const text = (el.textContent || '').trim();
+      if (el.closest('textarea, input, [contenteditable="true"]')) continue;
+      const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
       if (!text.includes(headingKeyword) || text.length > 140) continue;
       const hasMatchingChild = Array.from(el.children).some((c) =>
         (c.textContent || '').includes(headingKeyword)
@@ -309,13 +314,13 @@
     if (!headingEl) return null;
 
     let container = headingEl.parentElement;
-    for (let depth = 0; depth < 6 && container && container !== document.body; depth++) {
+    for (let depth = 0; depth < 7 && container && container !== document.body; depth++) {
       const rect = container.getBoundingClientRect();
       if (rect.height >= minHeight && rect.width >= 300) {
         // หยุดเมื่อเจอการ์ดหัวข้อนี้ที่ยังไม่รวมหัวข้อถัดไปเข้าด้วยกัน
         const txt = container.textContent || '';
         const includesOtherSection =
-          (headingKeyword.includes('ปรับแต่ง') && txt.includes('อุปกรณ์เสริม')) ||
+          (headingKeyword.includes('ปรับแต่ง') && txt.includes('อุปกรณ์เสริม และ สินค้าอิสระ')) ||
           (headingKeyword.includes('อุปกรณ์เสริม') && txt.includes('ปรับแต่งและอัปเกรดชิ้นส่วน'));
         if (!includesOtherSection) {
           return container;
@@ -338,10 +343,27 @@
 
   function isStrikethrough(el) {
     let cur = el;
-    for (let d = 0; d < 3 && cur && cur !== document.body; d++) {
-      if (cur.tagName === 'S' || cur.tagName === 'DEL') return true;
+    for (let d = 0; d < 4 && cur && cur !== document.body; d++) {
+      if (cur.tagName === 'S' || cur.tagName === 'DEL' || cur.tagName === 'STRIKE') return true;
+      const cls = typeof cur.className === 'string' ? cur.className : '';
+      if (cls.includes('line-through')) return true;
       const st = window.getComputedStyle(cur);
       if ((st.textDecorationLine || st.textDecoration || '').includes('line-through')) {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function isInsideOldPartElement(el, rowRoot) {
+    let cur = el;
+    for (let d = 0; d < 3 && cur && cur !== rowRoot && cur !== document.body; d++) {
+      // หยุดทันทีถ้าเป็นกล่องหุ้มหลายบรรทัด (มี div/p ลูกข้างใน) เพื่อไม่ให้ข้ามชื่อสินค้าใหม่ที่อยู่บรรทัดถัดไป
+      if (cur.querySelector('div, p')) break;
+      const t = (cur.textContent || '').replace(/\s+/g, ' ').trim();
+      if (/^(?:เดิม\s*:|เปลี่ยนจาก)/i.test(t)) return true;
+      if (/^[^\wก-๙]*(?:CPU|Mainboard|MB|VGA|RAM|SSD|HDD|M\.2|PSU|CASE|CS|Cooler|Liquid Cooler|Air Cooler|Monitor|Fan)\s+เดิม\s*:/i.test(t)) {
         return true;
       }
       cur = cur.parentElement;
@@ -361,14 +383,14 @@
 
       let cur = btn.parentElement;
       let foundRow = null;
-      for (let d = 0; d < 6 && cur && cur !== sectionRoot && cur !== document.body; d++) {
+      for (let d = 0; d < 7 && cur && cur !== sectionRoot && cur !== document.body; d++) {
         const rect = cur.getBoundingClientRect();
-        if (rect.height >= 36 && rect.height <= 240 && rect.width >= 260) {
+        if (rect.height >= 36 && rect.height <= 260 && rect.width >= 260) {
           // ตรวจสอบว่าแถวนี้มีปุ่ม "เปลี่ยน" แค่ 1 ปุ่ม (ไม่ใช่ container รวมหลายแถว)
           const changeBtns = Array.from(cur.querySelectorAll('button, a, div[role="button"]')).filter(
-            (b) => (b.textContent || '').replace(/\s+/g, ' ').trim() === 'เปลี่ยน'
+            (b) => isElementVisible(b) && (b.textContent || '').replace(/\s+/g, ' ').trim() === 'เปลี่ยน'
           );
-          if (changeBtns.length === 1 && cur.querySelector('img')) {
+          if (changeBtns.length === 1 && (cur.querySelector('img') || rect.width >= 360)) {
             foundRow = cur;
             break;
           }
@@ -389,90 +411,115 @@
     if (!rowText || rowText.includes('ไม่มีสินค้าในเซ็ต')) return null;
 
     const PART_PREFIX_REGEX =
-      /^(CPU|Mainboard|MB|VGA|RAM|SSD|HDD|M\.2|PSU|CASE|CS|Cooler|Liquid Cooler|Air Cooler|Monitor|Fan)\s*:\s*(.+)$/i;
+      /^[^\wก-๙]*(CPU|Mainboard|MB|VGA|RAM|SSD|HDD|M\.2|PSU|CASE|CS|Cooler|Liquid Cooler|Air Cooler|Monitor|Fan)\s*:\s*(.+)$/i;
     const LABEL_ONLY_REGEX =
-      /^[^\wก-๙]*(CPU|Mainboard|MB|VGA|RAM|SSD|HDD|M\.2|PSU|CASE|CS|Cooler|Liquid Cooler|Air Cooler|Monitor|Fan)\s*$/i;
-    const BARCODE_REGEX = /^(?:IHC\d+|\d{8,}|[A-Z]{2,5}\d{5,})$/i;
-    const PRICE_BADGE_REGEX = /^(?:\+\s*฿?\s*[\d,]+|฿\s*[\d,]+(?:\.\d{1,2})?)$/;
-    const QTY_PILL_REGEX = /^x\s*([2-9]|\d{2,})\s*ชิ้น$/i;
+      /^[^\wก-๙]*(CPU|Mainboard|MB|VGA|RAM|SSD|HDD|M\.2|PSU|CASE|CS|Cooler|Liquid Cooler|Air Cooler|Monitor|Fan)(?:\s+เดิม\s*:.*)?$/i;
+    const BARCODE_REGEX = /^(?:IHC\d+|\d{8,16}(?:\/\d{1,3})?|[A-Z]{2,5}\d{5,})$/i;
+    const PRICE_BADGE_REGEX = /^[+\-−]?\s*฿?\s*[+\-−]?\s*[\d,]+(?:\.\d{1,2})?\s*(?:บาท|\.-)?$/;
+    const QTY_PILL_REGEX = /^\(?x\s*([2-9]|\d{2,})(?:\s*ชิ้น)?\)?$/i;
 
-    let hasReplace = false;
-    let hasIncluded = false;
+    const hasReplace = /(?:^|\s)ทดแทน(?:\s|$)/.test(rowText);
+    const hasIncluded = /(?:^|\s)รวมในชุด(?:\s|$)/.test(rowText);
     let hasUpgradePrice = false;
-    let hasOldPart = false;
+    let hasOldPart = rowText.includes('เดิม:') || rowText.includes('เปลี่ยนจาก') || Boolean(row.querySelector('s, del, strike, [class*="line-through"]'));
     let qtyTag = '';
     let detectedLabel = '';
 
-    let colonMatchEl = null;
-    let bestNameCandidate = '';
+    // ตรวจจับชื่อหมวดหมู่จากต้นแถว (รองรับทั้ง "RAM เดิม: ...", "SSD เดิม: ...", "Monitor", "CPU: ...")
+    const rowCatMatch = rowText.match(
+      /^[^\wก-๙]*(CPU|Mainboard|MB|VGA|RAM|SSD|HDD|M\.2|PSU|CASE|CS|Cooler|Liquid Cooler|Air Cooler|Monitor|Fan)(?=\s*[:]|[\s]+เดิม\s*:|\s)/i
+    );
+    if (rowCatMatch) {
+      detectedLabel = rowCatMatch[1];
+    }
 
-    const nodes = row.querySelectorAll('div, p, span, h3, h4, h5, li, td, dd');
-    for (const el of nodes) {
-      if (el.closest('button, input, [role="dialog"], [aria-modal="true"]')) continue;
-      if (el.querySelector('img, button, input')) continue;
-      if (!isElementVisible(el)) continue;
+    const activeCandidates = [];
+    const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    let textNode;
+    while ((textNode = walker.nextNode())) {
+      const parent = textNode.parentElement;
+      if (!parent || !isElementVisible(parent)) continue;
+      if (parent.closest('button, input, textarea, [role="dialog"], [aria-modal="true"], style, script, svg')) continue;
 
-      const raw = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      const raw = (textNode.textContent || '').replace(/\s+/g, ' ').trim();
       if (!raw || raw.length > 320) continue;
 
-      if (raw.startsWith('เดิม:') || isStrikethrough(el)) {
+      if (isStrikethrough(parent) || isInsideOldPartElement(parent, row)) {
         hasOldPart = true;
+        if (!detectedLabel) {
+          const m = raw.match(LABEL_ONLY_REGEX);
+          if (m) detectedLabel = m[1];
+        }
         continue;
       }
 
-      if (raw === 'ทดแทน') {
-        hasReplace = true;
+      if (raw === 'ทดแทน' || raw === 'รวมในชุด' || raw === 'เปลี่ยน' || raw === 'ลบ' || raw.includes('สินค้าหมด')) {
         continue;
       }
-      if (raw === 'รวมในชุด') {
-        hasIncluded = true;
+
+      const qtyMatch = raw.match(QTY_PILL_REGEX);
+      if (qtyMatch) {
+        qtyTag = `(x${qtyMatch[1]} ชิ้น)`;
         continue;
       }
-      if (QTY_PILL_REGEX.test(raw)) {
-        qtyTag = `(${raw})`;
-        continue;
-      }
-      if (PRICE_BADGE_REGEX.test(raw)) {
+
+      if (PRICE_BADGE_REGEX.test(raw) && /\d/.test(raw) && (raw.includes('฿') || raw.includes('+') || raw.includes(','))) {
         hasUpgradePrice = true;
         continue;
       }
-      if (raw === 'เปลี่ยน' || BARCODE_REGEX.test(raw) || raw.includes('สินค้าหมด')) {
+
+      if (BARCODE_REGEX.test(raw)) {
         continue;
       }
 
-      // 1) รูปแบบปกติบรรทัดเดียวมีเครื่องหมาย : เช่น "CPU: CPU (ซีพียู) INTEL ..."
-      if (PART_PREFIX_REGEX.test(raw)) {
-        const hasMatchingChild = Array.from(el.children).some((c) =>
-          PART_PREFIX_REGEX.test((c.textContent || '').replace(/\s+/g, ' ').trim())
-        );
-        if (!hasMatchingChild) {
-          colonMatchEl = el;
+      if (LABEL_ONLY_REGEX.test(raw)) {
+        if (!detectedLabel) {
+          const m = raw.match(LABEL_ONLY_REGEX);
+          if (m) detectedLabel = m[1];
         }
         continue;
       }
 
-      // 2) รูปแบบ 2 บรรทัด (รายการเพิ่ม/อัปเกรด/ทดแทน/Monitor): บรรทัดแรกเป็นชื่อหมวด
-      if (!detectedLabel && LABEL_ONLY_REGEX.test(raw)) {
-        const m = raw.match(LABEL_ONLY_REGEX);
-        if (m) detectedLabel = m[1];
+      const titleFull = (parent.getAttribute('title') || parent.parentElement?.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+      const candidateText = titleFull.length > raw.length && !titleFull.includes('เดิม:') ? titleFull : raw;
+
+      // 1) รูปแบบปกติบรรทัดเดียวมี : เช่น "CPU: CPU (ซีพียู) INTEL ..."
+      const prefixMatch = candidateText.match(PART_PREFIX_REGEX);
+      if (prefixMatch) {
+        activeCandidates.push({
+          label: prefixMatch[1],
+          value: prefixMatch[2].trim(),
+          score: prefixMatch[2].trim().length + 100
+        });
         continue;
       }
 
-      // 3) เก็บชื่อสินค้าที่ยาวที่สุดในแถว (สำหรับรูปแบบ 2 บรรทัด)
-      if (el.children.length === 0 || !Array.from(el.children).some((c) => QTY_PILL_REGEX.test((c.textContent || '').trim()))) {
-        const fullText = getBestNodeText(el);
-        // ตัดป้าย "x 2 ชิ้น" ออกถ้าติดอยู่ในข้อความเดียวกัน
-        const cleanedFull = fullText.replace(/\s*x\s*\d+\s*ชิ้น\s*$/i, '').trim();
-        if (
-          cleanedFull.length > bestNameCandidate.length &&
-          cleanedFull.length >= 8 &&
-          !BARCODE_REGEX.test(cleanedFull) &&
-          !PRICE_BADGE_REGEX.test(cleanedFull) &&
-          !cleanedFull.startsWith('เดิม:')
-        ) {
-          bestNameCandidate = cleanedFull;
-        }
+      // 2) ชื่อสินค้าแบบ 2 บรรทัด (รายการทดแทน / อัปเกรด / ซื้อเพิ่ม เช่น RAM, SSD, CASE, Monitor)
+      const cleaned = candidateText.replace(/\s*\(?x\s*\d+\s*ชิ้น\)?\s*$/i, '').trim();
+      if (cleaned.length >= 6 && !BARCODE_REGEX.test(cleaned) && !PRICE_BADGE_REGEX.test(cleaned)) {
+        let fontWeight = 400;
+        try {
+          const fw = window.getComputedStyle(parent).fontWeight;
+          fontWeight = fw === 'bold' ? 700 : (parseInt(fw, 10) || 400);
+        } catch {}
+        activeCandidates.push({
+          label: detectedLabel,
+          value: cleaned,
+          score: cleaned.length + (fontWeight >= 600 ? 60 : 0)
+        });
       }
+    }
+
+    if (activeCandidates.length === 0) return null;
+    activeCandidates.sort((a, b) => b.score - a.score);
+    const best = activeCandidates[0];
+
+    let label = best.label || detectedLabel;
+    if (!label) {
+      const inferMatch = best.value.match(
+        /^(CPU|MAINBOARD|MB|VGA|RAM|SSD|HDD|M\.2|PSU|CASE|MONITOR|LIQUID COOLER|AIR COOLER|COOLER|FAN)\b/i
+      );
+      label = inferMatch ? inferMatch[1] : 'PART';
     }
 
     let statusTag = '';
@@ -480,103 +527,104 @@
       statusTag = '(ทดแทน)';
     } else if (hasIncluded) {
       statusTag = '';
-    } else if (hasUpgradePrice) {
+    } else if (hasUpgradePrice && hasOldPart) {
       statusTag = '(อัปเกรด)';
+    } else if (hasUpgradePrice && !hasOldPart) {
+      statusTag = '(ซื้อเพิ่ม)';
     } else if (hasOldPart) {
       statusTag = '(ทดแทน)';
     }
 
-    let formattedLine = '';
-    if (colonMatchEl) {
-      const rawContent = (colonMatchEl.textContent || '').replace(/\s+/g, ' ').trim();
-      const rawMatch = rawContent.match(PART_PREFIX_REGEX);
-      if (!rawMatch) return null;
-
-      let label = rawMatch[1];
-      let value = rawMatch[2];
-      const titleAttr = getBestNodeText(colonMatchEl);
-      if (titleAttr.length > rawContent.length) {
-        const titleMatch = titleAttr.match(PART_PREFIX_REGEX);
-        if (titleMatch) {
-          label = titleMatch[1];
-          value = titleMatch[2];
-        } else if (!titleAttr.includes('ไม่มีสินค้าในเซ็ต')) {
-          value = titleAttr;
-        }
-      }
-      formattedLine = formatPartLine(label, value);
-    } else if (bestNameCandidate) {
-      let label = detectedLabel;
-      if (!label) {
-        const inferMatch = bestNameCandidate.match(
-          /^(CPU|MAINBOARD|MB|VGA|RAM|SSD|HDD|M\.2|PSU|CASE|MONITOR|LIQUID COOLER|AIR COOLER|COOLER|FAN)\b/i
-        );
-        label = inferMatch ? inferMatch[1] : 'PART';
-      }
-      formattedLine = formatPartLine(label, bestNameCandidate);
-    } else {
-      return null;
-    }
-
+    const formattedLine = formatPartLine(label, best.value);
     const suffix = [qtyTag, statusTag].filter(Boolean).join(' ');
     return suffix ? `${formattedLine} ${suffix}` : formattedLine;
   }
 
   function extractAccessoryLines() {
-    const accRoot = findSectionContainerByHeading('อุปกรณ์เสริม', 80);
+    const accRoot =
+      findSectionContainerByHeading('อุปกรณ์เสริม และ สินค้าอิสระ', 60) ||
+      findSectionContainerByHeading('อุปกรณ์เสริม', 60);
     if (!accRoot) return [];
-    if ((accRoot.textContent || '').includes('ยังไม่มีอุปกรณ์เสริม')) return [];
+    if ((accRoot.textContent || '').replace(/\s+/g, '').includes('ยังไม่มีอุปกรณ์เสริม')) return [];
 
     const rows = [];
     const seenRows = new Set();
-    const imgs = accRoot.querySelectorAll('img');
+    const addRow = (r) => {
+      if (!r || r === accRoot || seenRows.has(r)) return;
+      seenRows.add(r);
+      rows.push(r);
+    };
 
-    for (const img of imgs) {
-      if (!isElementVisible(img)) continue;
-      let cur = img.parentElement;
-      let foundRow = null;
-      for (let d = 0; d < 6 && cur && cur !== accRoot && cur !== document.body; d++) {
-        const rect = cur.getBoundingClientRect();
-        if (rect.height >= 30 && rect.height <= 180 && rect.width >= 240) {
-          const rowImgs = cur.querySelectorAll('img');
-          const txt = cur.textContent || '';
-          if (rowImgs.length === 1 && /฿\s*[\d,]+/.test(txt)) {
-            foundRow = cur;
-            break;
+    // 1) รองรับตาราง <tr> (โครงสร้างหลักของ Admeta V2: รายการ | ราคา/หน่วย | จำนวน | ราคารวม)
+    const tableRows = Array.from(accRoot.querySelectorAll('tr')).filter((tr) => {
+      if (!isElementVisible(tr)) return false;
+      const txt = (tr.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!txt || txt.includes('ราคา/หน่วย') || txt.includes('อุปกรณ์เสริม และ สินค้าอิสระ')) return false;
+      return /฿\s*[\d,]+/.test(txt) || Boolean(tr.querySelector('input'));
+    });
+    for (const tr of tableRows) addRow(tr);
+
+    // 2) สำรอง: ค้นหาจาก <img> หรือป้ายราคา ฿... สำหรับ layout ที่ไม่ใช่ <table>
+    if (rows.length === 0) {
+      const anchors = [
+        ...Array.from(accRoot.querySelectorAll('img')),
+        ...Array.from(accRoot.querySelectorAll('span, div, p, td')).filter((el) => {
+          if (el.closest('button, input') || (el.children || []).length > 1) return false;
+          const t = (el.textContent || '').replace(/\s+/g, '');
+          return /^฿\d[\d,]*(?:\.\d{1,2})?$/.test(t);
+        })
+      ];
+      for (const anchor of anchors) {
+        if (!isElementVisible(anchor)) continue;
+        let cur = anchor.parentElement;
+        for (let d = 0; d < 7 && cur && cur !== accRoot && cur !== document.body; d++) {
+          const rect = cur.getBoundingClientRect();
+          const txt = (cur.textContent || '').replace(/\s+/g, ' ').trim();
+          if (txt.includes('ราคา/หน่วย') || txt.includes('อุปกรณ์เสริม และ สินค้าอิสระ')) break;
+          if (rect.height >= 30 && rect.height <= 220 && rect.width >= 240 && /฿\s*[\d,]+/.test(txt)) {
+            if (cur.querySelectorAll('button').length >= 1) {
+              addRow(cur);
+              break;
+            }
           }
+          cur = cur.parentElement;
         }
-        cur = cur.parentElement;
-      }
-      if (foundRow && !seenRows.has(foundRow)) {
-        seenRows.add(foundRow);
-        rows.push(foundRow);
       }
     }
 
-    const BARCODE_REGEX = /^(?:IHC\d+|\d{8,}|[A-Z]{2,5}\d{5,})$/i;
-    const PRICE_REGEX = /^฿\s*[\d,]+(?:\.\d{1,2})?$/;
+    const leafRows = rows.filter((r) => !rows.some((other) => other !== r && r.contains(other)));
+
+    const BARCODE_REGEX = /^(?:IHC\d+|\d{8,16}(?:\/\d{1,3})?|[A-Z]{2,5}\d{5,})$/i;
+    const PRICE_REGEX = /^[+\-−]?\s*฿?\s*[\d,]+(?:\.\d{1,2})?\s*(?:บาท|\.-)?$/;
     const HEADER_REGEX = /^(?:รายการ|ราคา\/หน่วย|จำนวน|ราคารวม)/;
     const accLines = [];
 
-    for (const row of rows) {
-      let bestName = '';
-      const nodes = row.querySelectorAll('div, p, span, h3, h4, h5, td');
-      for (const el of nodes) {
-        if (el.closest('button, input')) continue;
-        if (el.querySelector('img, button, input')) continue;
-        if (!isElementVisible(el)) continue;
-        const raw = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    for (const row of leafRows) {
+      const nameCandidates = [];
+      const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      let tn;
+      while ((tn = walker.nextNode())) {
+        const parent = tn.parentElement;
+        if (!parent || !isElementVisible(parent)) continue;
+        if (parent.closest('button, input, textarea, style, script, svg')) continue;
+        const raw = (tn.textContent || '').replace(/\s+/g, ' ').trim();
         if (!raw || raw.length < 6 || raw.length > 300) continue;
         if (BARCODE_REGEX.test(raw) || PRICE_REGEX.test(raw) || HEADER_REGEX.test(raw)) continue;
         if (/^[\d+\-\s]+$/.test(raw)) continue;
 
-        const fullText = getBestNodeText(el);
-        if (fullText.length > bestName.length) {
-          bestName = fullText;
-        }
+        const titleFull = (parent.getAttribute('title') || parent.parentElement?.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+        const bestText = titleFull.length > raw.length ? titleFull : raw;
+        let fontWeight = 400;
+        try {
+          const fw = window.getComputedStyle(parent).fontWeight;
+          fontWeight = fw === 'bold' ? 700 : (parseInt(fw, 10) || 400);
+        } catch {}
+        nameCandidates.push({ text: bestText, score: bestText.length + (fontWeight >= 600 ? 40 : 0) });
       }
 
-      if (!bestName) continue;
+      if (nameCandidates.length === 0) continue;
+      nameCandidates.sort((a, b) => b.score - a.score);
+      const bestName = nameCandidates[0].text;
 
       // อ่านจำนวนชิ้นของอุปกรณ์เสริม (จาก input หรือเลขระหว่างปุ่ม - กับ +)
       let qty = 1;
