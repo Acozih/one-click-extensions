@@ -244,9 +244,16 @@
     return st.position === 'fixed' || st.position === 'absolute';
   }
 
-  // โหมดปุ่มลอยไม่ขยายความสูง ใช้เฉพาะ Shopee Webchat ที่ล็อกความสูงข้อความแบบ Virtualized
+  function isShopeeOrderListPage() {
+    return (
+      window.location.hostname.includes('shopee') &&
+      /\/portal\/sale\/order/i.test(window.location.pathname || '')
+    );
+  }
+
+  // โหมดปุ่มลอยไม่ขยายความสูง ใช้เฉพาะ Shopee Webchat ที่ล็อกความสูงข้อความแบบ Virtualized (ไม่ใช้กับหน้าคำสั่งซื้อ)
   function isCompactOverlayMode() {
-    return window.location.hostname.includes('shopee');
+    return window.location.hostname.includes('shopee') && !isShopeeOrderListPage();
   }
 
   // ตรวจจับแถวปุ่ม "รายละเอียด / แนะนำ / ส่ง" (หรือ Details / Recommend / Send) ในแถบสินค้าฝั่งขวาของ Shopee
@@ -566,10 +573,12 @@
     activePopup = popup;
   }
 
-  const SKU_LINE_REGEX = /^(?:(?:parent\s*|seller\s*)?sku(?:\s*ผู้ขาย|\s*หลัก)?|รหัส\s*sku(?:\s*ผู้ขาย)?|รหัสสินค้า)\s*[:：]/i;
+  const SKU_LINE_REGEX =
+    /^(?:(?:parent\s*|seller\s*)?sku(?:\s*ผู้ขาย|\s*หลัก)?|รหัส\s*sku(?:\s*ผู้ขาย)?|รหัสสินค้า)\s*[:：]|^\[\s*SKU[-_][A-Z0-9-]+\s*\]$/i;
 
   // หาการ์ดสินค้าที่ครอบ element นี้ (ต้องมีรูปสินค้า + ราคา หรือบรรทัด SKU ผู้ขาย ในกล่องขนาดการ์ด)
   function findProductCard(el) {
+    const onShopeeOrderList = isShopeeOrderListPage();
     let cur = el.parentElement;
     for (let depth = 0; depth < 7 && cur && cur !== document.body; depth++) {
       const rect = cur.getBoundingClientRect();
@@ -585,7 +594,9 @@
               node.children.length <= 2 &&
               nodeText.length > 0 &&
               nodeText.length <= 60 &&
-              (PRICE_CONTAINS_REGEX.test(nodeText) || SKU_LINE_REGEX.test(nodeText))
+              (PRICE_CONTAINS_REGEX.test(nodeText) ||
+                SKU_LINE_REGEX.test(nodeText) ||
+                (onShopeeOrderList && /^[x×]\s*\d+\s*$/i.test(nodeText)))
             ) {
               return cur;
             }
@@ -1068,7 +1079,12 @@
         isTikTok &&
         (el.classList.contains('p-oft-sin') ||
           (el.getAttribute('style') || '').includes('-webkit-line-clamp'));
-      if (!isExplicitTikTokTitle && !looksLikeTruncatedTitle(el, text)) continue;
+      const isExplicitShopeeOrderTitle =
+        isShopeeOrderListPage() &&
+        /item-name|product-name|item-title|product-title/i.test(
+          `${typeof el.className === 'string' ? el.className : ''} ${typeof el.parentElement?.className === 'string' ? el.parentElement.className : ''}`
+        );
+      if (!isExplicitTikTokTitle && !isExplicitShopeeOrderTitle && !looksLikeTruncatedTitle(el, text)) continue;
 
       const card = findProductCard(el);
       if (!card) continue;
