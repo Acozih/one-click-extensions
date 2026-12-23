@@ -68,6 +68,13 @@ public class SellBillResult
     public List<SellBillSummary> bills { get; set; }
 }
 
+public class WindowStatusSummary
+{
+    public bool hasStockWindow { get; set; }
+    public bool hasSellBillWindow { get; set; }
+    public string summary { get; set; }
+}
+
 public static class ITecNative
 {
     public const int WM_HOTKEY = 0x0312;
@@ -100,14 +107,33 @@ public static class ITecNative
     [DllImport("user32.dll")]
     public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vKey);
+
     private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
     private const uint MOUSEEVENTF_LEFTUP = 0x0004;
     private const uint KEYEVENTF_KEYUP = 0x0002;
+    private const byte VK_SHIFT = 0x10;
     private const byte VK_CONTROL = 0x11;
+    private const byte VK_MENU = 0x12;
     private const byte VK_RETURN = 0x0D;
     private const byte VK_DOWN = 0x28;
     private const byte VK_HOME = 0x24;
     private const int SW_RESTORE = 9;
+
+    public static void WaitForModifiersReleased(int maxWaitMs = 450)
+    {
+        int waited = 0;
+        while (waited < maxWaitMs)
+        {
+            bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+            bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+            bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+            if (!ctrl && !shift && !alt) break;
+            Thread.Sleep(15);
+            waited += 15;
+        }
+    }
 
     public static void SendCtrlKey(byte vk)
     {
@@ -140,11 +166,13 @@ public static class ITecNative
     private static int cachedStockHwnd = 0;
     private static AutomationElement cachedStockProdEdit = null;
     private static AutomationElement cachedStockBranchEdit = null;
+    private static AutomationElement cachedStockBranchNameEl = null;
     private static AutomationElement cachedStockCatEdit = null;
     private static AutomationElement cachedStockSearchBtn = null;
 
     private static int cachedBillHwnd = 0;
     private static AutomationElement cachedBillCusEdit = null;
+    private static AutomationElement cachedBillBranchEdit = null;
     private static AutomationElement cachedBillSearchBtn = null;
     private static AutomationElement cachedBillPayLbl = null;
 
@@ -354,7 +382,11 @@ public static class ITecNative
                     Thread.Sleep(40);
                     string after = "";
                     try { after = vp.Current.Value ?? ""; } catch { }
-                    if (after == text) return true;
+                    if (after == text)
+                    {
+                        try { editEl.SetFocus(); } catch { }
+                        return true;
+                    }
                 }
             }
         }
@@ -407,7 +439,15 @@ public static class ITecNative
 
     private static string CopyGridAtPoint(int x, int y)
     {
-        try { Clipboard.Clear(); } catch { }
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                Clipboard.Clear();
+                break;
+            }
+            catch { Thread.Sleep(15); }
+        }
         ClickPoint(x, y);
         Thread.Sleep(55);
         SendCtrlKey(0x41); // Ctrl+A
@@ -437,7 +477,11 @@ public static class ITecNative
         if (string.IsNullOrWhiteSpace(text)) return false;
         string s = text.Trim();
         string up = s.ToUpperInvariant();
-        if (s.Length > 48) return true;
+        if (s.StartsWith("บริษัท") || s.StartsWith("หจก.") || s.StartsWith("ห้างหุ้นส่วน") ||
+            s.StartsWith("คุณ") || s.StartsWith("นาย") || s.StartsWith("นาง"))
+        {
+            return false;
+        }
         string[] keywords = new[] {
             "(ซีพียู)", "(เมนบอร์ด)", "(การ์ดจอ)", "(แรม)", "(เคส)", "(จอมอนิเตอร์)", "(โน้ตบุ๊ค)", "(อุปกรณ์จ่ายไฟ)", "(เอสเอสดี)", "(ซิงค์ลม)", "(ชุดน้ำ", "(เมาส์)", "(คีย์บอร์ด)",
             "CPU ", "MAINBOARD", "VGA(", "VGA ", "GEFORCE", "RADEON", "RTX ", "GTX ", "RX ", "RAM ", "DDR4", "DDR5", "M.2 ", "NVME", "SSD ", "PSU ", "CASE ", "MONITOR ", "NOTEBOOK ", "KEYBOARD ", "MOUSE ", "HEADSET ", "COOLER ", "RYZEN ", "CORE I", "INTEL 1", "80+", "GHZ", "MHZ",
@@ -514,6 +558,7 @@ public static class ITecNative
             cachedStockHwnd = hwnd;
             cachedStockProdEdit = null;
             cachedStockBranchEdit = null;
+            cachedStockBranchNameEl = null;
             cachedStockCatEdit = null;
             cachedStockSearchBtn = null;
         }
@@ -559,30 +604,46 @@ public static class ITecNative
             InvokeSearch(win, cachedStockSearchBtn);
             Thread.Sleep(360);
 
-            // อ่านชื่อสาขาจากช่อง Branch + ช่องชื่อสาขาข้างๆ
+            // อ่านชื่อสาขาจากช่อง Branch + ช่องชื่อสาขาข้างๆ (ใช้แคชเพื่อลดการสแกน UIA ซ้ำ)
             string brCodeVal = GetEditValue(cachedStockBranchEdit);
             result.branchName = string.IsNullOrEmpty(brCodeVal) ? "" : ("สาขา " + brCodeVal);
             if (cachedStockBranchEdit != null)
             {
                 try
                 {
-                    var brRect = cachedStockBranchEdit.Current.BoundingRectangle;
-                    double brMidY = brRect.Top + brRect.Height / 2.0;
-                    var edits = win.FindAll(TreeScope.Descendants, new OrCondition(
-                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox),
-                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)
-                    ));
-                    foreach (AutomationElement ed in edits)
+                    if (!IsElementAlive(cachedStockBranchNameEl))
                     {
-                        System.Windows.Rect er;
-                        try { er = ed.Current.BoundingRectangle; } catch { continue; }
-                        if (!IsValidRect(er)) continue;
-                        if (Math.Abs((er.Top + er.Height / 2.0) - brMidY) > 16) continue;
-                        if (er.Left >= brRect.Right - 4 && er.Left < brRect.Right + 50 && er.Width > 150)
+                        var brRect = cachedStockBranchEdit.Current.BoundingRectangle;
+                        double brMidY = brRect.Top + brRect.Height / 2.0;
+                        var edits = win.FindAll(TreeScope.Descendants, new OrCondition(
+                            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox),
+                            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit)
+                        ));
+                        foreach (AutomationElement ed in edits)
                         {
-                            string v = GetEditValue(ed);
-                            if (string.IsNullOrWhiteSpace(v)) { try { v = (ed.Current.Name ?? "").Trim(); } catch { } }
-                            if (!string.IsNullOrWhiteSpace(v) && !v.Equals("Serial", StringComparison.OrdinalIgnoreCase) && v.Length >= 8) { result.branchName = v; break; }
+                            System.Windows.Rect er;
+                            try { er = ed.Current.BoundingRectangle; } catch { continue; }
+                            if (!IsValidRect(er)) continue;
+                            if (Math.Abs((er.Top + er.Height / 2.0) - brMidY) > 16) continue;
+                            if (er.Left >= brRect.Right - 4 && er.Left < brRect.Right + 50 && er.Width > 150)
+                            {
+                                string v = GetEditValue(ed);
+                                if (string.IsNullOrWhiteSpace(v)) { try { v = (ed.Current.Name ?? "").Trim(); } catch { } }
+                                if (!string.IsNullOrWhiteSpace(v) && !v.Equals("Serial", StringComparison.OrdinalIgnoreCase) && v.Length >= 8)
+                                {
+                                    cachedStockBranchNameEl = ed;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (IsElementAlive(cachedStockBranchNameEl))
+                    {
+                        string v = GetEditValue(cachedStockBranchNameEl);
+                        if (string.IsNullOrWhiteSpace(v)) { try { v = (cachedStockBranchNameEl.Current.Name ?? "").Trim(); } catch { } }
+                        if (!string.IsNullOrWhiteSpace(v) && !v.Equals("Serial", StringComparison.OrdinalIgnoreCase) && v.Length >= 8)
+                        {
+                            result.branchName = v;
                         }
                     }
                 }
@@ -664,7 +725,7 @@ public static class ITecNative
         return list;
     }
 
-    public static SellBillResult FetchSellBill(string query, int billIndex = 0, bool skipSearch = false)
+    public static SellBillResult FetchSellBill(string query, int billIndex = 0, bool skipSearch = false, string branchCode = "")
     {
         var res = new SellBillResult
         {
@@ -692,6 +753,7 @@ public static class ITecNative
         {
             cachedBillHwnd = hwnd;
             cachedBillCusEdit = null;
+            cachedBillBranchEdit = null;
             cachedBillSearchBtn = null;
             cachedBillPayLbl = null;
         }
@@ -701,6 +763,17 @@ public static class ITecNative
 
         try
         {
+            if (!skipSearch && !string.IsNullOrWhiteSpace(branchCode))
+            {
+                if (!IsElementAlive(cachedBillBranchEdit)) cachedBillBranchEdit = FindEditRightOfLabel(win, "Branch", 120);
+                if (cachedBillBranchEdit != null && GetEditValue(cachedBillBranchEdit) != branchCode.Trim())
+                {
+                    SetEditValue(cachedBillBranchEdit, branchCode.Trim());
+                    SendKeys.SendWait("{TAB}");
+                    Thread.Sleep(40);
+                }
+            }
+
             if (!IsElementAlive(cachedBillCusEdit)) cachedBillCusEdit = FindEditRightOfLabel(win, "Customer Code", 180);
             var cusEdit = cachedBillCusEdit;
             if (!skipSearch)
@@ -782,13 +855,14 @@ public static class ITecNative
             res.bills = ParseBillSummaries(billsRaw);
 
             // เลือกแถวบิลที่ต้องการ (ค่าเริ่มต้น = แถวแรก index 0)
+            int targetIdx = 0;
             if (res.bills.Count > 1)
             {
                 ClickPoint(billClickX, billClickY);
                 Thread.Sleep(70);
                 SendCtrlKey(VK_HOME);
                 Thread.Sleep(40);
-                int targetIdx = Math.Max(0, Math.Min(billIndex, res.bills.Count - 1));
+                targetIdx = Math.Max(0, Math.Min(billIndex, res.bills.Count - 1));
                 res.selectedBillIndex = targetIdx;
                 for (int k = 0; k < targetIdx; k++)
                 {
@@ -804,6 +878,17 @@ public static class ITecNative
             {
                 Thread.Sleep(280);
                 ClickPoint(billClickX, billClickY);
+                if (res.bills.Count > 1)
+                {
+                    Thread.Sleep(50);
+                    SendCtrlKey(VK_HOME);
+                    Thread.Sleep(35);
+                    for (int k = 0; k < targetIdx; k++)
+                    {
+                        SendSingleKey(VK_DOWN);
+                        Thread.Sleep(30);
+                    }
+                }
                 Thread.Sleep(150);
                 prodText = CopyGridAtPoint(prodClickX, prodClickY);
             }
@@ -831,13 +916,44 @@ public static class ITecNative
         }
     }
 
+    public static WindowStatusSummary GetWindowStatus()
+    {
+        bool hasStock = false;
+        bool hasBill = false;
+        var root = AutomationElement.RootElement;
+        if (root != null)
+        {
+            var windows = root.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window));
+            foreach (AutomationElement win in windows)
+            {
+                string name = "";
+                try { name = win.Current.Name ?? ""; } catch { continue; }
+                if (!hasStock && (name.IndexOf("View Stock by Last Cost", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("รายงานสินค้าคงคลัง", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    hasStock = true;
+                }
+                if (!hasBill && (name.IndexOf("Sell Bill View", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("แสดงรายการขายสินค้าแบบบิล", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    hasBill = true;
+                }
+                if (hasStock && hasBill) break;
+            }
+        }
+        string s1 = hasStock ? "✓ สต็อก" : "✗ สต็อก";
+        string s2 = hasBill ? "✓ บิลขาย" : "✗ บิลขาย";
+        return new WindowStatusSummary
+        {
+            hasStockWindow = hasStock,
+            hasSellBillWindow = hasBill,
+            summary = string.Format("iTec: {0} | {1}", s1, s2)
+        };
+    }
+
     public static string InspectWindows()
     {
-        var stockWin = FindStockWindow();
-        var billWin = FindSellBillWindow();
-        string s1 = stockWin != null ? "✓ สต็อก" : "✗ สต็อก";
-        string s2 = billWin != null ? "✓ บิลขาย" : "✗ บิลขาย";
-        return string.Format("iTec: {0} | {1}", s1, s2);
+        return GetWindowStatus().summary;
     }
 }
 
@@ -865,9 +981,9 @@ Add-Type -TypeDefinition $csharpCode -ReferencedAssemblies @(
     'WindowsBase'
 )
 
-# Prevent duplicate instances
+# Prevent duplicate instances (per-user session)
 $mutexCreated = $false
-$mutex = New-Object System.Threading.Mutex($true, 'Global\OneClickITecHelperMutex', [ref]$mutexCreated)
+$mutex = New-Object System.Threading.Mutex($true, 'Local\OneClickITecHelperMutex', [ref]$mutexCreated)
 if (-not $mutexCreated) {
     Start-Process $bridgeUrl
     exit 0
@@ -883,27 +999,29 @@ $form.ShowInTaskbar = $false
 $form.WindowState = [System.Windows.Forms.FormWindowState]::Minimized
 $form.Opacity = 0
 
-$startupLnkPath = Join-Path ([Environment]::GetFolderPath('Startup')) 'One Click iTec.lnk'
+$script:startupLnkPath = Join-Path ([Environment]::GetFolderPath('Startup')) 'One Click iTec.lnk'
+$script:ps1FilePath = $MyInvocation.MyCommand.Path
+$script:workDir = $scriptDir
 
-$isAutoStartEnabled = {
-    return (Test-Path $startupLnkPath)
+function Test-AutoStartEnabled {
+    return (Test-Path $script:startupLnkPath)
 }
 
-$setAutoStartEnabled = {
+function Set-AutoStartEnabled {
     param([bool]$enable)
     if ($enable) {
         $ws = New-Object -ComObject WScript.Shell
-        $sc = $ws.CreateShortcut($startupLnkPath)
+        $sc = $ws.CreateShortcut($script:startupLnkPath)
         $sc.TargetPath = 'powershell.exe'
-        $sc.Arguments = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$($MyInvocation.MyCommand.Path)`" -Silent"
-        $sc.WorkingDirectory = $scriptDir
+        $sc.Arguments = "-NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$($script:ps1FilePath)`" -Silent"
+        $sc.WorkingDirectory = $script:workDir
         $sc.WindowStyle = 7
         $sc.Description = 'One Click iTec + iCheck Auto-Start'
         $sc.Save()
         return $true
     } else {
-        if (Test-Path $startupLnkPath) {
-            Remove-Item -Path $startupLnkPath -Force -ErrorAction SilentlyContinue
+        if (Test-Path $script:startupLnkPath) {
+            Remove-Item -Path $script:startupLnkPath -Force -ErrorAction SilentlyContinue
         }
         return $false
     }
@@ -915,9 +1033,9 @@ $miOpen = $trayMenu.Items.Add('เปิดหน้าเว็บ iCheck')
 $miOpen.Add_Click({ Start-Process $bridgeUrl })
 $miAutoStart = New-Object System.Windows.Forms.ToolStripMenuItem('เปิดอัตโนมัติพร้อม Windows')
 $miAutoStart.CheckOnClick = $true
-$miAutoStart.Checked = (& $isAutoStartEnabled)
+$miAutoStart.Checked = (Test-AutoStartEnabled)
 $miAutoStart.Add_Click({
-    & $setAutoStartEnabled $miAutoStart.Checked | Out-Null
+    Set-AutoStartEnabled $miAutoStart.Checked | Out-Null
 })
 $trayMenu.Items.Add($miAutoStart) | Out-Null
 $trayMenu.Items.Add('-') | Out-Null
@@ -936,8 +1054,10 @@ $trayIcon.Add_MouseClick({
     }
 })
 
+$script:isBusy = $false
 $script:autoStockSeq = 0
 $script:latestAutoStock = $null
+$script:hkStatus = @{ f8 = $false; f9 = $false; ctrlShiftF = $false }
 
 $runSearch = {
     param([string]$queryText, [string]$branchOverride = '', $resetCatOverride = $true)
@@ -960,14 +1080,17 @@ $runSearch = {
 }
 
 $runClipboardSearch = {
-    $clip = ''
+    if ($script:isBusy) { return }
+    $script:isBusy = $true
     try {
-        if ([System.Windows.Forms.Clipboard]::ContainsText()) {
-            $clip = [System.Windows.Forms.Clipboard]::GetText()
-        }
-    } catch {}
-    $r = & $runSearch $clip '' $true
-    if ($r.ok) {
+        [ITecNative]::WaitForModifiersReleased(450)
+        $clip = ''
+        try {
+            if ([System.Windows.Forms.Clipboard]::ContainsText()) {
+                $clip = [System.Windows.Forms.Clipboard]::GetText()
+            }
+        } catch {}
+        $r = & $runSearch $clip '' $true
         $script:autoStockSeq++
         $script:latestAutoStock = @{
             seq = $script:autoStockSeq
@@ -977,6 +1100,11 @@ $runClipboardSearch = {
             branchName = $r.branchName
             items = $r.items
         }
+        if (-not $r.ok -and $r.message) {
+            try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F9)', $r.message, [System.Windows.Forms.ToolTipIcon]::Warning) } catch {}
+        }
+    } finally {
+        $script:isBusy = $false
     }
 }
 
@@ -984,28 +1112,66 @@ $script:autoBillSeq = 0
 $script:latestAutoBill = $null
 
 $runClipboardBill = {
-    $clip = ''
+    if ($script:isBusy) { return }
+    $script:isBusy = $true
     try {
-        if ([System.Windows.Forms.Clipboard]::ContainsText()) {
-            $clip = [System.Windows.Forms.Clipboard]::GetText()
+        [ITecNative]::WaitForModifiersReleased(450)
+        $clip = ''
+        try {
+            if ([System.Windows.Forms.Clipboard]::ContainsText()) {
+                $clip = [System.Windows.Forms.Clipboard]::GetText()
+            }
+        } catch {}
+        $clean = ($clip -replace "[\r\n]+", ' ').Trim()
+        if (-not $clean) {
+            $script:autoBillSeq++
+            $script:latestAutoBill = @{
+                seq = $script:autoBillSeq
+                ok = $false
+                error = 'ไม่พบข้อความในคลิปบอร์ดสำหรับดึงบิล (คัดลอกชื่อ/เบอร์/เลขคำสั่งซื้อก่อนกด F8)'
+                query = ''
+                productsText = ''
+                paymentText = ''
+                selectedBillIndex = 0
+                bills = @()
+            }
+            try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F8)', $script:latestAutoBill.error, [System.Windows.Forms.ToolTipIcon]::Warning) } catch {}
+            return
         }
-    } catch {}
-    $clean = ($clip -replace "[\r\n]+", ' ').Trim()
-    if (-not $clean) { return }
-    # ป้องกันกด F8 ผิดตอนคัดลอกชื่อสินค้ามาเช็กสต็อก -> ไม่ต้องทำงาน
-    if ([ITecNative]::IsLikelyProductName($clean)) { return }
-    $billRes = [ITecNative]::FetchSellBill($clean, 0, $false)
-    $script:autoBillSeq++
-    $script:latestAutoBill = @{
-        seq = $script:autoBillSeq
-        ok = $billRes.ok
-        error = $billRes.error
-        query = $clean
-        customerLabel = $billRes.customerLabel
-        productsText = $billRes.productsText
-        paymentText = $billRes.paymentText
-        selectedBillIndex = $billRes.selectedBillIndex
-        bills = $billRes.bills
+        # ป้องกันกด F8 ผิดตอนคัดลอกชื่อสินค้ามาเช็กสต็อก -> แจ้งเตือนแทนการเงียบ
+        if ([ITecNative]::IsLikelyProductName($clean)) {
+            $script:autoBillSeq++
+            $script:latestAutoBill = @{
+                seq = $script:autoBillSeq
+                ok = $false
+                error = 'ข้อความในคลิปบอร์ดดูเหมือนชื่อสินค้า (กด F9 เพื่อเช็กสต็อกแทน)'
+                query = $clean
+                productsText = ''
+                paymentText = ''
+                selectedBillIndex = 0
+                bills = @()
+            }
+            try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F8)', $script:latestAutoBill.error, [System.Windows.Forms.ToolTipIcon]::Info) } catch {}
+            return
+        }
+        $billRes = [ITecNative]::FetchSellBill($clean, 0, $false)
+        $script:autoBillSeq++
+        $script:latestAutoBill = @{
+            seq = $script:autoBillSeq
+            ok = $billRes.ok
+            error = $billRes.error
+            query = $clean
+            customerLabel = $billRes.customerLabel
+            productsText = $billRes.productsText
+            paymentText = $billRes.paymentText
+            selectedBillIndex = $billRes.selectedBillIndex
+            bills = $billRes.bills
+        }
+        if (-not $billRes.ok -and $billRes.error) {
+            try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F8)', $billRes.error, [System.Windows.Forms.ToolTipIcon]::Warning) } catch {}
+        }
+    } finally {
+        $script:isBusy = $false
     }
 }
 
@@ -1026,19 +1192,46 @@ $form.Add_HotkeyTriggered({
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add($bridgeUrl)
 $httpStarted = $false
+$httpError = ''
 try {
     $listener.Start()
     $httpStarted = $true
 } catch {
     $httpStarted = $false
+    $httpError = $_.Exception.Message
+}
+
+if (-not $httpStarted) {
+    $errMsg = "ไม่สามารถเปิด Local Bridge ที่ $bridgeUrl ได้ (พอร์ตอาจถูกใช้งานอยู่)`nรายละเอียด: $httpError"
+    try { $trayIcon.Visible = $false; $trayIcon.Dispose() } catch {}
+    try { $listener.Close() } catch {}
+    try { $mutex.ReleaseMutex() } catch {}
+    try { $mutex.Dispose() } catch {}
+    if (-not $Silent) {
+        [System.Windows.Forms.MessageBox]::Show($errMsg, 'One Click iTec', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+    }
+    exit 1
 }
 
 $serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
 $serializer.MaxJsonLength = 10485760
 
+$readRequestBody = {
+    param($req)
+    $reader = $null
+    try {
+        $reader = New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)
+        return $reader.ReadToEnd()
+    } finally {
+        if ($null -ne $reader) {
+            try { $reader.Dispose() } catch {}
+        }
+    }
+}
+
 $sendJson = {
     param($resp, $obj, [int]$statusCode = 200)
-    $json = $serializer.Serialize($obj)
+    $json = $obj | ConvertTo-Json -Depth 6 -Compress
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
     $resp.StatusCode = $statusCode
     $resp.ContentType = 'application/json; charset=utf-8'
@@ -1095,24 +1288,24 @@ $httpTimer.Add_Tick({
             }
 
             if ($req.HttpMethod -eq 'GET' -and $path -eq '/api/status') {
-                $hasStock = ($null -ne [ITecNative]::FindStockWindow())
-                $hasBill = ($null -ne [ITecNative]::FindSellBillWindow())
+                $ws = [ITecNative]::GetWindowStatus()
                 & $sendJson $resp @{
                     ok = $true
-                    hasStockWindow = $hasStock
-                    hasSellBillWindow = $hasBill
-                    autoStart = (& $isAutoStartEnabled)
-                    summary = [ITecNative]::InspectWindows()
+                    hasStockWindow = $ws.hasStockWindow
+                    hasSellBillWindow = $ws.hasSellBillWindow
+                    autoStart = (Test-AutoStartEnabled)
+                    busy = $script:isBusy
+                    hotkeys = $script:hkStatus
+                    summary = $ws.summary
                 } 200
                 return
             }
 
             if ($req.HttpMethod -eq 'POST' -and $path -eq '/api/autostart') {
-                $reader = New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)
-                $body = $reader.ReadToEnd()
+                $body = & $readRequestBody $req
                 $payload = $serializer.DeserializeObject($body)
                 $en = if ($payload -and $payload.ContainsKey('enabled')) { [bool]$payload['enabled'] } else { $false }
-                $cur = & $setAutoStartEnabled $en
+                $cur = Set-AutoStartEnabled $en
                 $miAutoStart.Checked = $cur
                 & $sendJson $resp @{ ok = $true; enabled = $cur } 200
                 return
@@ -1128,17 +1321,26 @@ $httpTimer.Add_Tick({
             }
 
             if ($req.HttpMethod -eq 'POST' -and $path -eq '/api/search-bill') {
-                $reader = New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)
-                $body = $reader.ReadToEnd()
+                if ($script:isBusy) {
+                    & $sendJson $resp @{ ok = $false; busy = $true; error = 'ระบบกำลังทำงานกับ iTec อยู่ กรุณารอสักครู่แล้วลองใหม่' } 409
+                    return
+                }
+                $body = & $readRequestBody $req
                 $payload = $serializer.DeserializeObject($body)
                 $q = if ($payload -and $payload.ContainsKey('query')) { [string]$payload['query'] } else { '' }
                 $billIdx = if ($payload -and $payload.ContainsKey('billIndex')) { [int]$payload['billIndex'] } else { 0 }
                 $skipSearch = if ($payload -and $payload.ContainsKey('skipSearch')) { [bool]$payload['skipSearch'] } else { $false }
+                $billBranch = if ($payload -and $payload.ContainsKey('branch')) { [string]$payload['branch'] } else { '' }
                 if (-not $skipSearch -and -not $q.Trim()) {
                     & $sendJson $resp @{ ok = $false; error = 'กรุณาระบุชื่อลูกค้า เบอร์มือถือ หรือเลขคำสั่งซื้อ' } 400
                     return
                 }
-                $billRes = [ITecNative]::FetchSellBill($q.Trim(), $billIdx, $skipSearch)
+                $script:isBusy = $true
+                try {
+                    $billRes = [ITecNative]::FetchSellBill($q.Trim(), $billIdx, $skipSearch, $billBranch)
+                } finally {
+                    $script:isBusy = $false
+                }
                 & $sendJson $resp @{
                     ok = $billRes.ok
                     error = $billRes.error
@@ -1162,29 +1364,37 @@ $httpTimer.Add_Tick({
             }
 
             if ($req.HttpMethod -eq 'POST' -and $path -eq '/api/search-stock') {
-                $reader = New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)
-                $body = $reader.ReadToEnd()
+                if ($script:isBusy) {
+                    & $sendJson $resp @{ ok = $false; busy = $true; message = 'ระบบกำลังทำงานกับ iTec อยู่ กรุณารอสักครู่แล้วลองใหม่' } 409
+                    return
+                }
+                $body = & $readRequestBody $req
                 $payload = $serializer.DeserializeObject($body)
                 $q = if ($payload -and $payload.ContainsKey('query')) { [string]$payload['query'] } else { '' }
                 $br = if ($payload -and $payload.ContainsKey('branch')) { [string]$payload['branch'] } else { $null }
                 $rc = if ($payload -and $payload.ContainsKey('resetCategory')) { [bool]$payload['resetCategory'] } else { $null }
-                $r = & $runSearch $q $br $rc
+                $script:isBusy = $true
+                try {
+                    $r = & $runSearch $q $br $rc
+                } finally {
+                    $script:isBusy = $false
+                }
                 & $sendJson $resp $r 200
                 return
             }
 
             & $sendJson $resp @{ ok = $false; error = 'Not Found' } 404
         } catch {
-            try { & $sendJson $resp @{ ok = $false; error = $_.Exception.Message } 500 } catch {}
+            try { & $sendJson $resp @{ ok = $false; error = $_.Exception.Message } 500 } catch { try { $resp.Abort() } catch {} }
         }
     }
 })
 
 $form.Add_Shown({
     $form.Hide()
-    [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_F8, [ITecNative]::MOD_NOREPEAT, [uint32][System.Windows.Forms.Keys]::F8) | Out-Null
-    [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_F9, [ITecNative]::MOD_NOREPEAT, [uint32][System.Windows.Forms.Keys]::F9) | Out-Null
-    [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_CTRL_SHIFT_F, ([ITecNative]::MOD_CONTROL -bor [ITecNative]::MOD_SHIFT -bor [ITecNative]::MOD_NOREPEAT), [uint32][System.Windows.Forms.Keys]::F) | Out-Null
+    $script:hkStatus.f8 = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_F8, [ITecNative]::MOD_NOREPEAT, [uint32][System.Windows.Forms.Keys]::F8)
+    $script:hkStatus.f9 = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_F9, [ITecNative]::MOD_NOREPEAT, [uint32][System.Windows.Forms.Keys]::F9)
+    $script:hkStatus.ctrlShiftF = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_CTRL_SHIFT_F, ([ITecNative]::MOD_CONTROL -bor [ITecNative]::MOD_SHIFT -bor [ITecNative]::MOD_NOREPEAT), [uint32][System.Windows.Forms.Keys]::F)
     if ($httpStarted) {
         $httpTimer.Start()
         if (-not $Silent) {

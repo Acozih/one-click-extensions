@@ -45,6 +45,7 @@ textarea:focus,input:focus{border-color:var(--red)}
 .btn.sec{background:rgba(127,127,127,.14);color:var(--tx)}
 .btn.sec.on{background:#1d1d1f;color:#fff}
 :root[data-theme=dark] .btn.sec.on{background:#f5f5f7;color:#1d1d1f}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .btn.sec.on{background:#f5f5f7;color:#1d1d1f}}
 .btn.danger{background:rgba(220,38,38,.12);color:#dc2626;border:1px solid rgba(220,38,38,.38);display:inline-flex;align-items:center;gap:5px;padding:6px 14px;font-size:13px;font-weight:700;transition:background .15s,color .15s,border-color .15s,transform .15s}
 .btn.danger:hover{background:#dc2626;color:#fff;border-color:#dc2626}
 .btn.danger svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -127,6 +128,7 @@ select option{background:var(--bg);color:var(--tx)}
 .tag.unset{background:rgba(127,127,127,.22);color:var(--tx)}
 .card.exp .tag{background:linear-gradient(135deg,#27272a,#52525b);color:#fff}
 :root[data-theme=dark] .card.exp .tag{background:linear-gradient(135deg,#52525b,#71717a)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .card.exp .tag{background:linear-gradient(135deg,#52525b,#71717a)}}
 .ubadge{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px}
 .ubadge.warn{background:rgba(245,158,11,.16);color:#d97706;border:1px solid rgba(245,158,11,.35)}
 .ubadge.dead{background:rgba(127,127,127,.16);color:var(--sub);border:1px solid var(--ln)}
@@ -196,26 +198,51 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
 .itec-pill.warn{background:rgba(245,158,11,.16);color:#b45309}
 :root[data-theme=dark] .itec-pill.ok{color:#4ade80}
 :root[data-theme=dark] .itec-pill.warn{color:#fbbf24}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .itec-pill.ok{color:#4ade80}:root[data-theme=auto] .itec-pill.warn{color:#fbbf24}}
 .itec-meta{font-size:12px;color:var(--sub);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.itec-opts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--sub)}
+.itec-opts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--sub)}
+.itec-opts select{width:auto!important;max-width:290px;padding:5px 10px!important;font-size:12.5px!important;border-radius:10px!important}
 .itec-opts input[type=text]{width:66px!important;padding:5px 8px!important;font-size:12.5px!important;border-radius:10px!important}
 .itec-opts label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
 .itec-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .itec-chip{border:1px solid var(--ln);background:rgba(127,127,127,.09);color:var(--tx);padding:4px 10px;border-radius:99px;font:500 12px inherit;font-family:inherit;cursor:pointer;transition:.15s}
 .itec-chip:hover{border-color:var(--red2);background:rgba(159,29,38,.1)}
 .itec-chip.on{background:linear-gradient(135deg,var(--red),var(--red2));color:#fff;border-color:transparent;font-weight:600}
-.itec-info-box{display:none;padding:10px 12px;border-radius:14px;border:1px solid var(--ln);background:rgba(127,127,127,.06);font-size:12.5px;line-height:1.55}
+.itec-info-box{display:none;padding:12px 14px;border-radius:16px;border:1px solid var(--ln);background:rgba(127,127,127,.05);font-size:12.5px;line-height:1.5}
 .itec-info-box.on{display:block}
-.itec-info-hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-weight:700;font-size:13px}
-.itec-info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:8px}
-.itec-info-grid .kv{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:10px;border:1px solid var(--ln);background:var(--glass);cursor:pointer;transition:.15s;text-align:left}
-.itec-info-grid .kv:hover{border-color:var(--red2);background:rgba(159,29,38,.06)}
-.itec-info-grid .kv.copied{border-color:#16a34a;background:rgba(22,163,74,.1)}
-.itec-info-grid .kv-txt{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
-.itec-info-grid .kv span{font-size:11px;color:var(--sub)}
-.itec-info-grid .kv b{font-size:12.5px;color:var(--tx);word-break:break-word}
-.itec-info-grid .kv-cp{flex:none;font-size:11px;font-weight:600;color:var(--sub);background:rgba(127,127,127,.12);padding:3px 8px;border-radius:99px}
-.itec-info-grid .kv.copied .kv-cp{background:#16a34a;color:#fff}
+.itec-info-hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-weight:700;font-size:13px}
+.itec-info-hd .hd-sub{font-weight:500;font-size:11.5px;color:var(--sub);margin-left:6px}
+.itec-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.itec-info-grid .kv{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:12px;border:1px solid var(--ln);background:var(--glass);font-family:inherit;cursor:pointer;transition:border-color .15s,background .15s,transform .12s;text-align:left;min-width:0}
+.itec-info-grid .kv.kv-wide,.itec-info-grid .kv.kv-full{grid-column:1 / -1}
+.itec-info-grid .kv:hover{border-color:var(--red2);background:rgba(159,29,38,.05)}
+.itec-info-grid .kv:active{transform:scale(.99)}
+.itec-info-grid .kv.copied{border-color:#16a34a;background:rgba(22,163,74,.09)}
+.itec-info-grid .kv-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.itec-info-grid .kv span{font-size:11px;font-weight:500;color:var(--sub);line-height:1.25}
+.itec-info-grid .kv b{font-size:13px;font-weight:600;color:var(--tx);line-height:1.35;word-break:break-word}
+.itec-info-grid .kv-cp{flex:none;width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--sub);opacity:.5;transition:opacity .15s,color .15s,background .15s}
+.itec-info-grid .kv-cp svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.itec-info-grid .kv:hover .kv-cp{opacity:1;color:var(--red2);background:rgba(159,29,38,.09)}
+.itec-info-grid .kv.copied .kv-cp{opacity:1;color:#16a34a;background:rgba(22,163,74,.14)}
+:root[data-theme=dark] .itec-info-box{background:rgba(255,255,255,.03)}
+:root[data-theme=dark] .itec-info-grid .kv:hover{background:rgba(210,58,69,.12)}
+:root[data-theme=dark] .itec-info-grid .kv:hover .kv-cp{background:rgba(210,58,69,.18)}
+:root[data-theme=dark] .itec-info-grid .kv.copied{border-color:#4ade80;background:rgba(74,222,128,.12)}
+:root[data-theme=dark] .itec-info-grid .kv.copied .kv-cp{color:#4ade80;background:rgba(74,222,128,.18)}
+@media(prefers-color-scheme:dark){
+  :root[data-theme=auto] .itec-info-box{background:rgba(255,255,255,.03)}
+  :root[data-theme=auto] .itec-info-grid .kv:hover{background:rgba(210,58,69,.12)}
+  :root[data-theme=auto] .itec-info-grid .kv:hover .kv-cp{background:rgba(210,58,69,.18)}
+  :root[data-theme=auto] .itec-info-grid .kv.copied{border-color:#4ade80;background:rgba(74,222,128,.12)}
+  :root[data-theme=auto] .itec-info-grid .kv.copied .kv-cp{color:#4ade80;background:rgba(74,222,128,.18)}
+}
+@media(min-width:640px){
+  .itec-info-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .itec-info-grid .kv{grid-column:span 2}
+  .itec-info-grid .kv.kv-wide{grid-column:span 2}
+  .itec-info-grid .kv.kv-full{grid-column:span 4}
+}
 .manual-grid{display:grid;grid-template-columns:1fr;gap:12px}
 .manual-col{display:flex;flex-direction:column;gap:6px}
 .itec-stock-list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;margin-top:6px}
@@ -231,6 +258,7 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
 :root[data-theme=dark] .itec-st-badge.ok{color:#4ade80}
 :root[data-theme=dark] .itec-st-badge.low{color:#fbbf24}
 :root[data-theme=dark] .itec-st-badge.out{color:#f87171}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .itec-st-badge.ok{color:#4ade80}:root[data-theme=auto] .itec-st-badge.low{color:#fbbf24}:root[data-theme=auto] .itec-st-badge.out{color:#f87171}}
 .itec-price-pill{border:1px solid var(--ln);background:rgba(127,127,127,.08);color:var(--tx);padding:2px 8px;border-radius:99px;font:600 11.5px inherit;font-family:inherit;cursor:pointer;transition:.15s}
 .itec-price-pill:hover{border-color:var(--red2);background:rgba(159,29,38,.08)}
 .itec-stock-acts{display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap}
@@ -275,8 +303,15 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
       </div>
       <div class="itec-row">
         <input id="itecQuery" type="text" placeholder="พิมพ์หรือวาง ชื่อลูกค้า / เบอร์มือถือ / เลขคำสั่งซื้อ Shopee, Lazada, TikTok…" autocomplete="off">
-        <button id="itecPasteBillBtn" class="btn sm sec" type="button">วาง &amp; ดึงบิล</button>
         <button id="itecFetchBillBtn" class="btn sm" type="button">ดึงบิลจาก iTec</button>
+      </div>
+      <div class="itec-opts">
+        <label>สาขา: <select id="itecBillBranchSelect" aria-label="เลือกสาขาดึงบิล"></select></label>
+        <div id="itecBillBranchPills" class="itec-chips">
+          <button type="button" class="itec-chip on" data-br="">สาขาเดิม</button>
+          <button type="button" class="itec-chip" data-br="1">คลัง 1 นครนายก</button>
+          <button type="button" class="itec-chip" data-br="21">คลังกรุงเทพ (21)</button>
+        </div>
       </div>
       <div id="itecBillsBox" class="itec-chips" style="display:none"></div>
       <div id="itecBillInfoBox" class="itec-info-box"></div>
@@ -343,15 +378,14 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
       </div>
       <div class="itec-row">
         <input id="itecStockQuery" type="text" placeholder="พิมพ์หรือวาง ชื่อสินค้าที่ต้องการเช็กสต็อกใน iTec…" autocomplete="off">
-        <button id="itecPasteStockBtn" class="btn sm sec" type="button">วาง &amp; เช็กสต็อก</button>
         <button id="itecSearchStockBtn" class="btn sm" type="button">เช็กสต็อก iTec</button>
       </div>
       <div class="itec-opts">
-        <label>Branch: <input id="itecBranch" type="text" placeholder="เดิม" title="เว้นว่าง = ใช้สาขาเดิมใน iTec | ใส่เลขเช่น 1 เพื่อสลับสาขา"></label>
+        <label>สาขา: <select id="itecStockBranchSelect" aria-label="เลือกสาขาเช็กสต็อก"></select></label>
         <div id="itecBranchPills" class="itec-chips">
           <button type="button" class="itec-chip on" data-br="">สาขาเดิม</button>
-          <button type="button" class="itec-chip" data-br="1">คลัง 1 (นครนายก)</button>
-          <button type="button" class="itec-chip" data-br="0">ทุกสาขา (0)</button>
+          <button type="button" class="itec-chip" data-br="1">คลัง 1 นครนายก</button>
+          <button type="button" class="itec-chip" data-br="21">คลังกรุงเทพ (21)</button>
         </div>
         <label><input id="itecResetCat" type="checkbox" checked> รีเซ็ต Category = 0</label>
         <span style="margin-left:auto;font-size:11.5px">คัดลอกชื่อสินค้าแล้วกด <b>F9</b> จากหน้าไหนก็ได้</span>
@@ -586,13 +620,22 @@ function parseW(name, cat) {
   return null;
 }
 
-// คำนวณวันหมดประกัน (ตั้งเวลาเป็นสิ้นวัน 23:59:59 เพื่อความแม่นยำ)
+// คำนวณวันหมดประกัน (ตั้งเวลาเป็นสิ้นวัน 23:59:59 และป้องกันวันสิ้นเดือน/ปีอธิกสุรทินล้นข้ามเดือน)
 function endOf(s, w) {
   if (!s || !w || w.lt) return null;
   const y = s.getFullYear(), m = s.getMonth(), d = s.getDate();
-  return w.u === 'Y' ? new Date(y + w.n, m, d, 23, 59, 59)
-       : w.u === 'M' ? new Date(y, m + w.n, d, 23, 59, 59)
-       : new Date(y, m, d + w.n, 23, 59, 59);
+  if (w.u === 'Y') {
+    const ty = y + w.n;
+    const maxD = new Date(ty, m + 1, 0).getDate();
+    return new Date(ty, m, Math.min(d, maxD), 23, 59, 59);
+  }
+  if (w.u === 'M') {
+    const totalM = y * 12 + m + w.n;
+    const ty = Math.floor(totalM / 12), tm = totalM % 12;
+    const maxD = new Date(ty, tm + 1, 0).getDate();
+    return new Date(ty, tm, Math.min(d, maxD), 23, 59, 59);
+  }
+  return new Date(y, m, d + w.n, 23, 59, 59);
 }
 
 // แปลงข้อความจากระบบ iTec
@@ -972,7 +1015,7 @@ function wrapT(c, text, maxW, maxL) {
         let cur = '';
         for (const ch of gr) {
           if (c.measureText(cur + ch).width > maxW && cur) {
-            if (out.length === maxL - 1) { out.push(cur.slice(0, -1) + '…'); return out; }
+            if (out.length === maxL - 1) { out.push(splitGraphemes(cur).slice(0, -1).join('') + '…'); return out; }
             out.push(cur); cur = ch;
           } else cur += ch;
         }
@@ -983,7 +1026,7 @@ function wrapT(c, text, maxW, maxL) {
       let cur = '';
       for (const ch of gr) {
         if (c.measureText(cur + ch).width > maxW && cur) {
-          if (out.length === maxL - 1) { out.push(cur.slice(0, -1) + '…'); return out; }
+          if (out.length === maxL - 1) { out.push(splitGraphemes(cur).slice(0, -1).join('') + '…'); return out; }
           out.push(cur); cur = ch;
         } else cur += ch;
       }
@@ -1389,7 +1432,8 @@ renderHide(); apply(); refresh();
   const stockNote = $('#itecStockNote');
   const qInput = $('#itecQuery');
   const stockQInput = $('#itecStockQuery');
-  const branchInput = $('#itecBranch');
+  const billBranchSelect = $('#itecBillBranchSelect');
+  const stockBranchSelect = $('#itecStockBranchSelect');
   const resetCatInput = $('#itecResetCat');
   const billsBox = $('#itecBillsBox');
   const billInfoBox = $('#itecBillInfoBox');
@@ -1397,12 +1441,51 @@ renderHide(); apply(); refresh();
   const historyBox = $('#itecHistoryBox');
   const stockHistoryBox = $('#itecStockHistoryBox');
   const fetchBtn = $('#itecFetchBillBtn');
-  const pasteBtn = $('#itecPasteBillBtn');
   const stockBtn = $('#itecSearchStockBtn');
-  const pasteStockBtn = $('#itecPasteStockBtn');
   const refBtn = $('#itecRefreshBtn');
   const stockRefBtn = $('#itecStockRefreshBtn');
   if (!pill || !qInput) return;
+
+  const ITEC_BRANCHES = [
+    { id: '', label: 'ใช้สาขาเดิมใน iTec' },
+    { id: '1', label: 'ID 1 — สำนักงานใหญ่ (คลัง1 นครนายก)' },
+    { id: '21', label: 'ID 21 — คลังสินค้า กรุงเทพ' },
+    { id: '2', label: 'ID 2 — สาขารามอินทรา (คลัง2)' },
+    { id: '4', label: 'ID 4 — สาขาบางพลัด (คลัง3)' },
+    { id: '5', label: 'ID 5 — สาขา the fourth (คลัง4)' },
+    { id: '7', label: 'ID 7 — สาขารังสิต (คลัง5)' },
+    { id: '8', label: 'ID 8 — สาขาบางแสน (คลัง6)' },
+    { id: '9', label: 'ID 9 — สาขาพระราม2 (คลัง7)' },
+    { id: '10', label: 'ID 10 — สาขาบางนา (คลัง8)' },
+    { id: '11', label: 'ID 11 — สาขาโคราช (คลัง9)' },
+    { id: '12', label: 'ID 12 — สาขาบางใหญ่ (คลัง10)' },
+    { id: '13', label: 'ID 13 — สาขารามคำแหง (คลัง11)' },
+    { id: '14', label: 'ID 14 — สาขาดินแดง (คลัง12)' },
+    { id: '15', label: 'ID 15 — สาขาท่าพระ (คลัง13)' },
+    { id: '16', label: 'ID 16 — สาขานครปฐม (คลัง14)' },
+    { id: '17', label: 'ID 17 — สาขาขอนแก่น (คลัง15)' },
+    { id: '18', label: 'ID 18 — สาขาลาดพร้าว วังหิน (คลัง16)' },
+    { id: '23', label: 'ID 23 — สาขาคลอง3 (คลัง17)' },
+    { id: '24', label: 'ID 24 — สาขาพัทยา (คลัง18)' },
+    { id: '25', label: 'ID 25 — สาขาพิษณุโลก (คลัง19)' },
+    { id: '26', label: 'ID 26 — สาขาระยอง (คลัง20)' },
+    { id: '27', label: 'ID 27 — สาขาอุดร (คลัง21)' },
+    { id: '28', label: 'ID 28 — สาขาเชียงใหม่ (คลัง22)' },
+    { id: '6', label: 'ID 6 — สินค้าเคลียร์แลนซ์' },
+    { id: '19', label: 'ID 19 — คลังทดแทนสินค้า (สินค้าแกะแล้ว)' },
+    { id: '22', label: 'ID 22 — Commercial-ขายส่ง' }
+  ];
+
+  const BRANCH_LABEL_MAP = Object.fromEntries(ITEC_BRANCHES.map(b => [b.id, b.label]));
+  const branchOptionsHtml = ITEC_BRANCHES.map(b => '<option value="' + esc(b.id) + '">' + esc(b.label) + '</option>').join('');
+  if (billBranchSelect) {
+    billBranchSelect.innerHTML = branchOptionsHtml;
+    try { billBranchSelect.value = localStorage.getItem('itecBillBranch') || ''; } catch (_) {}
+  }
+  if (stockBranchSelect) {
+    stockBranchSelect.innerHTML = branchOptionsHtml;
+    try { stockBranchSelect.value = localStorage.getItem('itecStockBranch') || ''; } catch (_) {}
+  }
 
   const HIST_KEY = 'itecRecentQueries';
   const STOCK_HIST_KEY = 'itecRecentStockQueries';
@@ -1410,6 +1493,8 @@ renderHide(); apply(); refresh();
   let recentStockQueries = [];
   let lastAutoBillSeq = 0;
   let lastAutoStockSeq = 0;
+  let billPollInit = false;
+  let stockPollInit = false;
   let lastBillQuery = '';
   try { recentQueries = JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); } catch (_) {}
   try { recentStockQueries = JSON.parse(localStorage.getItem(STOCK_HIST_KEY) || '[]'); } catch (_) {}
@@ -1455,22 +1540,25 @@ renderHide(); apply(); refresh();
       bill.customerName ? ('ชื่อลูกค้า (Customer Name): ' + bill.customerName) : ''
     ].filter(Boolean).join('\n');
 
+    const copyIconSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+    const checkIconSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
+
     const fields = [
-      { label: 'สาขา (Branch Name)', val: bill.branch || '' },
-      { label: 'เลขที่บิล (DocNo)', val: bill.docNo || '' },
-      { label: 'วันที่ (DocDate)', val: bill.docDate || '' },
-      { label: 'รหัสลูกค้า (Customer Code)', val: bill.customerCode || '' },
-      { label: 'ชื่อลูกค้า (Customer Name)', val: bill.customerName || '' }
+      { label: 'ชื่อลูกค้า', val: bill.customerName || '', cls: 'kv-wide' },
+      { label: 'รหัสลูกค้า', val: bill.customerCode || '', cls: '' },
+      { label: 'เลขที่บิล', val: bill.docNo || '', cls: '' },
+      { label: 'วันที่', val: bill.docDate || '', cls: 'kv-wide' },
+      { label: 'สาขา', val: bill.branch || '', cls: 'kv-full' }
     ];
 
     billInfoBox.classList.add('on');
     billInfoBox.innerHTML =
-      '<div class="itec-info-hd"><span>ข้อมูลบิลที่ดึงจาก iTec (คลิกทีละช่องเพื่อคัดลอกได้)</span><button type="button" id="itecCopyBillInfoBtn" class="btn sm">คัดลอกทั้งหมด</button></div>' +
+      '<div class="itec-info-hd"><span>ข้อมูลบิลที่ดึงจาก iTec<span class="hd-sub">คลิกช่องเพื่อคัดลอก</span></span><button type="button" id="itecCopyBillInfoBtn" class="btn sm">คัดลอกทั้งหมด</button></div>' +
       '<div class="itec-info-grid">' +
       fields.map((f, idx) =>
-        '<button type="button" class="kv" data-fidx="' + idx + '" title="คลิกเพื่อคัดลอก ' + esc(f.label) + '">' +
+        '<button type="button" class="kv' + (f.cls ? (' ' + f.cls) : '') + '" data-fidx="' + idx + '" title="คลิกเพื่อคัดลอก ' + esc(f.label) + '">' +
           '<div class="kv-txt"><span>' + esc(f.label) + '</span><b>' + esc(f.val || '-') + '</b></div>' +
-          '<span class="kv-cp">คัดลอก</span>' +
+          '<span class="kv-cp">' + copyIconSvg + '</span>' +
         '</button>'
       ).join('') +
       '</div>';
@@ -1486,10 +1574,11 @@ renderHide(); apply(); refresh();
         copyText(f.val, 'คัดลอก ' + f.label + ' แล้ว');
         el.classList.add('copied');
         const badge = el.querySelector('.kv-cp');
-        if (badge) badge.textContent = 'แล้ว ✓';
-        setTimeout(() => {
+        if (badge) badge.innerHTML = checkIconSvg;
+        clearTimeout(el._cpTimer);
+        el._cpTimer = setTimeout(() => {
           el.classList.remove('copied');
-          if (badge) badge.textContent = 'คัดลอก';
+          if (badge) badge.innerHTML = copyIconSvg;
         }, 1400);
       };
     });
@@ -1645,6 +1734,7 @@ renderHide(); apply(); refresh();
     S.start = '';
     $('#start').value = '';
     S.overrides = {};
+    S.manualItems = [];
     save();
     refresh();
     renderBillPicker(data.bills || [], Number(data.selectedBillIndex) || 0);
@@ -1700,7 +1790,6 @@ renderHide(); apply(); refresh();
     }
     if (q) qInput.value = q;
     fetchBtn.disabled = true;
-    pasteBtn.disabled = true;
     const oldLabel = fetchBtn.textContent;
     fetchBtn.textContent = 'กำลังดึงจาก iTec…';
     note.textContent = skipSearch
@@ -1711,16 +1800,20 @@ renderHide(); apply(); refresh();
       const resp = await fetch(API_BASE + '/api/search-bill', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: q, billIndex, skipSearch })
+        body: JSON.stringify({
+          query: q,
+          billIndex,
+          skipSearch,
+          branch: billBranchSelect ? billBranchSelect.value : ''
+        })
       });
       const data = await resp.json();
-      applyBillData(data, true);
+      applyBillData(data);
     } catch (_) {
       note.textContent = '⚠️ เชื่อมต่อ One Click iTec ไม่ได้ — กรุณาเปิดไฟล์ One Click iTec.bat ก่อนครับ';
       toast('เชื่อมต่อ One Click iTec ไม่ได้');
     } finally {
       fetchBtn.disabled = false;
-      pasteBtn.disabled = false;
       fetchBtn.textContent = oldLabel;
     }
   }
@@ -1733,22 +1826,25 @@ renderHide(); apply(); refresh();
     }
     if (stockQInput) stockQInput.value = q;
     stockBtn.disabled = true;
-    if (pasteStockBtn) pasteStockBtn.disabled = true;
     const oldLabel = stockBtn.textContent;
     stockBtn.textContent = 'กำลังเช็กสต็อก…';
     if (stockNote) stockNote.textContent = 'กำลังค้นหาสต็อก "' + q + '" ใน iTec…';
     try {
+      const selectedBranchId = stockBranchSelect ? stockBranchSelect.value : '';
       const resp = await fetch(API_BASE + '/api/search-stock', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: q,
-          branch: branchInput ? branchInput.value.trim() : '',
+          branch: selectedBranchId,
           resetCategory: resetCatInput ? Boolean(resetCatInput.checked) : true
         })
       });
       const data = await resp.json();
       if (data.ok) {
+        if ((!data.branchName || /^สาขา\s*\d+$/.test(data.branchName)) && selectedBranchId && BRANCH_LABEL_MAP[selectedBranchId]) {
+          data.branchName = BRANCH_LABEL_MAP[selectedBranchId];
+        }
         saveRecentStockQuery(q);
         if (stockNote) stockNote.textContent = '✓ ค้นหาสต็อกแล้ว: ' + q + (Array.isArray(data.items) ? (' (พบ ' + data.items.length + ' รายการ)') : '');
         renderStockResult(data);
@@ -1762,36 +1858,58 @@ renderHide(); apply(); refresh();
       toast('เชื่อมต่อ One Click iTec ไม่ได้');
     } finally {
       stockBtn.disabled = false;
-      if (pasteStockBtn) pasteStockBtn.disabled = false;
       stockBtn.textContent = oldLabel;
     }
   }
 
-  // รับผลจากการกดคีย์ลัด F8 (ดึงบิล) และ F9 (เช็กสต็อก) ทั่วเครื่องแบบเรียลไทม์
-  async function pollAutoBridge() {
+  async function fetchWithTimeout(url, opts = {}, timeoutMs = 2500) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     try {
-      const resp = await fetch(API_BASE + '/api/latest-bill', { cache: 'no-store' });
+      return await fetch(url, ctrl ? Object.assign({}, opts, { signal: ctrl.signal }) : opts);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  // รับผลจากการกดคีย์ลัด F8 (ดึงบิล) และ F9 (เช็กสต็อก) ทั่วเครื่องแบบเรียลไทม์ (sequential setTimeout + backoff)
+  async function pollAutoBridge() {
+    let bridgeAlive = false;
+    try {
+      const resp = await fetchWithTimeout(API_BASE + '/api/latest-bill', { cache: 'no-store' }, 2200);
       if (resp.ok) {
+        bridgeAlive = true;
         const data = await resp.json();
-        if (data && data.seq && data.seq !== lastAutoBillSeq) {
-          const isFirstInit = (lastAutoBillSeq === 0 && !data.productsText);
-          lastAutoBillSeq = data.seq;
-          if (!isFirstInit && data.ok) {
+        const seq = Number(data?.seq) || 0;
+        if (!billPollInit) {
+          lastAutoBillSeq = seq;
+          billPollInit = true;
+        } else if (seq && seq !== lastAutoBillSeq) {
+          lastAutoBillSeq = seq;
+          if (data.ok) {
             applyBillData(data);
             go('p-in');
+          } else {
+            const errTxt = data.error || 'ดึงบิล (F8) ไม่สำเร็จ';
+            note.textContent = '⚠️ ' + errTxt;
+            toast(errTxt);
           }
         }
       }
     } catch (_) {}
 
     try {
-      const resp2 = await fetch(API_BASE + '/api/latest-stock', { cache: 'no-store' });
+      const resp2 = await fetchWithTimeout(API_BASE + '/api/latest-stock', { cache: 'no-store' }, 2200);
       if (resp2.ok) {
+        bridgeAlive = true;
         const sdata = await resp2.json();
-        if (sdata && sdata.seq && sdata.seq !== lastAutoStockSeq) {
-          const isFirstInit = (lastAutoStockSeq === 0 && (!Array.isArray(sdata.items) || !sdata.items.length));
-          lastAutoStockSeq = sdata.seq;
-          if (!isFirstInit && sdata.ok) {
+        const seq2 = Number(sdata?.seq) || 0;
+        if (!stockPollInit) {
+          lastAutoStockSeq = seq2;
+          stockPollInit = true;
+        } else if (seq2 && seq2 !== lastAutoStockSeq) {
+          lastAutoStockSeq = seq2;
+          if (sdata.ok) {
             if (sdata.query) {
               if (stockQInput) stockQInput.value = sdata.query;
               saveRecentStockQuery(sdata.query);
@@ -1799,38 +1917,22 @@ renderHide(); apply(); refresh();
             if (stockNote) stockNote.textContent = '✓ เช็กสต็อก (F9): ' + (sdata.query || '') + ' — พบ ' + (sdata.items?.length || 0) + ' รายการ';
             renderStockResult(sdata);
             go('p-stock');
+          } else {
+            const errTxt = sdata.message || 'เช็กสต็อก (F9) ไม่สำเร็จ';
+            if (stockNote) stockNote.textContent = '⚠️ ' + errTxt;
+            toast(errTxt);
           }
         }
       }
     } catch (_) {}
+
+    setTimeout(pollAutoBridge, bridgeAlive ? 400 : 2000);
   }
 
   fetchBtn.onclick = () => runFetchBill(qInput.value, 0, false);
   stockBtn.onclick = () => runSearchStock(stockQInput ? stockQInput.value : '');
   refBtn.onclick = () => checkBridgeStatus();
   if (stockRefBtn) stockRefBtn.onclick = () => checkBridgeStatus();
-  pasteBtn.onclick = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (!text || !text.trim()) return toast('ไม่พบข้อความในคลิปบอร์ด');
-      runFetchBill(text, 0, false);
-    } catch (_) {
-      qInput.focus();
-      toast('กรุณากด Ctrl+V ในช่องแล้วกด Enter');
-    }
-  };
-  if (pasteStockBtn) {
-    pasteStockBtn.onclick = async () => {
-      try {
-        const text = await navigator.clipboard.readText();
-        if (!text || !text.trim()) return toast('ไม่พบข้อความในคลิปบอร์ด');
-        runSearchStock(text);
-      } catch (_) {
-        if (stockQInput) stockQInput.focus();
-        toast('กรุณากด Ctrl+V ในช่องแล้วกด Enter');
-      }
-    };
-  }
   qInput.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -1846,27 +1948,40 @@ renderHide(); apply(); refresh();
     });
   }
 
-  // ปุ่มสลับสาขาด่วน (Quick Branch Pills)
-  const branchPillsBox = $('#itecBranchPills');
-  const syncBranchPills = () => {
-    if (!branchPillsBox || !branchInput) return;
-    const cur = branchInput.value.trim();
-    branchPillsBox.querySelectorAll('button[data-br]').forEach(b => {
-      b.classList.toggle('on', b.dataset.br === cur);
+  // ปุ่มสลับสาขาด่วน + Dropdown 26 สาขา (ทั้งหน้าดึงบิล และหน้าเช็กสต็อก)
+  const wireBranchControls = (selectEl, pillsBoxEl, storageKey, onChanged) => {
+    if (!selectEl) return;
+    const syncPills = () => {
+      if (!pillsBoxEl) return;
+      const cur = selectEl.value;
+      pillsBoxEl.querySelectorAll('button[data-br]').forEach(b => {
+        b.classList.toggle('on', b.dataset.br === cur);
+      });
+    };
+    selectEl.addEventListener('change', () => {
+      try { localStorage.setItem(storageKey, selectEl.value); } catch (_) {}
+      syncPills();
+      if (typeof onChanged === 'function') onChanged();
     });
+    if (pillsBoxEl) {
+      pillsBoxEl.querySelectorAll('button[data-br]').forEach(b => {
+        b.onclick = () => {
+          selectEl.value = b.dataset.br;
+          try { localStorage.setItem(storageKey, selectEl.value); } catch (_) {}
+          syncPills();
+          if (typeof onChanged === 'function') onChanged();
+        };
+      });
+    }
+    syncPills();
   };
-  if (branchPillsBox && branchInput) {
-    branchPillsBox.querySelectorAll('button[data-br]').forEach(b => {
-      b.onclick = () => {
-        branchInput.value = b.dataset.br;
-        syncBranchPills();
-        if (stockQInput && stockQInput.value.trim()) {
-          runSearchStock(stockQInput.value.trim());
-        }
-      };
-    });
-    branchInput.addEventListener('input', syncBranchPills);
-  }
+
+  wireBranchControls(billBranchSelect, $('#itecBillBranchPills'), 'itecBillBranch', () => {
+    if (qInput && qInput.value.trim()) runFetchBill(qInput.value.trim(), 0, false);
+  });
+  wireBranchControls(stockBranchSelect, $('#itecBranchPills'), 'itecStockBranch', () => {
+    if (stockQInput && stockQInput.value.trim()) runSearchStock(stockQInput.value.trim());
+  });
 
   // สวิตช์เปิดอัตโนมัติพร้อม Windows ในหน้าตั้งค่า
   const autoStartTg = $('#itecAutoStartTg');
@@ -1893,7 +2008,7 @@ renderHide(); apply(); refresh();
   renderHistory();
   renderStockHistory();
   checkBridgeStatus();
-  setInterval(pollAutoBridge, 350);
+  pollAutoBridge();
 })();
 </script>
 </body>
