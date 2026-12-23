@@ -33,10 +33,18 @@
   const DEFAULT_SETTINGS = {
     searchUrl: DEFAULT_SEARCH_URL,
     showSearchBtn: true,
-    stripBrandPrefix: true
+    stripBrandPrefix: true,
+    hoverOnlyBar: true
   };
 
   const settings = { ...DEFAULT_SETTINGS };
+
+  function syncHoverRevealMode() {
+    if (document.documentElement) {
+      document.documentElement.classList.toggle('tts-hover-reveal-enabled', Boolean(settings.hoverOnlyBar));
+    }
+  }
+  syncHoverRevealMode();
 
   const enhancedRecords = new Set();
   const copyResetTimers = new WeakMap();
@@ -50,6 +58,7 @@
         chrome.storage.sync.set({ searchUrl: DEFAULT_SEARCH_URL });
       }
       Object.assign(settings, items);
+      syncHoverRevealMode();
       refreshEnhancedRecords();
     });
     chrome.storage.onChanged?.addListener((changes, area) => {
@@ -59,6 +68,7 @@
           settings[key] = change.newValue !== undefined ? change.newValue : DEFAULT_SETTINGS[key];
         }
       }
+      syncHoverRevealMode();
       refreshEnhancedRecords();
     });
   }
@@ -222,11 +232,14 @@
 
     btn.textContent = 'คัดลอกแล้ว ✓';
     btn.classList.add('tts-copied');
+    const parentBar = btn.closest('.tts-copy-bar');
+    if (parentBar) parentBar.classList.add('tts-bar-pinned');
     const tid = setTimeout(() => {
       if (btn.dataset.ttsOrigLabel) {
         btn.textContent = btn.dataset.ttsOrigLabel;
       }
       btn.classList.remove('tts-copied');
+      if (parentBar) parentBar.classList.remove('tts-bar-pinned');
       copyResetTimers.delete(btn);
     }, 1200);
     copyResetTimers.set(btn, tid);
@@ -996,6 +1009,15 @@
       insertAnchor.appendChild(bar);
     } else {
       insertAnchor.insertAdjacentElement('afterend', bar);
+    }
+
+    // ติดคลาส tts-hover-host ที่การ์ดสินค้า (หรือกล่องที่ครอบทั้งการ์ดและแถบปุ่ม) เพื่อให้ชี้เมาส์ตรงไหนของการ์ดก็แสดงปุ่ม
+    const hoverHost =
+      (shopeeTopBubble && shopeeTopBubble.contains(bar) && shopeeTopBubble) ||
+      (card.contains(bar) ? card : bar.parentElement) ||
+      card;
+    if (hoverHost && hoverHost !== document.body && hoverHost !== document.documentElement) {
+      hoverHost.classList.add('tts-hover-host');
     }
 
     enhancedRecords.add({

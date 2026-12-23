@@ -3,13 +3,15 @@ const OLD_PLACEHOLDER_URL = 'https://ihavecpu.com/search?q={query}';
 const DEFAULTS = {
   searchUrl: 'https://ihavecpu.com/product/search/{query}',
   showSearchBtn: true,
-  stripBrandPrefix: true
+  stripBrandPrefix: true,
+  hoverOnlyBar: true
 };
 
 const settingsForm = document.getElementById('settingsForm');
 const searchUrlInput = document.getElementById('searchUrl');
 const showSearchBtnInput = document.getElementById('showSearchBtn');
 const stripBrandPrefixInput = document.getElementById('stripBrandPrefix');
+const hoverOnlyBarInput = document.getElementById('hoverOnlyBar');
 const saveBtn = document.getElementById('saveBtn');
 const statusEl = document.getElementById('status');
 
@@ -57,6 +59,7 @@ function applySettingsToForm(items) {
   searchUrlInput.value = url;
   showSearchBtnInput.checked = Boolean(items.showSearchBtn);
   stripBrandPrefixInput.checked = Boolean(items.stripBrandPrefix);
+  hoverOnlyBarInput.checked = items.hoverOnlyBar !== false;
 }
 
 saveBtn.disabled = true;
@@ -92,7 +95,8 @@ settingsForm.addEventListener('submit', (event) => {
     {
       searchUrl: url,
       showSearchBtn: showSearchBtnInput.checked,
-      stripBrandPrefix: stripBrandPrefixInput.checked
+      stripBrandPrefix: stripBrandPrefixInput.checked,
+      hoverOnlyBar: hoverOnlyBarInput.checked
     },
     () => {
       saveBtn.disabled = false;

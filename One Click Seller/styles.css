@@ -33,6 +33,21 @@
   margin-bottom: 4px !important;
   user-select: none !important;
   box-sizing: border-box !important;
+  transition: opacity 0.16s ease !important;
+}
+
+/* ซ่อนแถบปุ่มจนกว่าจะเลื่อนเมาส์มาชี้ที่การ์ดสินค้า (คงพื้นที่ไว้ไม่ให้หน้ากระตุก) */
+html.tts-hover-reveal-enabled .tts-copy-bar {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html.tts-hover-reveal-enabled .tts-hover-host:hover .tts-copy-bar,
+html.tts-hover-reveal-enabled .tts-copy-bar:hover,
+html.tts-hover-reveal-enabled .tts-copy-bar:focus-within,
+html.tts-hover-reveal-enabled .tts-copy-bar.tts-bar-pinned {
+  opacity: 1 !important;
+  pointer-events: auto !important;
 }
 
 .tts-copy-btn {
