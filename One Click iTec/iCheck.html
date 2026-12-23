@@ -1,0 +1,1900 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iCheck</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%232c2c2e%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%276%27 fill=%27none%27 stroke=%27%239f1d26%27 stroke-width=%273%27/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link href="https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/LINESeedSansTH/LINESeedSansTH.css" rel="stylesheet">
+<style>
+/* ตัวแปรสีและธีม (สว่าง / มืด) */
+:root{--bg:#f5f5f7;--glass:rgba(255,255,255,.68);--tx:#1d1d1f;--sub:#6e6e73;--ln:rgba(0,0,0,.08);--red:#9f1d26;--red2:#d23a45;--trk:rgba(0,0,0,.08);--sh:0 8px 30px rgba(0,0,0,.07);--b1:#d9d9de;--b2:#f0c9cc;--b3:#c4c4ca}
+:root[data-theme=dark]{--bg:#09090a;--glass:rgba(44,44,48,.55);--tx:#f5f5f7;--sub:#98989d;--ln:rgba(255,255,255,.1);--trk:rgba(255,255,255,.1);--sh:0 8px 30px rgba(0,0,0,.4);--b1:#2a2a2e;--b2:#4a1519;--b3:#3a3a3f}
+@media(prefers-color-scheme:dark){:root[data-theme=auto]{--bg:#09090a;--glass:rgba(44,44,48,.55);--tx:#f5f5f7;--sub:#98989d;--ln:rgba(255,255,255,.1);--trk:rgba(255,255,255,.1);--sh:0 8px 30px rgba(0,0,0,.4);--b1:#2a2a2e;--b2:#4a1519;--b3:#3a3a3f}}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"LINE Seed Sans TH","SF Pro Display","SF Pro Text","Sukhumvit Set",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}
+
+/* พื้นหลังเบลอเคลื่อนไหว */
+.bg{position:fixed;inset:0;overflow:hidden;z-index:-1}
+.bg i{position:absolute;width:55vmax;height:55vmax;border-radius:50%;filter:blur(90px);opacity:.7;animation:fl 18s ease-in-out infinite alternate}
+.bg i:nth-child(1){background:var(--b1);top:-20vmax;left:-15vmax}
+.bg i:nth-child(2){background:var(--b2);right:-20vmax;top:20vh;animation-delay:-6s}
+.bg i:nth-child(3){background:var(--b3);bottom:-25vmax;left:10vw;animation-delay:-12s}
+@keyframes fl{to{transform:translate(8vmax,6vmax) scale(1.15)}}
+
+/* โครงสร้างหลัก */
+main{max-width:560px;margin:0 auto;padding:28px 16px 120px}
+.page{display:none}.page.on{display:block;animation:up .5s cubic-bezier(.2,.8,.2,1)}
+h1{font-size:30px;letter-spacing:-.02em;margin:6px 4px 2px}
+.sub{color:var(--sub);margin:0 4px 18px;font-size:14px}
+
+/* การ์ดกระจก (Glassmorphism) */
+.glass{background:var(--glass);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid var(--ln);border-radius:22px;box-shadow:var(--sh);padding:14px;margin-bottom:14px}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:15px}
+textarea{width:100%;height:170px;border:1px solid var(--ln);background:rgba(127,127,127,.08);color:var(--tx);border-radius:14px;padding:12px;font:13px/1.6 inherit;font-family:inherit;resize:vertical;outline:0}
+textarea:focus,input:focus{border-color:var(--red)}
+#src2{height:90px}
+#out{height:300px}
+
+/* ปุ่มและสวิตช์ */
+.btn{border:0;background:linear-gradient(135deg,var(--red),var(--red2));color:#fff;padding:9px 18px;border-radius:99px;font:600 14px inherit;font-family:inherit;cursor:pointer;transition:transform .15s}
+.btn:active{transform:scale(.94)}
+.btn.sm{padding:6px 12px;font-size:12.5px}
+.btn.sec{background:rgba(127,127,127,.14);color:var(--tx)}
+.btn.sec.on{background:#1d1d1f;color:#fff}
+:root[data-theme=dark] .btn.sec.on{background:#f5f5f7;color:#1d1d1f}
+.btn.danger{background:rgba(220,38,38,.12);color:#dc2626;border:1px solid rgba(220,38,38,.38);display:inline-flex;align-items:center;gap:5px;padding:6px 14px;font-size:13px;font-weight:700;transition:background .15s,color .15s,border-color .15s,transform .15s}
+.btn.danger:hover{background:#dc2626;color:#fff;border-color:#dc2626}
+.btn.danger svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+:root[data-theme=dark] .btn.danger{background:rgba(248,113,113,.16);color:#f87171;border-color:rgba(248,113,113,.42)}
+:root[data-theme=dark] .btn.danger:hover{background:#dc2626;color:#fff;border-color:#dc2626}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .btn.danger{background:rgba(248,113,113,.16);color:#f87171;border-color:rgba(248,113,113,.42)}:root[data-theme=auto] .btn.danger:hover{background:#dc2626;color:#fff;border-color:#dc2626}}
+.hd-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.out-list{display:none;flex-direction:column;gap:6px;max-height:420px;overflow-y:auto;padding-right:2px}
+.out-list.on{display:flex}
+.out-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:12px;border:1px solid var(--ln);background:rgba(127,127,127,.06);font-size:13px;line-height:1.45;cursor:pointer;transition:.15s}
+.out-row:hover{background:rgba(127,127,127,.12);border-color:var(--red2)}
+.out-row .otxt{flex:1;word-break:break-word}
+.out-row .ocp{flex:none;border:0;background:rgba(127,127,127,.14);color:var(--tx);padding:5px 11px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer}
+.out-row.copied{border-color:#16a34a;background:rgba(22,163,74,.1)}
+.out-row.copied .ocp{background:#16a34a;color:#fff}
+.lnk{border:0;background:none;color:var(--red2);font:600 14px inherit;font-family:inherit;cursor:pointer;padding:2px 4px}
+.lnk.sub-lnk{color:var(--sub);font-weight:500}
+#stg,#dbtg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tgs{display:flex;flex-wrap:wrap;gap:8px}
+.tgs .tg{flex:1 1 calc(50% - 8px);min-width:136px}
+#stg{margin-top:8px}
+.tg{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.08);font-size:14px;cursor:pointer;user-select:none}
+.sw{width:42px;height:25px;border-radius:99px;background:var(--trk);position:relative;transition:.3s;flex:none}
+.sw:after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.3);transition:.3s cubic-bezier(.3,1.4,.5,1)}
+.tg.on .sw{background:linear-gradient(135deg,var(--red),var(--red2))}.tg.on .sw:after{transform:translateX(17px)}
+
+/* ฟอร์มตั้งค่า */
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;font-size:14px;border-bottom:1px solid var(--ln)}
+.row:last-of-type{border:0}
+input[type=text],input[type=date],select{border:1px solid var(--ln);background:rgba(127,127,127,.08);color:var(--tx);border-radius:10px;padding:8px 10px;font:inherit;font-family:inherit;width:150px;outline:0}
+select:focus{border-color:var(--red)}
+select option{background:var(--bg);color:var(--tx)}
+.add-grid{display:grid;grid-template-columns:1fr;gap:8px}
+.add-grid input,.add-grid select{width:100%}
+.add-grid-row{display:grid;grid-template-columns:1fr 120px auto;gap:8px}
+.stl{font-size:12px;color:var(--sub);margin-top:8px}
+.seg{display:flex;background:var(--trk);border-radius:10px;padding:2px}
+.seg button{border:0;background:none;color:var(--tx);padding:6px 10px;border-radius:8px;font:13px inherit;font-family:inherit;cursor:pointer}
+.seg button.on{background:var(--glass);box-shadow:0 1px 4px rgba(0,0,0,.2);font-weight:600}
+
+/* แดชบอร์ด */
+.dbh{padding:6px 4px 14px}.dbh h1{margin:0}.dbh p{margin:2px 0 0;color:var(--sub);font-size:14px}
+.dbh .brand{display:inline-block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--red2);font-weight:700}
+.dbt{margin:0 0 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-start}
+.ftabs{display:flex;gap:6px;background:var(--trk);padding:4px;border-radius:99px;margin-bottom:14px;width:fit-content;max-width:100%;overflow-x:auto}
+.ftabs button{border:0;background:none;color:var(--sub);padding:6px 14px;border-radius:99px;font:600 12.5px inherit;font-family:inherit;cursor:pointer;white-space:nowrap;transition:.2s}
+.ftabs button.on{background:var(--glass);color:var(--tx);box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.stat{background:var(--glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--ln);border-radius:18px;padding:12px;text-align:center;box-shadow:var(--sh)}
+.stat b{display:block;font-size:28px;letter-spacing:-.02em}.stat span{font-size:12px;color:var(--sub)}
+
+/* การ์ดสินค้าและกราฟวงกลม */
+.card{background:var(--glass);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid var(--ln);border-radius:20px;padding:14px 14px 12px;margin-bottom:10px;box-shadow:var(--sh);opacity:0;animation:up .6s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:var(--d);transition:border-color .2s}
+.card.exp{opacity:.72;filter:grayscale(.65);animation-name:upExp}
+.rw{display:flex;gap:14px;align-items:center}
+.ring{position:relative;width:88px;height:88px;flex:none}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:8}
+.ring .tr{stroke:var(--trk)}
+.ring .p{stroke-linecap:round;stroke-dasharray:213.6;stroke-dashoffset:213.6;filter:drop-shadow(0 0 4px rgba(127,127,127,.4));transition:stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d)}
+.go .ring .p{stroke-dashoffset:var(--o)}
+.ct{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.ct b{font-size:21px;letter-spacing:-.02em}.ct i{font-style:normal;font-size:11px;color:var(--sub)}
+.lt .ring svg{animation:spin 7s linear infinite}
+.low .ring .p{animation:pl 1.6s ease-in-out infinite 2s}
+.inf{flex:1;min-width:0}
+
+.card .t{display:flex;gap:8px;align-items:flex-start}
+.card .n{flex:none;height:24px;padding:0 7px;border-radius:8px;background:linear-gradient(135deg,#3a3a3c,#000);color:#fff;font-size:11.5px;display:inline-flex;align-items:center;gap:4px;font-weight:600}
+.card .n svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.card .nm{font-size:13.5px;font-weight:600;line-height:1.4;flex:1;word-break:break-word}
+.card .sn{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);margin:5px 0 0;padding:3px 8px;border-radius:8px;background:rgba(127,127,127,.08);cursor:pointer;transition:.15s;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.card .sn:hover{background:rgba(127,127,127,.16);color:var(--tx)}
+.card .sn:active{transform:scale(.96)}
+.card .sn svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;flex:none}
+.tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--red),var(--red2));padding:3px 10px;border-radius:99px;cursor:pointer;border:0;font-family:inherit;transition:transform .15s}
+.tag:active{transform:scale(.95)}
+.tag.edit-hint svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2.2;opacity:.85}
+.tag.unset{background:rgba(127,127,127,.22);color:var(--tx)}
+.card.exp .tag{background:linear-gradient(135deg,#27272a,#52525b);color:#fff}
+:root[data-theme=dark] .card.exp .tag{background:linear-gradient(135deg,#52525b,#71717a)}
+.ubadge{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px}
+.ubadge.warn{background:rgba(245,158,11,.16);color:#d97706;border:1px solid rgba(245,158,11,.35)}
+.ubadge.dead{background:rgba(127,127,127,.16);color:var(--sub);border:1px solid var(--ln)}
+.dts{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-top:8px}.dts b{color:var(--tx);display:block;font-size:13px}.dts div:last-child{text-align:right}
+.left{font-size:12px;color:var(--red2);font-weight:600;margin-top:6px;text-align:left}
+.left.note{color:var(--sub);font-weight:500;font-size:11.5px}
+.plain{font-size:13.5px;color:var(--sub);padding:28px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
+.plain-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+
+/* เมนูนำทาง (Dock) */
+.dock{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(400px,92vw);display:flex;background:var(--glass);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);border:1px solid var(--ln);border-radius:30px;padding:6px;box-shadow:0 12px 40px rgba(0,0,0,.18);z-index:5}
+.dock button{flex:1;border:0;background:none;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border-radius:24px;font:11px inherit;font-family:inherit;cursor:pointer;transition:.3s}
+.dock svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.dock button.on{color:#fff;background:linear-gradient(135deg,#2c2c2e,var(--red))}
+
+/* แจ้งเตือน Toast & Modal พรีวิวรูป */
+#toast{position:fixed;top:20px;left:50%;transform:translate(-50%,-80px);background:#000;color:#fff;padding:10px 20px;border-radius:99px;font-size:14px;transition:.4s cubic-bezier(.3,1.4,.5,1);z-index:20}
+#toast.on{transform:translate(-50%,0)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;z-index:30}
+.modal.on{display:flex;animation:up .3s ease}
+.modal img{max-width:100%;max-height:75vh;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.5);object-fit:contain}
+.modal-bar{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;justify-content:center}
+.edit-box{background:var(--bg);border:1px solid var(--ln);border-radius:24px;padding:20px;width:min(420px,92vw);box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.edit-box h3{margin:0 0 6px;font-size:18px}
+.edit-box p{margin:0 0 14px;font-size:13px;color:var(--sub);line-height:1.4}
+.wopts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.wopts button{border:1px solid var(--ln);background:rgba(127,127,127,.08);color:var(--tx);padding:9px 6px;border-radius:12px;font:600 13px inherit;font-family:inherit;cursor:pointer;transition:.15s}
+.wopts button.on{background:linear-gradient(135deg,var(--red),var(--red2));color:#fff;border-color:transparent}
+.edit-field{margin-bottom:12px}
+.edit-field label{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
+.edit-field input{width:100%!important}
+
+/* แอนิเมชัน */
+body.noanim *,body.noanim *:after{animation:none!important;transition:none!important}body.noanim .card{opacity:1}body.noanim .card.exp{opacity:.72}
+@keyframes up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes upExp{from{opacity:0;transform:translateY(16px)}to{opacity:.72;transform:none}}
+@keyframes spin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}
+@keyframes pl{50%{filter:drop-shadow(0 0 9px rgba(224,65,76,.95))}}
+
+/* การซ่อนสินค้า */
+.addrow{display:flex;gap:8px}.addrow input{flex:1;width:auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{display:inline-flex;gap:6px;align-items:center;padding:5px 5px 5px 12px;border-radius:99px;background:rgba(127,127,127,.14);font-size:13px}
+.chip button{border:0;background:var(--trk);color:var(--tx);width:20px;height:20px;border-radius:50%;cursor:pointer;line-height:1;font-size:13px}
+.empty{color:var(--sub);font-size:13px;padding:6px 4px}
+
+/* กล่องพับเก็บได้บนหน้าแดชบอร์ด */
+.db-tools{display:grid;grid-template-columns:1fr;gap:10px;margin-bottom:14px}
+.fold{margin-bottom:0!important;padding:0!important;overflow:hidden}
+.fold-hd{width:100%;border:0;background:none;color:var(--tx);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;font:600 14px inherit;font-family:inherit;cursor:pointer;text-align:left;transition:background .15s}
+.fold-hd:hover{background:rgba(127,127,127,.06)}
+.fold-hd .fl{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.fold-hd .fl svg{width:16px;height:16px;stroke:var(--red2);fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.fold-hd .fr{display:inline-flex;align-items:center;gap:8px;flex:none}
+.fold-badge{font-size:11.5px;font-weight:600;color:var(--sub);background:rgba(127,127,127,.12);padding:2px 9px;border-radius:99px}
+.fold-chev{width:16px;height:16px;stroke:var(--sub);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .22s}
+.fold.open .fold-chev{transform:rotate(180deg)}
+.fold-body{display:none;padding:0 16px 14px;border-top:1px solid var(--ln)}
+.fold.open .fold-body{display:block;padding-top:12px}
+
+/* กล่องเชื่อม iTec อัตโนมัติ */
+.itec-bar{display:flex;flex-direction:column;gap:10px}
+.itec-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.itec-row input{flex:1;min-width:220px;width:auto!important;padding:10px 14px!important;border-radius:14px!important;font-size:14px!important}
+.itec-pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:4px 11px;border-radius:99px;background:rgba(127,127,127,.12);color:var(--sub)}
+.itec-pill.ok{background:rgba(22,163,74,.14);color:#15803d}
+.itec-pill.warn{background:rgba(245,158,11,.16);color:#b45309}
+:root[data-theme=dark] .itec-pill.ok{color:#4ade80}
+:root[data-theme=dark] .itec-pill.warn{color:#fbbf24}
+.itec-meta{font-size:12px;color:var(--sub);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.itec-opts{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--sub)}
+.itec-opts input[type=text]{width:66px!important;padding:5px 8px!important;font-size:12.5px!important;border-radius:10px!important}
+.itec-opts label{display:inline-flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
+.itec-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.itec-chip{border:1px solid var(--ln);background:rgba(127,127,127,.09);color:var(--tx);padding:4px 10px;border-radius:99px;font:500 12px inherit;font-family:inherit;cursor:pointer;transition:.15s}
+.itec-chip:hover{border-color:var(--red2);background:rgba(159,29,38,.1)}
+.itec-chip.on{background:linear-gradient(135deg,var(--red),var(--red2));color:#fff;border-color:transparent;font-weight:600}
+.itec-info-box{display:none;padding:10px 12px;border-radius:14px;border:1px solid var(--ln);background:rgba(127,127,127,.06);font-size:12.5px;line-height:1.55}
+.itec-info-box.on{display:block}
+.itec-info-hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;font-weight:700;font-size:13px}
+.itec-info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:8px}
+.itec-info-grid .kv{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:10px;border:1px solid var(--ln);background:var(--glass);cursor:pointer;transition:.15s;text-align:left}
+.itec-info-grid .kv:hover{border-color:var(--red2);background:rgba(159,29,38,.06)}
+.itec-info-grid .kv.copied{border-color:#16a34a;background:rgba(22,163,74,.1)}
+.itec-info-grid .kv-txt{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.itec-info-grid .kv span{font-size:11px;color:var(--sub)}
+.itec-info-grid .kv b{font-size:12.5px;color:var(--tx);word-break:break-word}
+.itec-info-grid .kv-cp{flex:none;font-size:11px;font-weight:600;color:var(--sub);background:rgba(127,127,127,.12);padding:3px 8px;border-radius:99px}
+.itec-info-grid .kv.copied .kv-cp{background:#16a34a;color:#fff}
+.manual-grid{display:grid;grid-template-columns:1fr;gap:12px}
+.manual-col{display:flex;flex-direction:column;gap:6px}
+.itec-stock-list{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;margin-top:6px}
+.itec-stock-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border-radius:11px;border:1px solid var(--ln);background:var(--glass)}
+.itec-stock-main{flex:1;min-width:0}
+.itec-stock-name{font-weight:600;font-size:12.5px;color:var(--tx);word-break:break-word}
+.itec-stock-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px;font-size:11.5px;color:var(--sub);align-items:center}
+.itec-stock-meta b{color:var(--tx)}
+.itec-st-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;font-weight:700;font-size:11.5px}
+.itec-st-badge.ok{background:rgba(22,163,74,.14);color:#15803d}
+.itec-st-badge.low{background:rgba(245,158,11,.18);color:#b45309}
+.itec-st-badge.out{background:rgba(220,38,38,.14);color:#dc2626}
+:root[data-theme=dark] .itec-st-badge.ok{color:#4ade80}
+:root[data-theme=dark] .itec-st-badge.low{color:#fbbf24}
+:root[data-theme=dark] .itec-st-badge.out{color:#f87171}
+.itec-price-pill{border:1px solid var(--ln);background:rgba(127,127,127,.08);color:var(--tx);padding:2px 8px;border-radius:99px;font:600 11.5px inherit;font-family:inherit;cursor:pointer;transition:.15s}
+.itec-price-pill:hover{border-color:var(--red2);background:rgba(159,29,38,.08)}
+.itec-stock-acts{display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap}
+
+/* หน้าจอคอมพิวเตอร์ (Desktop) */
+@media(min-width:900px){
+  main{max-width:1180px;margin:0 auto;padding:36px 36px 115px}
+  h1{font-size:36px}.sub{font-size:15px}
+  .dock{width:min(460px,92vw)}
+  .dock button{padding:9px 0;font-size:12px}
+  #p-in.on{display:flex;flex-direction:column;gap:14px}
+  #p-in .glass{margin-bottom:0}
+  .manual-grid{grid-template-columns:1.4fr 1fr}
+  #src{min-height:190px;height:190px}#src2{height:190px}#out{height:300px}
+  .tgs .tg{flex:1 1 calc(20% - 8px);min-width:135px}
+  .db-tools{grid-template-columns:1fr 1fr;align-items:start}
+  .db-tools .fold.open{grid-column:1/-1}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr));max-width:720px}
+  .add-grid{grid-template-columns:1.6fr 1fr 130px auto;align-items:center}
+  .add-grid-row{display:contents}
+  #list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  #list .card{margin:0}
+  #p-st.on{max-width:680px}
+}
+@media(min-width:1500px){#list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div class="bg"><i></i><i></i><i></i></div>
+<main>
+  <!-- หน้า 1: ดึงบิล -->
+  <section id="p-in" class="page on">
+    <h1>iCheck — ดึงบิล</h1>
+    <p class="sub">ค้นหาและดึงบิลจากหน้า Sell Bill View ของ iTec อัตโนมัติ (คีย์ลัดทั่วเครื่อง: F8)</p>
+    <div id="itecCard" class="glass itec-bar">
+      <div class="hd" style="margin-bottom:0">
+        <b>ดึงบิลจาก iTec (Sell Bill View)</b>
+        <div class="hd-acts">
+          <span id="itecStatusPill" class="itec-pill">กำลังตรวจสอบการเชื่อมต่อ…</span>
+          <button id="itecRefreshBtn" class="btn sm sec" type="button">รีเฟรชสถานะ</button>
+        </div>
+      </div>
+      <div class="itec-row">
+        <input id="itecQuery" type="text" placeholder="พิมพ์หรือวาง ชื่อลูกค้า / เบอร์มือถือ / เลขคำสั่งซื้อ Shopee, Lazada, TikTok…" autocomplete="off">
+        <button id="itecPasteBillBtn" class="btn sm sec" type="button">วาง &amp; ดึงบิล</button>
+        <button id="itecFetchBillBtn" class="btn sm" type="button">ดึงบิลจาก iTec</button>
+      </div>
+      <div id="itecBillsBox" class="itec-chips" style="display:none"></div>
+      <div id="itecBillInfoBox" class="itec-info-box"></div>
+      <div id="itecHistoryBox" class="itec-chips" style="display:none"></div>
+      <div class="itec-meta">
+        <span id="itecResultNote">รองรับหน้า "Sell Bill View" — กด <b>F8</b> หลังคัดลอกชื่อ/เบอร์/เลขคำสั่งซื้อ เพื่อดึงบิลทันที</span>
+      </div>
+    </div>
+    <div class="glass">
+      <div class="hd"><b>ตัวเลือกการแสดงผล</b></div>
+      <div id="tg" class="tgs"></div>
+    </div>
+    <div class="glass">
+      <div class="hd">
+        <b>ข้อความที่จัดเรียงแล้ว</b>
+        <div class="hd-acts">
+          <button id="modeBtn" class="btn sm sec">คัดลอกรายชิ้น</button>
+          <button id="cpPc" class="btn sm sec">คัดลอกเฉพาะคอมประกอบ</button>
+          <button id="cp" class="btn sm">คัดลอกทั้งหมด</button>
+        </div>
+      </div>
+      <textarea id="out" readonly placeholder="ผลลัพธ์จะแสดงที่นี่"></textarea>
+      <div id="outList" class="out-list"></div>
+    </div>
+    <div id="manualInputBox" class="glass fold">
+      <button type="button" class="fold-hd" aria-expanded="false">
+        <span class="fl"><svg viewBox="0 0 24 24"><path d="M8 4h8l4 4v12H4V4h4zM8 12h8M8 16h5"/></svg><span>วางข้อความเอง / แก้ไขข้อมูลดิบ (Manual)</span></span>
+        <span class="fr"><span id="stl" class="fold-badge">ยังไม่พบวันที่</span><svg class="fold-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+      </button>
+      <div class="fold-body">
+        <div class="hd" style="margin-bottom:10px">
+          <span style="font-size:12.5px;color:var(--sub)">ใช้กรณีไม่ได้เปิด iTec หรืออยากวาง/แก้ไขข้อความต้นฉบับเอง</span>
+          <div class="hd-acts">
+            <button id="demo" class="btn sm sec" type="button">ข้อมูลตัวอย่าง</button>
+            <button id="paste" class="btn sm" type="button">วางข้อมูล</button>
+            <button id="clr" class="btn sm danger" type="button" title="ล้างข้อมูลทั้งหมด"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/></svg><span>ล้าง</span></button>
+          </div>
+        </div>
+        <div class="manual-grid">
+          <div class="manual-col">
+            <b style="font-size:13px">วางข้อความต้นฉบับ</b>
+            <textarea id="src" placeholder="คัดลอกข้อมูลสินค้าจาก iTec มาวางที่นี่…" spellcheck="false"></textarea>
+          </div>
+          <div class="manual-col">
+            <b style="font-size:13px">วางข้อมูลวันที่ / การชำระเงิน (Create Time)</b>
+            <textarea id="src2" placeholder="เช่น เงินสด  49,614.00  วัน พฤ.26/11/2026 (ใช้กำหนดวันเริ่มประกัน)" spellcheck="false"></textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- หน้า 1.5: เช็กสต็อกสินค้า (แยกอิสระจากการดึงบิล) -->
+  <section id="p-stock" class="page">
+    <h1>เช็กสต็อก iTec</h1>
+    <p class="sub">ค้นหาสต็อกและราคาจากหน้า View Stock by Last Cost (คีย์ลัดทั่วเครื่อง: F9 หรือ Ctrl+Shift+F)</p>
+    <div class="glass itec-bar">
+      <div class="hd" style="margin-bottom:0">
+        <b>ค้นหาสินค้าใน iTec (View Stock)</b>
+        <div class="hd-acts">
+          <span id="itecStockStatusPill" class="itec-pill">กำลังตรวจสอบการเชื่อมต่อ…</span>
+          <button id="itecStockRefreshBtn" class="btn sm sec" type="button">รีเฟรชสถานะ</button>
+        </div>
+      </div>
+      <div class="itec-row">
+        <input id="itecStockQuery" type="text" placeholder="พิมพ์หรือวาง ชื่อสินค้าที่ต้องการเช็กสต็อกใน iTec…" autocomplete="off">
+        <button id="itecPasteStockBtn" class="btn sm sec" type="button">วาง &amp; เช็กสต็อก</button>
+        <button id="itecSearchStockBtn" class="btn sm" type="button">เช็กสต็อก iTec</button>
+      </div>
+      <div class="itec-opts">
+        <label>Branch: <input id="itecBranch" type="text" placeholder="เดิม" title="เว้นว่าง = ใช้สาขาเดิมใน iTec | ใส่เลขเช่น 1 เพื่อสลับสาขา"></label>
+        <div id="itecBranchPills" class="itec-chips">
+          <button type="button" class="itec-chip on" data-br="">สาขาเดิม</button>
+          <button type="button" class="itec-chip" data-br="1">คลัง 1 (นครนายก)</button>
+          <button type="button" class="itec-chip" data-br="0">ทุกสาขา (0)</button>
+        </div>
+        <label><input id="itecResetCat" type="checkbox" checked> รีเซ็ต Category = 0</label>
+        <span style="margin-left:auto;font-size:11.5px">คัดลอกชื่อสินค้าแล้วกด <b>F9</b> จากหน้าไหนก็ได้</span>
+      </div>
+      <div id="itecStockHistoryBox" class="itec-chips" style="display:none"></div>
+      <div class="itec-meta">
+        <span id="itecStockNote">แสดง สาขา • ชื่อสินค้า • จำนวน (Number) • Set Price • Min Price พร้อมปุ่มคัดลอกส่งลูกค้า</span>
+      </div>
+      <div id="itecStockBox" class="itec-info-box"></div>
+    </div>
+  </section>
+
+  <!-- หน้า 2: แดชบอร์ด -->
+  <section id="p-db" class="page">
+    <div id="dbh" class="dbh"></div>
+    <div class="dbt">
+      <button id="img" class="btn">บันทึกภาพ (ความละเอียดสูงสุด)</button>
+      <button id="imgMed" class="btn sec">ความละเอียดกลาง</button>
+      <button id="imgLow" class="btn sec">ความละเอียดต่ำ</button>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div id="dbTools" class="db-tools">
+      <div id="addBox" class="glass fold">
+        <button type="button" class="fold-hd" aria-expanded="false">
+          <span class="fl"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>เพิ่มสินค้าเอง</span></span>
+          <span class="fr"><span id="addCount" class="fold-badge">เพิ่มรายการ</span><svg class="fold-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+        </button>
+        <div class="fold-body">
+          <p class="sub" style="margin:0 0 10px;font-size:12.5px">เพิ่มรายการสินค้า ซีเรียล และระยะประกันด้วยตนเอง (แสดงบนแดชบอร์ด ข้อความ และภาพที่บันทึก)</p>
+          <div class="add-grid">
+            <input id="mName" type="text" placeholder="ชื่อสินค้า เช่น CPU AMD RYZEN 5 7500F">
+            <div class="add-grid-row">
+              <input id="mSn" type="text" placeholder="Serial Number (ไม่บังคับ)">
+              <select id="mWarr" aria-label="ระยะประกัน">
+                <option value="3Y" selected>ประกัน 3 ปี</option>
+                <option value="1Y">ประกัน 1 ปี</option>
+                <option value="2Y">ประกัน 2 ปี</option>
+                <option value="5Y">ประกัน 5 ปี</option>
+                <option value="7Y">ประกัน 7 ปี</option>
+                <option value="10Y">ประกัน 10 ปี</option>
+                <option value="LT">Lifetime (LT)</option>
+                <option value="6M">ประกัน 6 เดือน</option>
+                <option value="NONE">ไม่มีประกัน</option>
+              </select>
+              <button id="mAdd" class="btn sm">+ เพิ่ม</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="hideBox" class="glass fold">
+        <button type="button" class="fold-hd" aria-expanded="false">
+          <span class="fl"><svg viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19M1 1l22 22"/></svg><span>ซ่อนจากแดชบอร์ด</span></span>
+          <span class="fr"><span id="hideCount" class="fold-badge">1 คำ</span><svg class="fold-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+        </button>
+        <div class="fold-body">
+          <p class="sub" style="margin:0 0 10px;font-size:12.5px">สินค้าที่ชื่อมีคำเหล่านี้จะไม่แสดงบนแดชบอร์ดและภาพ (ข้อความที่คัดลอกยังมีครบ)</p>
+          <div class="addrow"><input id="hin" type="text" placeholder="เช่น USB WIFI, STICKER, PREMIUM"><button id="hadd" class="btn sm">เพิ่ม</button></div>
+          <div id="hchips" class="chips"></div>
+        </div>
+      </div>
+    </div>
+    <div class="ftabs" id="ftabs">
+      <button data-f="all" class="on">ทั้งหมด</button>
+      <button data-f="low">ใกล้หมด / หมดประกัน</button>
+      <button data-f="lt">Lifetime (LT)</button>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <!-- หน้า 3: ตั้งค่า -->
+  <section id="p-st" class="page">
+    <h1>ตั้งค่า</h1>
+    <div class="glass">
+      <div class="row"><span>ธีม</span>
+        <div class="seg" id="theme"><button data-v="auto">อัตโนมัติ</button><button data-v="light">สว่าง</button><button data-v="dark">มืด</button></div>
+      </div>
+      <div class="row"><span>ชื่อร้าน (แสดงบนกราฟฟิก)</span><input id="shop" type="text"></div>
+      <div class="row"><span>วันเริ่มประกัน (ว่าง = อ่านจากข้อความ)</span><input id="start" type="date"></div>
+      <div id="stg"></div>
+    </div>
+    <div class="glass">
+      <div class="hd"><b>One Click iTec (Windows Bridge)</b></div>
+      <div class="tg" id="itecAutoStartTg">
+        <span>เปิดทำงานอัตโนมัติพร้อม Windows (ซ่อนใน System Tray)</span>
+        <div class="sw"></div>
+      </div>
+    </div>
+    <div class="glass">
+      <div class="hd"><b>เปิด / ปิด หัวข้อหน้าแดชบอร์ด</b></div>
+      <p class="sub" style="margin:0 0 10px;font-size:12.5px">เลือกแสดงหรือซ่อนส่วนประกอบต่างๆ บนหน้าแดชบอร์ดและภาพที่บันทึก</p>
+      <div id="dbtg"></div>
+    </div>
+  </section>
+</main>
+
+<!-- แถบนำทางด้านล่าง / ด้านข้าง -->
+<nav class="dock">
+  <button data-p="p-in" class="on"><svg viewBox="0 0 24 24"><path d="M8 4h8l4 4v12H4V4h4zM8 12h8M8 16h5"/></svg><span>ดึงบิล</span></button>
+  <button data-p="p-stock"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg><span>เช็กสต็อก</span></button>
+  <button data-p="p-db"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>แดชบอร์ด</span></button>
+  <button data-p="p-st"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><span>ตั้งค่า</span></button>
+</nav>
+
+<!-- แจ้งเตือน & หน้าต่างพรีวิวรูปภาพสำหรับมือถือ -->
+<div id="toast"></div>
+<div id="imgModal" class="modal">
+  <img id="previewImg" alt="iCheck">
+  <div class="modal-bar">
+    <a id="dlLink" class="btn" style="text-decoration:none">ดาวน์โหลดไฟล์</a>
+    <button id="closeModal" class="btn" style="background:#3a3a3c">ปิด (หรือกดค้างที่รูปเพื่อบันทึก)</button>
+  </div>
+</div>
+
+<!-- หน้าต่างแก้ไขระยะประกันรายชิ้น -->
+<div id="editModal" class="modal">
+  <div class="edit-box">
+    <h3>แก้ไขข้อมูลการรับประกัน</h3>
+    <p id="editName"></p>
+    <div class="edit-field">
+      <label>ระยะเวลาประกัน</label>
+      <div class="wopts" id="wopts">
+        <button data-w="1Y">1 ปี</button>
+        <button data-w="2Y">2 ปี</button>
+        <button data-w="3Y">3 ปี</button>
+        <button data-w="5Y">5 ปี</button>
+        <button data-w="10Y">10 ปี</button>
+        <button data-w="LT">Lifetime (LT)</button>
+        <button data-w="6M">6 เดือน</button>
+        <button data-w="NONE">ไม่มีประกัน</button>
+        <button data-w="AUTO">ค่าเริ่มต้น</button>
+      </div>
+    </div>
+    <div class="edit-field">
+      <label>Serial Number (SN)</label>
+      <input id="editSn" type="text" placeholder="ระบุ SN (ถ้ามี)">
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+      <button id="editDel" class="btn sec" style="margin-right:auto;display:none;background:rgba(220,38,38,.14);color:#dc2626">ลบรายการนี้</button>
+      <button id="editCancel" class="btn sec">ยกเลิก</button>
+      <button id="editSave" class="btn">บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+
+// ค่าเริ่มต้นทั้งหมด (ตั้งธีมสว่างและปิดแอนิเมชันไว้เป็นค่าเริ่มต้นทุกครั้งที่เปิดครั้งแรก)
+const DEF = {
+  theme: 'light', be: false, anim: false, shop: 'iHAVECPU', start: '',
+  num: true, sn: true, nos: true, warr: true, dt: false,
+  dbBrand: true, dbStats: true, dbAddBox: true, dbHideBox: true, dbFilter: true, dbSn: true, dbSum: true,
+  dbCheckDate: true, dbSumNote: true,
+  src: '', src2: '', hide: ['USB WIFI'], overrides: {}, manualItems: []
+};
+
+let S = Object.assign({}, DEF);
+try { Object.assign(S, JSON.parse(localStorage.getItem('wx') || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem('wx', JSON.stringify(S)); } catch (e) {} };
+if (!Array.isArray(S.hide)) S.hide = ['USB WIFI'];
+if (!S.overrides || typeof S.overrides !== 'object') S.overrides = {};
+if (!Array.isArray(S.manualItems)) S.manualItems = [];
+
+let D = {items: [], start: null};
+let curFilter = 'all';
+let itemCopyMode = false;
+let editingKey = null;
+let editingManualId = null;
+let editingRawSn = '';
+let editingW = 'AUTO';
+let lastBlobUrl = null;
+let toastTimer = null;
+
+// ลำดับการจัดเรียงหมวดหมู่สินค้า & ไอคอน SVG ประจำหมวดหมู่
+const R = {CPU:1, MAINBOARD:2, 'VGA CARD':3, VGA:3, RAM:4, 'M.2':5, SSD:5, HDD:5, PSU:6, CASE:7, HEATSINK:8, 'LIQUID COOLER':8, 'WATER COOLING':8, COOLER:8, SOFTWARE:11, NETWORK:13};
+const PC_CATS = new Set(['CPU', 'MAINBOARD', 'VGA CARD', 'VGA', 'RAM', 'M.2', 'SSD', 'HDD', 'PSU', 'CASE', 'HEATSINK', 'LIQUID COOLER', 'WATER COOLING', 'COOLER']);
+const isPcPart = it => PC_CATS.has(it.cat) || /^(CPU|MAINBOARD|VGA|RAM|M\.2|SSD|HDD|PSU|POWER SUPPLY|CASE|HEATSINK|LIQUID COOLER|WATER COOLING|AIR COOLER)\b/i.test(it.name);
+const rank = it => R[it.cat] || ((it.cat === 'PREMIUM' || it.cat === 'RICE') ? 12 : (it.sn ? 10 : 14));
+
+const CAT_ICON = {
+  CPU: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 15h3M1 9h3M1 15h3"/></svg>',
+  MAINBOARD: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="6" height="6" rx="1"/><path d="M16 7v4M16 14v3M7 17h6"/></svg>',
+  'VGA CARD': '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="8" cy="12" r="3"/><circle cx="16" cy="12" r="3"/></svg>',
+  RAM: '<svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="10" rx="1.5"/><path d="M6 17v2M10 17v2M14 17v2M18 17v2M6 10v4M10 10v4M14 10v4M18 10v4"/></svg>',
+  'M.2': '<svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 11h4M15 11h2"/></svg>',
+  PSU: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M13 9l-3 3h4l-3 3"/></svg>',
+  CASE: '<svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="12" cy="7" r="1.5"/><path d="M9 14h6M9 17h6"/></svg>',
+  HEATSINK: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a4.5 4.5 0 0 1 4.5 4.5M21 12a4.5 4.5 0 0 1-4.5 4.5M12 21a4.5 4.5 0 0 1-4.5-4.5M3 12a4.5 4.5 0 0 1 4.5-4.5"/></svg>',
+  NETWORK: '<svg viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>',
+  DEFAULT: '<svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>'
+};
+
+function getCatIcon(cat) {
+  if (CAT_ICON[cat]) return CAT_ICON[cat];
+  if (cat === 'VGA') return CAT_ICON['VGA CARD'];
+  if (cat === 'SSD' || cat === 'HDD') return CAT_ICON['M.2'];
+  if (/COOLER|COOLING/.test(cat)) return CAT_ICON.HEATSINK;
+  return CAT_ICON.DEFAULT;
+}
+
+// ตรวจจับหมวดหมู่สินค้าอัตโนมัติสำหรับรายการที่เพิ่มเอง
+function detectCat(name) {
+  const n = name.toUpperCase();
+  if (/\b(CPU|RYZEN|CORE\s*I[3579]|ULTRA\s*[579])\b/.test(n)) return 'CPU';
+  if (/\b(MAINBOARD|MB|B650|B760|B850|Z790|Z890|X670|X870|H610|A520|A620)\b/.test(n)) return 'MAINBOARD';
+  if (/\b(VGA|RTX|GTX|RX\s*\d|GEFORCE|RADEON)\b/.test(n)) return 'VGA CARD';
+  if (/\b(RAM|DDR[45])\b/.test(n)) return 'RAM';
+  if (/\b(M\.2|SSD|NVME|HDD)\b/.test(n)) return 'M.2';
+  if (/\b(PSU|POWER\s*SUPPLY|80\+)\b/.test(n)) return 'PSU';
+  if (/\b(CASE|เคส)\b/.test(n)) return 'CASE';
+  if (/\b(COOLER|COOLING|HEATSINK|ชุดน้ำ)\b/.test(n)) return 'HEATSINK';
+  if (/\b(WIFI|WI-FI|NETWORK|ROUTER)\b/.test(n)) return 'NETWORK';
+  return '';
+}
+
+// แยกระยะเวลาประกันจากข้อความ เช่น 3Y, 6M, LT, LIFETIME, L/T
+function parseWStr(raw) {
+  if (!raw || raw === 'NONE') return null;
+  const v = raw.toUpperCase().replace(/\s/g, '');
+  if (/^(LT\.?|L\/T|LIFETIME)$/.test(v)) return {code: 'LT', lt: true, label: 'LT (Lifetime)'};
+  const m = v.match(/^(\d+)([YMD])$/);
+  if (!m) return null;
+  const n = parseInt(m[1]), u = m[2];
+  return {code: n + u, n, u, label: n + (u === 'Y' ? 'ปี' : u === 'M' ? 'เดือน' : 'วัน')};
+}
+
+function parseW(name, cat) {
+  const m = [...name.matchAll(/\(\s*(LIFETIME|L\/T|LT\.?|\d+\s*[YMD])\s*\)/gi)].pop();
+  if (m) return parseWStr(m[1]);
+  // หากเป็นหมวด RAM แต่ระบบ iTec ไม่ได้ใส่วงเล็บ (LT) ต่อท้าย ให้ถือเป็น LT อัตโนมัติ
+  if (cat === 'RAM' || /^RAM\b/i.test(name)) return {code: 'LT', lt: true, label: 'LT (Lifetime)'};
+  return null;
+}
+
+// คำนวณวันหมดประกัน (ตั้งเวลาเป็นสิ้นวัน 23:59:59 เพื่อความแม่นยำ)
+function endOf(s, w) {
+  if (!s || !w || w.lt) return null;
+  const y = s.getFullYear(), m = s.getMonth(), d = s.getDate();
+  return w.u === 'Y' ? new Date(y + w.n, m, d, 23, 59, 59)
+       : w.u === 'M' ? new Date(y, m + w.n, d, 23, 59, 59)
+       : new Date(y, m, d + w.n, 23, 59, 59);
+}
+
+// แปลงข้อความจากระบบ iTec
+function parse(t) {
+  const items = [];
+  let start = null;
+  const seen = {};
+  t.split(/\r\n|\r|\n/).forEach(l => {
+    const c = l.split('\t').map(x => x.trim().replace(/^"|"$/g, ''));
+    if (c.length >= 11 && c[10]) {
+      if (/^Non/i.test(c[10]) || !c[1]) return;
+      if (/^Product\s*\(Name\)$/i.test(c[1]) || /^Product\s*\(Code\)$/i.test(c[0])) return;
+      const rawSn = (!c[2] || /^NULL$/i.test(c[2])) ? '' : c[2];
+      const baseKey = c[1] + '::' + rawSn;
+      const seq = seen[baseKey] || 0;
+      seen[baseKey] = seq + 1;
+      const key = seq ? (baseKey + '::' + seq) : baseKey;
+      const ov = S.overrides[key];
+      const sn = (ov && ov.sn !== undefined) ? ov.sn : rawSn;
+      const cat = (c[9] || '').replace(/\s*\(ID.*$/, '').trim().toUpperCase();
+      const w = (ov && ov.w !== undefined) ? parseWStr(ov.w) : parseW(c[1], cat);
+      items.push({key, rawSn, name: c[1], sn, cat, w});
+    } else {
+      const m = l.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (m) {
+        let y = +m[3];
+        if (y > 2400) y -= 543;
+        start = new Date(y, +m[2] - 1, +m[1], 0, 0, 0);
+      }
+    }
+  });
+  S.manualItems.forEach(m => {
+    const cat = detectCat(m.name);
+    const w = m.wCode === 'AUTO' ? parseW(m.name, cat) : parseWStr(m.wCode);
+    items.push({key: m.id, id: m.id, manual: true, rawSn: m.sn || '', name: m.name, sn: m.sn || '', cat, w});
+  });
+  items.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'th'));
+  if (S.start) {
+    const [y, m, d] = S.start.split('-').map(Number);
+    start = new Date(y, m - 1, d, 0, 0, 0);
+  } else if (!start && S.manualItems.length) {
+    const td = new Date();
+    start = new Date(td.getFullYear(), td.getMonth(), td.getDate(), 0, 0, 0);
+  }
+  items.forEach(i => i.end = endOf(start, i.w));
+  return {items, start};
+}
+
+const fmt = d => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + (d.getFullYear() + (S.be ? 543 : 0));
+
+// สร้างข้อความผลลัพธ์
+function formatLine(it, i) {
+  let s = (S.num ? (i + 1) + '. ' : '') + it.name;
+  if (it.sn) { if (S.sn) s += ' | SN : ' + it.sn; } else if (S.nos) s += ' | No Serial';
+  if (S.warr && it.w) { s += ' | ประกัน ' + it.w.label; if (S.dt && it.end) s += ' (หมด ' + fmt(it.end) + ')'; }
+  return s;
+}
+
+function build(list) {
+  const arr = list || D.items;
+  return arr.map((it, i) => formatLine(it, i)).join('\n');
+}
+
+function renderOutList() {
+  const box = $('#outList');
+  if (!D.items.length) {
+    box.innerHTML = '<div class="empty" style="text-align:center;padding:20px">ยังไม่มีรายการสินค้าสำหรับคัดลอก</div>';
+    return;
+  }
+  box.innerHTML = D.items.map((it, i) => {
+    const line = formatLine(it, i);
+    return '<div class="out-row" data-i="' + i + '"><span class="otxt">' + esc(line) + '</span><button class="ocp" type="button">คัดลอก</button></div>';
+  }).join('');
+  box.querySelectorAll('.out-row').forEach(row => {
+    row.onclick = () => {
+      const idx = +row.dataset.i;
+      const line = formatLine(D.items[idx], idx);
+      copyText(line, 'คัดลอกรายการที่ ' + (idx + 1) + ' แล้ว');
+      row.classList.add('copied');
+      const btn = row.querySelector('.ocp');
+      btn.textContent = 'คัดลอกแล้ว ✓';
+      setTimeout(() => { row.classList.remove('copied'); btn.textContent = 'คัดลอก'; }, 1500);
+    };
+  });
+}
+
+// คำนวณระยะเวลาคงเหลือ
+function left(end) {
+  const a = new Date();
+  if (end <= a) return 'หมดประกันแล้ว';
+  let y = end.getFullYear() - a.getFullYear(), m = end.getMonth() - a.getMonth(), d = end.getDate() - a.getDate();
+  if (d < 0) { m--; d += new Date(end.getFullYear(), end.getMonth(), 0).getDate(); }
+  if (m < 0) { y--; m += 12; }
+  const p = [y && y + ' ปี', m && m + ' เดือน', d && d + ' วัน'].filter(Boolean).join(' ');
+  return 'เหลือ ' + (p || '1 วัน (วันสุดท้าย)');
+}
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ฟังก์ชันคัดลอกข้อความลง Clipboard (รองรับทั้งเบราว์เซอร์สมัยใหม่และ iframe)
+async function copyText(text, msg) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      throw new Error('no-clipboard');
+    }
+  } catch (e) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    } catch (err) {}
+  }
+  toast(msg || 'คัดลอกแล้ว');
+}
+
+function toast(t) {
+  const e = $('#toast'); e.textContent = t; e.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => e.classList.remove('on'), 1800);
+}
+
+function toggles(box, list) {
+  box.innerHTML = list.map(([k, n]) => '<div class="tg' + (S[k] ? ' on' : '') + '" data-k="' + k + '"><span>' + n + '</span><div class="sw"></div></div>').join('');
+  box.querySelectorAll('.tg').forEach(e => e.onclick = () => {
+    const k = e.dataset.k;
+    S[k] = !S[k]; e.classList.toggle('on'); save(); apply();
+    if (['num', 'sn', 'nos', 'warr', 'dt', 'be'].includes(k)) refresh();
+    else if (k.startsWith('db')) renderDash();
+  });
+}
+
+function apply() {
+  document.documentElement.dataset.theme = S.theme;
+  document.body.classList.toggle('noanim', !S.anim);
+  document.querySelectorAll('#theme button').forEach(b => b.classList.toggle('on', b.dataset.v === S.theme));
+}
+
+function count(el, to) {
+  if (!S.anim) { el.textContent = to; return; }
+  const t0 = performance.now();
+  (function f(t) { const k = Math.min(1, (t - t0) / 900); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0);
+}
+
+// กำหนดสีกราฟ % ประกันแบบไล่เฉดต่อเนื่อง เขียวมรกต (90-100%) → เขียวอมเหลือง (70%) → เหลืองอำพัน (52%) → ส้ม (32%) → แดง (0%)
+function lerpHex(stops, pct) {
+  const p = Math.max(0, Math.min(100, pct));
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [p0, h0] = stops[i], [p1, h1] = stops[i + 1];
+    if (p <= p1) {
+      const t = p1 === p0 ? 0 : (p - p0) / (p1 - p0);
+      const rgb = [1, 3, 5].map(o => Math.round(parseInt(h0.slice(o, o + 2), 16) + (parseInt(h1.slice(o, o + 2), 16) - parseInt(h0.slice(o, o + 2), 16)) * t));
+      return '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+
+const PCT_STOPS = {
+  c0: [[0, '#f87171'], [32, '#fb923c'], [52, '#fbbf24'], [70, '#a3e635'], [90, '#34d399'], [100, '#34d399']],
+  c1: [[0, '#dc2626'], [32, '#ea580c'], [52, '#d97706'], [70, '#65a30d'], [90, '#16a34a'], [100, '#16a34a']],
+  txL: [[0, '#dc2626'], [32, '#c2410c'], [52, '#b45309'], [70, '#4d7c0f'], [90, '#15803d'], [100, '#15803d']],
+  txD: [[0, '#f87171'], [32, '#fb923c'], [52, '#fbbf24'], [70, '#a3e635'], [90, '#4ade80'], [100, '#4ade80']]
+};
+
+function pctColor(pct, dark) {
+  return {
+    c0: lerpHex(PCT_STOPS.c0, pct),
+    c1: lerpHex(PCT_STOPS.c1, pct),
+    tx: lerpHex(dark ? PCT_STOPS.txD : PCT_STOPS.txL, pct)
+  };
+}
+
+// เปิดหน้าต่างแก้ไขรายชิ้น
+function openEdit(it) {
+  editingKey = it.key;
+  editingManualId = it.manual ? it.id : null;
+  editingRawSn = it.rawSn || '';
+  if (it.manual) {
+    const m = S.manualItems.find(x => x.id === it.id);
+    editingW = m ? m.wCode : 'AUTO';
+  } else {
+    const ov = S.overrides[it.key];
+    editingW = (ov && ov.w !== undefined) ? ov.w : 'AUTO';
+  }
+  $('#editName').textContent = it.name;
+  $('#editSn').value = it.sn || '';
+  $('#editDel').style.display = it.manual ? 'inline-block' : 'none';
+  document.querySelectorAll('#wopts button').forEach(b => b.classList.toggle('on', b.dataset.w === editingW));
+  $('#editModal').classList.add('on');
+}
+
+// แสดงผลหน้าแดชบอร์ด
+function renderDash() {
+  const W = D.items.filter(i => (i.w || isPcPart(i) || i.manual) && !S.hide.some(k => i.name.toLowerCase().includes(k.toLowerCase())));
+  const hasW = W.filter(i => i.w).length;
+  const LT = W.filter(i => i.w && i.w.lt).length;
+
+  $('#dbh').innerHTML = (S.dbBrand ? '<span class="brand">' + esc(S.shop) + '</span>' : '') +
+    '<h1>การรับประกันสินค้า</h1><p>' + (D.start ? 'เริ่มประกันวันที่ ' + fmt(D.start) : 'ยังไม่มีข้อมูล') + '</p>';
+
+  $('#stats').style.display = S.dbStats ? '' : 'none';
+  if (S.dbStats) {
+    $('#stats').innerHTML = [['มีประกัน', hasW], ['ประกันตามระยะเวลา', hasW - LT], ['Lifetime', LT]]
+      .map(x => '<div class="stat"><b>0</b><span>' + x[0] + '</span></div>').join('');
+    document.querySelectorAll('.stat b').forEach((b, i) => count(b, [hasW, hasW - LT, LT][i]));
+  }
+
+  $('#addBox').style.display = S.dbAddBox ? '' : 'none';
+  $('#hideBox').style.display = S.dbHideBox ? '' : 'none';
+  $('#dbTools').style.display = (S.dbAddBox || S.dbHideBox) ? '' : 'none';
+  $('#addCount').textContent = S.manualItems.length ? S.manualItems.length + ' รายการ' : 'เพิ่มรายการ';
+  $('#hideCount').textContent = S.hide.length ? S.hide.length + ' คำ' : 'ไม่ได้ซ่อน';
+  $('#ftabs').style.display = (W.length && S.dbFilter) ? 'flex' : 'none';
+  const activeFilter = S.dbFilter ? curFilter : 'all';
+  const dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+
+  const now = new Date();
+  let h = '', k = 0;
+  D.items.forEach((it, i) => {
+    if (!W.includes(it)) return;
+    const isLt = !!(it.w && it.w.lt);
+    const isExp = !!(it.w && !isLt && it.end && it.end <= now);
+    const daysLeft = (it.w && !isLt && it.end) ? Math.ceil((it.end - now) / 86400000) : 9999;
+    const isUrgent = !!(it.w && !isLt && !isExp && daysLeft <= 30);
+
+    // กรองตามแท็บที่เลือก
+    if (activeFilter === 'lt' && !isLt) return;
+    if (activeFilter === 'low' && !isExp && !isUrgent) return;
+
+    const d = (k++ * .07).toFixed(2) + 's';
+    let p = 100;
+    if (!it.w) p = 0;
+    else if (!isLt && D.start && it.end) {
+      const span = it.end - D.start;
+      p = span > 0 ? Math.max(2, Math.min(100, (it.end - now) / span * 100)) : 0;
+    }
+    const pct = !it.w ? 0 : isLt ? 100 : isExp ? 0 : Math.round(p);
+    const off = (213.6 * (1 - (pct ? p : 0) / 100)).toFixed(1);
+    const col = pctColor(pct, dark);
+    const c0 = col.c0, c1 = col.c1, cTx = col.tx;
+    const iconSvg = getCatIcon(it.cat);
+
+    let urgencyHtml = '';
+    if (isExp) urgencyHtml = '<span class="ubadge dead">หมดประกันแล้ว</span>';
+    else if (isUrgent) urgencyHtml = '<span class="ubadge warn">⚠️ ใกล้หมดประกัน</span>';
+
+    const tagHtml = it.w
+      ? '<button class="tag edit-hint" data-idx="' + i + '" title="แตะเพื่อแก้ไขระยะประกัน"><span>ประกัน ' + esc(it.w.label) + '</span><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>'
+      : '<button class="tag edit-hint unset" data-idx="' + i + '" title="แตะเพื่อกำหนดระยะประกัน"><span>ตั้งค่าประกัน</span><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>';
+
+    h += '<div class="card' + (isLt ? ' lt' : '') + (isExp ? ' exp' : '') + (it.w && pct < 20 && !isExp ? ' low' : '') + '" style="--d:' + d + ';--o:' + off + '"><div class="rw"><div class="ring"><svg viewBox="0 0 84 84"><defs><linearGradient id="g' + i + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c0 + '"/><stop offset="1" stop-color="' + c1 + '"/></linearGradient></defs><circle class="tr" cx="42" cy="42" r="34"/><circle class="p" style="stroke:url(#g' + i + ')" cx="42" cy="42" r="34"/></svg><div class="ct">' +
+      '<b style="color:' + (!it.w || isExp ? 'var(--sub)' : cTx) + '">' + (it.w ? pct + '%' : '?') + '</b><i>' + (!it.w ? 'ไม่ระบุ' : isLt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ') + '</i>' + '</div></div><div class="inf"><div class="t"><div class="n">' + iconSvg + '<span>' + (i + 1) +
+      '</span></div><div class="nm">' + esc(it.name) + '</div></div>' +
+      (S.dbSn && it.sn ? '<div class="sn" data-sn="' + esc(it.sn) + '" title="แตะเพื่อคัดลอก SN"><span>SN : ' + esc(it.sn) + '</span><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></div>' : '') +
+      '<div class="dts"><div><b>' + (D.start ? fmt(D.start) : '-') + '</b>เริ่ม</div><div><b>' + (!it.w ? '-' : isLt ? '∞ Lifetime' : it.end ? fmt(it.end) : '-') + '</b>สิ้นสุด</div></div>' +
+      (it.end ? '<div class="left" style="color:' + (isExp ? 'var(--sub)' : cTx) + '">' + left(it.end) + '</div>' : isLt ? '<div class="left note">จนกว่าสินค้าจะเลิกผลิต</div>' : !it.w ? '<div class="left note">แตะป้ายด้านล่างเพื่อกำหนดระยะประกัน</div>' : '') +
+      '<div class="tags">' + tagHtml + urgencyHtml + '</div></div></div></div>';
+  });
+
+  if (!W.length) {
+    $('#list').innerHTML = '<div class="glass plain"><div>ยังไม่มีข้อมูลสินค้าสำหรับแสดงผลบนแดชบอร์ด</div><div class="plain-acts"><button class="btn sm" onclick="go(\'p-in\')">ไปหน้าวางข้อมูล</button><button class="btn sm sec" onclick="loadDemo();go(\'p-db\')">ลองใส่ข้อมูลตัวอย่าง</button></div></div>';
+  } else if (!h) {
+    $('#list').innerHTML = '<div class="glass plain">ไม่พบรายการสินค้าในหมวดหมู่ที่เลือก</div>';
+  } else {
+    $('#list').innerHTML = h;
+  }
+
+  // ผูกเหตุการณ์คลิกคัดลอก SN และคลิกแก้ไขประกัน
+  $('#list').querySelectorAll('.sn').forEach(el => el.onclick = () => copyText(el.dataset.sn, 'คัดลอก SN: ' + el.dataset.sn));
+  $('#list').querySelectorAll('.tag[data-idx]').forEach(el => el.onclick = () => openEdit(D.items[+el.dataset.idx]));
+
+  $('#list').classList.remove('go');
+  void $('#list').offsetWidth;
+  requestAnimationFrame(() => $('#list').classList.add('go'));
+}
+
+// ข้อมูลตัวอย่าง (Demo Data) สำหรับทดสอบและสอนงาน
+function loadDemo() {
+  const sampleItems = [
+    '1\tCPU (ซีพียู) INTEL 1700 CORE I5-14400F 2.5GHz 10C 16T (3Y)\t3540291847261\t1\t1\t7,590\t7,590\t7,093\t7,590\tCPU (ID = 1)\tInventory Item\t24484 - 1\tFalse',
+    '2\tMAINBOARD (เมนบอร์ด)(1700) MSI PRO B760M-A WIFI DDR5 (3Y)\t601-7E06-010B2401001928\t1\t1\t5,490\t5,490\t5,130\t5,490\tMAINBOARD (ID = 2)\tInventory Item\t24484 - 1\tFalse',
+    '3\tVGA (การ์ดจอ) PALIT GEFORCE RTX 4060 INFINITY 2 8GB GDDR6 (3Y)\tB7240057792\t1\t1\t10,990\t10,990\t10,271\t10,990\tVGA CARD (ID = 4)\tInventory Item\t24484 - 1\tFalse',
+    '4\tRAM (แรม) LEXAR THOR DUAL 32GB (16x2) DDR5 6000MHz (LD5U16G60C38LG-RGD)\t838219D72606\t1\t1\t3,890\t3,890\t3,635\t3,890\tRAM (ID = 3)\tInventory Item\t24484 - 1\tFalse',
+    '5\tM.2 (เอสเอสดี) WD BLACK SN770 1TB PCIe/NVMe GEN4 (WDS100T3X0E) (5Y)\t20062024000135\t1\t1\t2,890\t2,890\t2,700\t2,890\tM.2 (ID = 6)\tInventory Item\t24484 - 1\tFalse',
+    '6\tPSU (อุปกรณ์จ่ายไฟ) CORSAIR RM750E 750W (80+ GOLD) (7Y)\tSNWUT60AUC3481877\t1\t1\t3,690\t3,690\t3,448\t3,690\tPSU (ID = 7)\tInventory Item\t24484 - 1\tFalse',
+    '7\tCASE (เคส) iHAVECPU IHC 03A (BLACK)(mATX) (1Y)\tL24A638A03MS0177\t1\t1\t1,490\t1,490\t1,392\t1,490\tCASE (ID = 5)\tInventory Item\t24484 - 1\tFalse'
+  ].join('\n');
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - 1);
+  d.setMonth(d.getMonth() - 2);
+  const dStr = String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+  $('#src').value = sampleItems;
+  $('#src2').value = 'เงินสด  36,030.00  วันที่ ' + dStr;
+  S.src = $('#src').value;
+  S.src2 = $('#src2').value;
+  S.start = ''; $('#start').value = '';
+  save(); refresh();
+  toast('ใส่ข้อมูลตัวอย่างแล้ว');
+}
+
+function refresh() {
+  D = parse($('#src').value + '\n' + $('#src2').value);
+  $('#stl').textContent = D.start ? 'วันเริ่มประกัน: ' + fmt(D.start) : 'ยังไม่พบวันที่ — วางข้อมูลวันที่ หรือกำหนดวันเริ่มในหน้าตั้งค่า';
+  $('#out').value = build();
+  if (itemCopyMode) renderOutList();
+  renderDash();
+}
+
+function go(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === id));
+  document.querySelectorAll('.dock button').forEach(b => b.classList.toggle('on', b.dataset.p === id));
+  if (id === 'p-db') renderDash();
+  scrollTo(0, 0);
+}
+
+function renderHide() {
+  const b = $('#hchips');
+  b.innerHTML = S.hide.map((k, i) => '<span class="chip">' + esc(k) + '<button data-i="' + i + '" aria-label="ลบ">×</button></span>').join('') || '<span class="empty">ยังไม่มีรายการที่ซ่อน</span>';
+  b.querySelectorAll('button').forEach(x => x.onclick = () => { S.hide.splice(+x.dataset.i, 1); save(); renderHide(); renderDash(); });
+}
+
+function addHide() {
+  const v = $('#hin').value.trim();
+  if (v && !S.hide.some(x => x.toLowerCase() === v.toLowerCase())) { S.hide.push(v); save(); renderHide(); renderDash(); }
+  $('#hin').value = '';
+}
+
+function addManual() {
+  const name = $('#mName').value.trim();
+  const sn = $('#mSn').value.trim();
+  const wCode = $('#mWarr').value;
+  if (!name) { $('#mName').focus(); return toast('กรุณากรอกชื่อสินค้า'); }
+  S.manualItems.push({
+    id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+    name, sn, wCode
+  });
+  $('#mName').value = '';
+  $('#mSn').value = '';
+  save(); refresh();
+  toast('เพิ่มรายการสินค้าแล้ว');
+}
+
+function splitGraphemes(str) {
+  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+    return [...new Intl.Segmenter('th', {granularity: 'grapheme'}).segment(str)].map(s => s.segment);
+  }
+  return Array.from(str);
+}
+
+function wrapT(c, text, maxW, maxL) {
+  const words = text.split(/\s+/).filter(Boolean);
+  const out = [];
+  let line = '';
+  for (let wi = 0; wi < words.length; wi++) {
+    const word = words[wi];
+    const test = line ? line + ' ' + word : word;
+    if (c.measureText(test).width <= maxW) {
+      line = test;
+    } else if (line) {
+      if (out.length === maxL - 1) {
+        const gr = splitGraphemes(line);
+        while (gr.length > 1 && c.measureText(gr.join('') + '…').width > maxW) gr.pop();
+        out.push(gr.join('').trimEnd() + '…');
+        return out;
+      }
+      out.push(line);
+      line = word;
+      if (c.measureText(line).width > maxW) {
+        const gr = splitGraphemes(line);
+        let cur = '';
+        for (const ch of gr) {
+          if (c.measureText(cur + ch).width > maxW && cur) {
+            if (out.length === maxL - 1) { out.push(cur.slice(0, -1) + '…'); return out; }
+            out.push(cur); cur = ch;
+          } else cur += ch;
+        }
+        line = cur;
+      }
+    } else {
+      const gr = splitGraphemes(word);
+      let cur = '';
+      for (const ch of gr) {
+        if (c.measureText(cur + ch).width > maxW && cur) {
+          if (out.length === maxL - 1) { out.push(cur.slice(0, -1) + '…'); return out; }
+          out.push(cur); cur = ch;
+        } else cur += ch;
+      }
+      line = cur;
+    }
+  }
+  if (line) out.push(line);
+  return out.slice(0, maxL);
+}
+
+// วาดเส้นทางสี่เหลี่ยมมุมมนบน Canvas
+function rr(c, x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  c.beginPath();
+  c.moveTo(x + rad, y);
+  c.arcTo(x + w, y, x + w, y + h, rad);
+  c.arcTo(x + w, y + h, x, y + h, rad);
+  c.arcTo(x, y + h, x, y, rad);
+  c.arcTo(x, y, x + w, y, rad);
+  c.closePath();
+}
+
+async function saveImage(quality = 'high') {
+  const V = D.items.map((it, i) => [it, i]).filter(([it]) => it.w && !S.hide.some(k => it.name.toLowerCase().includes(k.toLowerCase())));
+  if (!V.length) return toast('ยังไม่มีสินค้าที่มีประกันสำหรับบันทึกเป็นภาพ');
+  const qLabel = quality === 'high' ? 'ความละเอียดสูงสุด' : quality === 'med' ? 'ความละเอียดกลาง' : 'ความละเอียดต่ำ';
+  toast('กำลังสร้างภาพ (' + qLabel + ')…');
+  try { await document.fonts.ready; } catch (e) {}
+
+  const dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const P = dark
+    ? {bg: '#09090a', card: 'rgba(46,46,50,.92)', tx: '#f5f5f7', sub: '#98989d', ln: 'rgba(255,255,255,.11)', div: 'rgba(255,255,255,.08)', pill: 'rgba(255,255,255,.09)', trk: 'rgba(255,255,255,.13)', statBg: 'rgba(255,255,255,.06)', b1: '120,120,130,.28', b2: '159,29,38,.38'}
+    : {bg: '#efeff2', card: 'rgba(255,255,255,.97)', tx: '#1d1d1f', sub: '#6e6e73', ln: 'rgba(0,0,0,.13)', div: 'rgba(0,0,0,.09)', pill: 'rgba(0,0,0,.06)', trk: 'rgba(0,0,0,.09)', statBg: 'rgba(0,0,0,.045)', b1: '155,155,168,.36', b2: '210,58,69,.18'};
+
+  // Smart Grid: หากมีสินค้าเกิน 6 ชิ้น ปรับเป็น 2 คอลัมน์อัตโนมัติ
+  const showSum = !!S.dbSum;
+  const COLS = V.length > 6 ? 2 : 1;
+  const isOdd2Col = showSum && COLS === 2 && V.length % 2 === 1;
+  const ROWS = Math.ceil(V.length / COLS);
+  const CW = 960, CH = 224, GAP = 22, PAD = 40, HEAD = S.dbBrand ? 190 : 164, SUM_H = 196;
+  const W = PAD * 2 + COLS * CW + (COLS - 1) * GAP;
+  const cardsBottom = HEAD + ROWS * (CH + GAP);
+  const H = !showSum ? (cardsBottom + 20) : isOdd2Col ? (cardsBottom + 20) : (cardsBottom + SUM_H + 34);
+
+  // ปรับสเกลและรูปแบบไฟล์ตามความละเอียดที่เลือก (จำกัดไม่เกิน 16MP เพื่อรองรับ iOS Safari)
+  const maxSc = Math.min(2.5, 16000 / Math.max(W, H), Math.sqrt(1.6e7 / (W * H)));
+  let sc, mime, jpgQ, ext;
+  if (quality === 'high') {
+    sc = Math.max(1, maxSc);
+    mime = 'image/png'; jpgQ = 1; ext = 'png';
+  } else if (quality === 'med') {
+    sc = Math.min(maxSc, COLS === 2 ? 0.95 : 1.15);
+    mime = 'image/jpeg'; jpgQ = 0.88; ext = 'jpg';
+  } else {
+    sc = Math.min(maxSc, COLS === 2 ? 0.62 : 0.78);
+    mime = 'image/jpeg'; jpgQ = 0.76; ext = 'jpg';
+  }
+
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(W * sc); cv.height = Math.round(H * sc);
+  const c = cv.getContext('2d'); c.scale(cv.width / W, cv.height / H);
+
+  const F = '"LINE Seed Sans TH","SF Pro Display","SF Pro Text","Sukhumvit Set",-apple-system,"Segoe UI",system-ui,sans-serif';
+  const font = (w, z) => { c.font = w + ' ' + z + 'px ' + F; };
+  c.fillStyle = P.bg; c.fillRect(0, 0, W, H);
+
+  const blob = (x, y, r, col) => {
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(' + col + ')');
+    g.addColorStop(1, 'rgba(' + col.split(',').slice(0, 3).join(',') + ',0)');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+  };
+  blob(100, 80, 720, P.b1); blob(W - 60, H * .35, 720, P.b2); blob(W * .3, H - 160, 740, P.b1);
+
+  const now = new Date();
+  c.textBaseline = 'alphabetic'; c.textAlign = 'left';
+  if (S.dbBrand) {
+    c.fillStyle = '#d23a45'; font(700, 20); c.fillText(String(S.shop || '').toUpperCase(), PAD + 6, 64);
+  }
+  const titleY = S.dbBrand ? 120 : 94;
+  const subY = S.dbBrand ? 158 : 132;
+  c.fillStyle = P.tx; font(700, 46); c.fillText('การรับประกันสินค้า', PAD + 6, titleY);
+  c.fillStyle = P.sub; font(400, 22);
+  c.fillText((D.start ? 'เริ่มประกันวันที่ ' + fmt(D.start) + ' • ' : '') + V.length + ' รายการ', PAD + 6, subY, W - 460);
+
+  // ป้ายกรอบมน (Pill Badge) วันที่ตรวจสอบสถานะมุมขวาบน
+  if (S.dbCheckDate) {
+    const checkTxt = 'ตรวจสอบสถานะ ณ วันที่ ' + fmt(now);
+    font(500, 18);
+    const cwPill = c.measureText(checkTxt).width + 34;
+    const pillY = S.dbBrand ? 130 : 104;
+    rr(c, W - PAD - cwPill, pillY, cwPill, 38, 19);
+    c.fillStyle = P.pill; c.fill();
+    c.strokeStyle = P.ln; c.lineWidth = 1.5; c.stroke();
+    c.fillStyle = P.sub; c.textAlign = 'center';
+    c.fillText(checkTxt, W - PAD - cwPill / 2, pillY + 25);
+    c.textAlign = 'left';
+  }
+
+  let timedCnt = 0, ltCnt = 0, expCnt = 0;
+  V.forEach(([it, i], k) => {
+    const colIdx = k % COLS, rowIdx = Math.floor(k / COLS);
+    const x = PAD + colIdx * (CW + GAP), y = HEAD + rowIdx * (CH + GAP), w = CW;
+    const isExp = !it.w.lt && it.end && it.end <= now;
+    const daysLeft = (!it.w.lt && it.end) ? Math.ceil((it.end - now) / 86400000) : 9999;
+    const isUrgent = !it.w.lt && !isExp && daysLeft <= 30;
+    if (it.w.lt) ltCnt++;
+    else if (isExp) expCnt++;
+    else timedCnt++;
+
+    let p = 100;
+    if (!it.w.lt && D.start && it.end) {
+      const span = it.end - D.start;
+      p = span > 0 ? Math.max(2, Math.min(100, (it.end - now) / span * 100)) : 0;
+    }
+    const pct = it.w.lt ? 100 : isExp ? 0 : Math.round(p);
+    const col = pctColor(pct, dark);
+    const c0 = col.c0, c1 = col.c1, cTx = col.tx;
+
+    c.save();
+    if (isExp) c.globalAlpha = 0.72;
+    c.shadowColor = dark ? 'rgba(0,0,0,.28)' : 'rgba(0,0,0,.14)'; c.shadowBlur = 28; c.shadowOffsetY = 10;
+    rr(c, x, y, w, CH, 34); c.fillStyle = P.card; c.fill(); c.restore();
+    rr(c, x, y, w, CH, 34); c.lineWidth = 2; c.strokeStyle = P.ln; c.stroke();
+
+    // วงแหวนแบบเพรียวบาง (Sleek Ring)
+    const cx = x + 106, cy = y + CH / 2, rad = 56;
+    c.lineWidth = 12; c.lineCap = 'butt'; c.strokeStyle = P.trk;
+    c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.stroke();
+    const frac = pct ? p / 100 : 0;
+    if (frac > 0) {
+      const g = c.createLinearGradient(cx - rad, cy - rad, cx + rad, cy + rad);
+      g.addColorStop(0, c0); g.addColorStop(1, c1);
+      c.save(); c.strokeStyle = g; c.lineCap = 'round'; c.shadowColor = c1; c.shadowBlur = 10;
+      c.beginPath(); c.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); c.stroke(); c.restore();
+    }
+
+    c.textAlign = 'center'; c.fillStyle = isExp ? P.sub : cTx; font(700, 30); c.fillText(pct + '%', cx, cy + 5);
+    c.fillStyle = P.sub; font(500, 16); c.fillText(it.w.lt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ', cx, cy + 28);
+    c.textAlign = 'left';
+
+    // โซนข้อความด้านขวาของการ์ด
+    const x0 = x + 196;
+    const showSn = S.dbSn && it.sn;
+    font(600, 23);
+    const lines = wrapT(c, it.name, w - 236 - 42, 2);
+    let cur = 24; const nb = cur; cur += (lines.length - 1) * 30;
+    let snb = 0; if (showSn) { cur += 28; snb = cur; }
+    cur += 16; const divY = cur;
+    cur += 24; const lb = cur;
+    cur += 26; const vb = cur;
+    cur += 28; const eb = cur;
+    const t = y + (CH - (eb + 4)) / 2;
+
+    const g2 = c.createLinearGradient(x0, t, x0 + 32, t + 32); g2.addColorStop(0, '#3a3a3c'); g2.addColorStop(1, '#000');
+    rr(c, x0, t + 1, 32, 32, 10); c.fillStyle = g2; c.fill();
+    c.fillStyle = '#fff'; font(700, 16); c.textAlign = 'center'; c.fillText(String(i + 1), x0 + 16, t + 23); c.textAlign = 'left';
+
+    c.fillStyle = P.tx; font(600, 23); lines.forEach((l, n) => c.fillText(l, x0 + 44, t + nb + n * 30));
+    if (showSn) { c.fillStyle = P.sub; font(400, 18); c.fillText('SN : ' + it.sn, x0 + 44, t + snb, w - 280); }
+
+    // เส้นคั่นบางๆ แบ่งโซนชื่อสินค้ากับโซนวันที่ประกัน
+    c.strokeStyle = P.div; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(x0, t + divY); c.lineTo(x + w - 28, t + divY); c.stroke();
+
+    // โซนวันที่เริ่ม-สิ้นสุด และระยะเวลาคงเหลือ
+    c.fillStyle = P.sub; font(500, 15); c.fillText('เริ่มประกัน', x0, t + lb); c.fillText('สิ้นสุด', x0 + 215, t + lb);
+    c.fillStyle = P.tx; font(600, 21); c.fillText(D.start ? fmt(D.start) : '-', x0, t + vb); c.fillText(it.w.lt ? '∞ Lifetime' : it.end ? fmt(it.end) : '-', x0 + 215, t + vb);
+
+    if (it.end) { c.fillStyle = isExp ? P.sub : cTx; font(600, 18); c.fillText(left(it.end), x0, t + eb); }
+    else if (it.w.lt) { c.fillStyle = P.sub; font(500, 17); c.fillText('จนกว่าสินค้าจะเลิกผลิต', x0, t + eb); }
+
+    font(700, 18); const label = 'ประกัน ' + it.w.label, pw = c.measureText(label).width + 32;
+    const px = x + w - 28 - pw;
+    const tagY = (isExp || isUrgent) ? (t + vb - 32) : (t + vb - 28);
+    const g3 = c.createLinearGradient(px, tagY, px + pw, tagY + 36);
+    if (isExp) {
+      g3.addColorStop(0, dark ? '#52525b' : '#27272a');
+      g3.addColorStop(1, dark ? '#71717a' : '#52525b');
+    } else {
+      g3.addColorStop(0, '#9f1d26');
+      g3.addColorStop(1, '#d23a45');
+    }
+    rr(c, px, tagY, pw, 36, 18); c.fillStyle = g3; c.fill();
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(label, px + pw / 2, tagY + 24);
+    if (isExp || isUrgent) {
+      font(700, 15);
+      const uTxt = isExp ? 'หมดประกันแล้ว' : 'ใกล้หมดประกัน';
+      const uw = c.measureText(uTxt).width + 24;
+      const uy = t + eb - 18;
+      rr(c, x + w - 28 - uw, uy, uw, 26, 13);
+      c.fillStyle = isExp ? 'rgba(127,127,127,.22)' : 'rgba(245,158,11,.22)';
+      c.fill();
+      c.fillStyle = isExp ? P.sub : '#d97706';
+      c.fillText(uTxt, x + w - 28 - uw / 2, uy + 18);
+    }
+    c.textAlign = 'left';
+  });
+
+  // วาดการ์ด "สรุปสถานะการรับประกัน" (หากเปิดใช้งานในหน้าตั้งค่า)
+  if (showSum) {
+    const sx = isOdd2Col ? (PAD + CW + GAP) : PAD;
+    const sy = isOdd2Col ? (HEAD + (ROWS - 1) * (CH + GAP)) : cardsBottom;
+    const sw = isOdd2Col ? CW : (W - PAD * 2);
+    const sh = isOdd2Col ? CH : SUM_H;
+
+    c.save();
+    c.shadowColor = dark ? 'rgba(0,0,0,.28)' : 'rgba(0,0,0,.14)'; c.shadowBlur = 28; c.shadowOffsetY = 10;
+    rr(c, sx, sy, sw, sh, 34); c.fillStyle = P.card; c.fill(); c.restore();
+    rr(c, sx, sy, sw, sh, 34); c.lineWidth = 2; c.strokeStyle = P.ln; c.stroke();
+
+    c.fillStyle = P.tx; font(700, 22); c.fillText('สรุปสถานะการรับประกัน', sx + 34, sy + 46);
+    if (S.dbBrand) {
+      c.fillStyle = '#d23a45'; font(700, 18); c.textAlign = 'right';
+      c.fillText(String(S.shop || '').toUpperCase(), sx + sw - 34, sy + 46);
+      c.textAlign = 'left';
+    }
+
+    const itemsSum = [
+      {lbl: 'ประกันตามระยะเวลา', val: timedCnt, col: dark ? '#4ade80' : '#15803d'},
+      {lbl: 'Lifetime (LT)', val: ltCnt, col: '#d23a45'},
+      {lbl: 'หมดประกันแล้ว', val: expCnt, col: expCnt > 0 ? (dark ? '#f87171' : '#b91c1c') : P.sub}
+    ];
+    const boxGap = 16;
+    const bw = (sw - 68 - boxGap * 2) / 3;
+    const bh = S.dbSumNote ? (sh - 110) : (sh - 86);
+    itemsSum.forEach((st, idx) => {
+      const bx = sx + 34 + idx * (bw + boxGap), by = sy + 64;
+      rr(c, bx, by, bw, bh, 18); c.fillStyle = P.statBg; c.fill();
+      c.textAlign = 'center';
+      c.fillStyle = st.col; font(700, 34); c.fillText(String(st.val), bx + bw / 2, by + bh / 2 + 4);
+      c.fillStyle = P.sub; font(500, 16); c.fillText(st.lbl, bx + bw / 2, by + bh - (S.dbSumNote ? 16 : 22));
+    });
+    c.textAlign = 'left';
+    if (S.dbSumNote) {
+      c.fillStyle = P.sub; font(400, 15.5);
+      c.fillText('ข้อมูลคำนวณ ณ วันที่ ' + fmt(now) + ' • เงื่อนไขการรับประกันเป็นไปตามที่บริษัทฯ กำหนด', sx + 34, sy + sh - 18, sw - 68);
+    }
+  }
+
+  cv.toBlob(b => {
+    if (!b) return toast('สร้างภาพไม่สำเร็จ');
+    if (lastBlobUrl) { try { URL.revokeObjectURL(lastBlobUrl); } catch (e) {} }
+    const url = URL.createObjectURL(b);
+    lastBlobUrl = url;
+    const d = new Date(), ds = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    const qTag = quality === 'high' ? 'hd' : quality;
+    const fname = 'iCheck-' + ds + '-' + qTag + '.' + ext;
+
+    // เปิด Modal พรีวิวรูปภาพ (รองรับทั้งมือถือ / LINE / คอมพิวเตอร์)
+    $('#previewImg').src = url;
+    $('#dlLink').href = url;
+    $('#dlLink').download = fname;
+    $('#imgModal').classList.add('on');
+
+    const sz = b.size >= 1048576 ? (b.size / 1048576).toFixed(2) + ' MB' : Math.round(b.size / 1024) + ' KB';
+    toast('สร้างภาพแล้ว ' + cv.width + '×' + cv.height + ' px (' + sz + ')');
+  }, mime, jpgQ);
+}
+
+// เริ่มต้นระบบและผูกเหตุการณ์ทั้งหมด
+toggles($('#tg'), [['num', 'ลำดับเลข'], ['sn', 'SN'], ['nos', 'No Serial'], ['warr', 'ข้อมูลประกัน'], ['dt', 'วันหมดประกัน']]);
+toggles($('#stg'), [['be', 'ปี พ.ศ.'], ['anim', 'แอนิเมชัน']]);
+toggles($('#dbtg'), [
+  ['dbBrand', 'ชื่อร้าน (Brand)'],
+  ['dbStats', 'การ์ดสถิติรวม'],
+  ['dbAddBox', 'กล่องเพิ่มสินค้าเอง'],
+  ['dbHideBox', 'กล่องซ่อนสินค้า'],
+  ['dbFilter', 'แท็บตัวกรองสถานะ'],
+  ['dbSn', 'เลข SN บนการ์ด'],
+  ['dbSum', 'การ์ดสรุปบนภาพ'],
+  ['dbCheckDate', 'วันที่ตรวจสอบบนภาพ'],
+  ['dbSumNote', 'หมายเหตุท้ายการ์ดสรุป']
+]);
+
+$('#src').value = S.src || '';
+$('#src2').value = S.src2 || '';
+$('#shop').value = S.shop;
+$('#start').value = S.start;
+
+$('#src').oninput = () => { S.src = $('#src').value; save(); refresh(); };
+$('#src2').oninput = () => { S.src2 = $('#src2').value; save(); refresh(); };
+$('#hadd').onclick = addHide;
+$('#hin').onkeydown = e => { if (e.key === 'Enter') addHide(); };
+$('#mAdd').onclick = addManual;
+$('#mName').onkeydown = e => { if (e.key === 'Enter') addManual(); };
+$('#mSn').onkeydown = e => { if (e.key === 'Enter') addManual(); };
+$('#img').onclick = () => saveImage('high');
+$('#imgMed').onclick = () => saveImage('med');
+$('#imgLow').onclick = () => saveImage('low');
+$('#closeModal').onclick = () => $('#imgModal').classList.remove('on');
+$('#imgModal').onclick = e => { if (e.target === $('#imgModal')) $('#imgModal').classList.remove('on'); };
+// ปุ่มล้างข้อมูล (ล้างวันที่กำหนดเอง การแก้ไขรายชิ้น และสินค้าที่เพิ่มเองด้วย)
+$('#clr').onclick = () => {
+  $('#src').value = ''; S.src = '';
+  $('#src2').value = ''; S.src2 = '';
+  $('#start').value = ''; S.start = '';
+  S.overrides = {};
+  S.manualItems = [];
+  save(); refresh();
+  toast('ล้างข้อมูลทั้งหมดแล้ว');
+};
+
+// ปุ่มวางข้อมูล (1-Tap Paste) และ ข้อมูลตัวอย่าง (Demo)
+$('#paste').onclick = async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text) return toast('ไม่พบข้อความในคลิปบอร์ด');
+    $('#src').value = text;
+    S.src = text;
+    save(); refresh();
+    toast('วางข้อมูลเรียบร้อยแล้ว');
+  } catch (e) {
+    $('#src').focus();
+    toast('กรุณากดค้างในช่องแล้วเลือก "วาง"');
+  }
+};
+$('#demo').onclick = loadDemo;
+
+// ปุ่มสลับโหมดคัดลอกรายชิ้น / คัดลอกเฉพาะคอมประกอบ / คัดลอกทั้งหมด
+$('#modeBtn').onclick = () => {
+  itemCopyMode = !itemCopyMode;
+  $('#modeBtn').classList.toggle('on', itemCopyMode);
+  $('#modeBtn').textContent = itemCopyMode ? 'กลับไปดูข้อความรวม' : 'คัดลอกรายชิ้น';
+  $('#out').style.display = itemCopyMode ? 'none' : 'block';
+  $('#outList').classList.toggle('on', itemCopyMode);
+  if (itemCopyMode) renderOutList();
+};
+
+$('#cpPc').onclick = () => {
+  const pcItems = D.items.filter(isPcPart);
+  if (!pcItems.length) return toast('ไม่พบรายการชิ้นส่วนคอมประกอบ');
+  copyText(build(pcItems), 'คัดลอกเฉพาะคอมประกอบ (' + pcItems.length + ' รายการ) แล้ว');
+};
+
+$('#cp').onclick = () => {
+  const v = $('#out').value; if (!v) return toast('ยังไม่มีข้อความ');
+  copyText(v, 'คัดลอกข้อความทั้งหมดแล้ว');
+};
+
+// ตัวกรองสถานะบนแดชบอร์ด
+document.querySelectorAll('#ftabs button').forEach(b => b.onclick = () => {
+  curFilter = b.dataset.f;
+  document.querySelectorAll('#ftabs button').forEach(x => x.classList.toggle('on', x === b));
+  renderDash();
+});
+
+// พับเปิด-ปิดกล่องเครื่องมือบนแดชบอร์ด
+document.querySelectorAll('.fold-hd').forEach(btn => btn.onclick = () => {
+  const box = btn.closest('.fold');
+  const open = box.classList.toggle('open');
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+
+// หน้าต่างแก้ไขระยะประกันรายชิ้น
+document.querySelectorAll('#wopts button').forEach(b => b.onclick = () => {
+  editingW = b.dataset.w;
+  document.querySelectorAll('#wopts button').forEach(x => x.classList.toggle('on', x === b));
+});
+$('#editCancel').onclick = () => $('#editModal').classList.remove('on');
+$('#editModal').onclick = e => { if (e.target === $('#editModal')) $('#editModal').classList.remove('on'); };
+$('#editSave').onclick = () => {
+  if (!editingKey) return;
+  const newSn = $('#editSn').value.trim();
+  if (editingManualId) {
+    const m = S.manualItems.find(x => x.id === editingManualId);
+    if (m) { m.sn = newSn; m.wCode = editingW; }
+  } else {
+    const snChanged = newSn !== editingRawSn;
+    if (editingW === 'AUTO' && !snChanged) {
+      delete S.overrides[editingKey];
+    } else {
+      S.overrides[editingKey] = {};
+      if (editingW !== 'AUTO') S.overrides[editingKey].w = editingW;
+      if (snChanged) S.overrides[editingKey].sn = newSn;
+    }
+  }
+  save(); refresh();
+  $('#editModal').classList.remove('on');
+  toast('บันทึกการแก้ไขแล้ว');
+};
+$('#editDel').onclick = () => {
+  if (!editingManualId) return;
+  S.manualItems = S.manualItems.filter(x => x.id !== editingManualId);
+  save(); refresh();
+  $('#editModal').classList.remove('on');
+  toast('ลบรายการสินค้าแล้ว');
+};
+
+$('#shop').oninput = e => { S.shop = e.target.value; save(); renderDash(); };
+$('#start').onchange = e => { S.start = e.target.value; save(); refresh(); };
+document.querySelectorAll('#theme button').forEach(b => b.onclick = () => { S.theme = b.dataset.v; save(); apply(); renderDash(); });
+document.querySelectorAll('.dock button').forEach(b => b.onclick = () => go(b.dataset.p));
+
+renderHide(); apply(); refresh();
+
+// ==================== เชื่อมต่อ Local Bridge ของ One Click iTec ====================
+(() => {
+  const API_BASE = location.protocol.startsWith('http') ? '' : 'http://127.0.0.1:18999';
+  const pill = $('#itecStatusPill');
+  const stockPill = $('#itecStockStatusPill');
+  const note = $('#itecResultNote');
+  const stockNote = $('#itecStockNote');
+  const qInput = $('#itecQuery');
+  const stockQInput = $('#itecStockQuery');
+  const branchInput = $('#itecBranch');
+  const resetCatInput = $('#itecResetCat');
+  const billsBox = $('#itecBillsBox');
+  const billInfoBox = $('#itecBillInfoBox');
+  const stockBox = $('#itecStockBox');
+  const historyBox = $('#itecHistoryBox');
+  const stockHistoryBox = $('#itecStockHistoryBox');
+  const fetchBtn = $('#itecFetchBillBtn');
+  const pasteBtn = $('#itecPasteBillBtn');
+  const stockBtn = $('#itecSearchStockBtn');
+  const pasteStockBtn = $('#itecPasteStockBtn');
+  const refBtn = $('#itecRefreshBtn');
+  const stockRefBtn = $('#itecStockRefreshBtn');
+  if (!pill || !qInput) return;
+
+  const HIST_KEY = 'itecRecentQueries';
+  const STOCK_HIST_KEY = 'itecRecentStockQueries';
+  let recentQueries = [];
+  let recentStockQueries = [];
+  let lastAutoBillSeq = 0;
+  let lastAutoStockSeq = 0;
+  let lastBillQuery = '';
+  try { recentQueries = JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); } catch (_) {}
+  try { recentStockQueries = JSON.parse(localStorage.getItem(STOCK_HIST_KEY) || '[]'); } catch (_) {}
+  if (!Array.isArray(recentQueries)) recentQueries = [];
+  if (!Array.isArray(recentStockQueries)) recentStockQueries = [];
+
+  function saveRecentStockQuery(q) {
+    const clean = String(q || '').trim();
+    if (!clean) return;
+    recentStockQueries = [clean, ...recentStockQueries.filter(x => x !== clean)].slice(0, 8);
+    try { localStorage.setItem(STOCK_HIST_KEY, JSON.stringify(recentStockQueries)); } catch (_) {}
+    renderStockHistory();
+  }
+
+  function renderStockHistory() {
+    if (!stockHistoryBox) return;
+    if (!recentStockQueries.length) {
+      stockHistoryBox.style.display = 'none';
+      return;
+    }
+    stockHistoryBox.style.display = 'flex';
+    stockHistoryBox.innerHTML = '<span style="font-size:11.5px;color:var(--sub);font-weight:600">ค้นสต็อกล่าสุด:</span>' +
+      recentStockQueries.map(q =>
+        '<button type="button" class="itec-chip" data-sq="' + esc(q) + '" title="' + esc(q) + '">' + esc(q.length > 26 ? (q.slice(0, 25) + '…') : q) + '</button>'
+      ).join('');
+    stockHistoryBox.querySelectorAll('button[data-sq]').forEach(btn => {
+      btn.onclick = () => runSearchStock(btn.dataset.sq);
+    });
+  }
+
+  function renderBillInfo(bill) {
+    if (!billInfoBox) return;
+    if (!bill) {
+      billInfoBox.classList.remove('on');
+      billInfoBox.innerHTML = '';
+      return;
+    }
+    const copyLines = [
+      bill.branch ? ('สาขา: ' + bill.branch) : '',
+      bill.docNo ? ('เลขที่บิล (DocNo): ' + bill.docNo) : '',
+      bill.docDate ? ('วันที่ (DocDate): ' + bill.docDate) : '',
+      bill.customerCode ? ('รหัสลูกค้า (Customer Code): ' + bill.customerCode) : '',
+      bill.customerName ? ('ชื่อลูกค้า (Customer Name): ' + bill.customerName) : ''
+    ].filter(Boolean).join('\n');
+
+    const fields = [
+      { label: 'สาขา (Branch Name)', val: bill.branch || '' },
+      { label: 'เลขที่บิล (DocNo)', val: bill.docNo || '' },
+      { label: 'วันที่ (DocDate)', val: bill.docDate || '' },
+      { label: 'รหัสลูกค้า (Customer Code)', val: bill.customerCode || '' },
+      { label: 'ชื่อลูกค้า (Customer Name)', val: bill.customerName || '' }
+    ];
+
+    billInfoBox.classList.add('on');
+    billInfoBox.innerHTML =
+      '<div class="itec-info-hd"><span>ข้อมูลบิลที่ดึงจาก iTec (คลิกทีละช่องเพื่อคัดลอกได้)</span><button type="button" id="itecCopyBillInfoBtn" class="btn sm">คัดลอกทั้งหมด</button></div>' +
+      '<div class="itec-info-grid">' +
+      fields.map((f, idx) =>
+        '<button type="button" class="kv" data-fidx="' + idx + '" title="คลิกเพื่อคัดลอก ' + esc(f.label) + '">' +
+          '<div class="kv-txt"><span>' + esc(f.label) + '</span><b>' + esc(f.val || '-') + '</b></div>' +
+          '<span class="kv-cp">คัดลอก</span>' +
+        '</button>'
+      ).join('') +
+      '</div>';
+
+    const cpBtn = $('#itecCopyBillInfoBtn');
+    if (cpBtn) {
+      cpBtn.onclick = () => copyText(copyLines, 'คัดลอกข้อมูลบิลทั้งหมดแล้ว');
+    }
+    billInfoBox.querySelectorAll('.kv[data-fidx]').forEach(el => {
+      el.onclick = () => {
+        const f = fields[+el.dataset.fidx];
+        if (!f || !f.val) return toast('ไม่มีข้อมูลในช่องนี้');
+        copyText(f.val, 'คัดลอก ' + f.label + ' แล้ว');
+        el.classList.add('copied');
+        const badge = el.querySelector('.kv-cp');
+        if (badge) badge.textContent = 'แล้ว ✓';
+        setTimeout(() => {
+          el.classList.remove('copied');
+          if (badge) badge.textContent = 'คัดลอก';
+        }, 1400);
+      };
+    });
+  }
+
+  function renderStockResult(data) {
+    if (!stockBox) return;
+    const items = Array.isArray(data?.items) ? data.items : [];
+    const branch = String(data?.branchName || '').trim();
+    if (!items.length) {
+      stockBox.classList.add('on');
+      stockBox.innerHTML = '<div class="itec-info-hd"><span>ผลเช็กสต็อก iTec' + (branch ? (' • ' + esc(branch)) : '') + '</span></div><div style="color:var(--sub)">ไม่พบรายการสินค้าในตารางสต็อก</div>';
+      return;
+    }
+
+    const fmtPriceClean = (p) => String(p || '').replace(/\.00$/, '').trim();
+    const formatStockItemFull = (it) => [
+      branch ? ('สาขา: ' + branch) : '',
+      'สินค้า: ' + it.name,
+      'คงเหลือ: ' + (it.number || '0') + ' ชิ้น',
+      it.setPrice ? ('ราคา (Set Price): ' + it.setPrice + ' บาท') : '',
+      it.minPrice ? ('ราคาต่ำสุด (Min Price): ' + it.minPrice + ' บาท') : ''
+    ].filter(Boolean).join('\n');
+
+    const formatForCustomer = (it) => {
+      const qty = parseInt(String(it.number || '0').replace(/,/g, ''), 10) || 0;
+      const priceClean = fmtPriceClean(it.setPrice);
+      const statusTxt = qty > 0 ? 'มีสินค้าพร้อมส่ง' : 'สินค้าหมดชั่วคราว';
+      return [
+        it.name,
+        priceClean ? ('ราคา ' + priceClean + ' บาท (' + statusTxt + ')') : statusTxt
+      ].join('\n');
+    };
+
+    const allCopyText = items.map(formatStockItemFull).join('\n-----------------\n');
+
+    stockBox.classList.add('on');
+    stockBox.innerHTML =
+      '<div class="itec-info-hd"><span>ผลเช็กสต็อก (' + items.length + ' รายการ)' + (branch ? (' • ' + esc(branch)) : '') + '</span><div class="hd-acts"><button type="button" id="itecCopyAllStockBtn" class="btn sm">คัดลอกทั้งหมด</button><button type="button" id="itecCloseStockBtn" class="btn sm sec">ปิด</button></div></div>' +
+      '<div class="itec-stock-list">' +
+      items.map((it, idx) => {
+        const qty = parseInt(String(it.number || '0').replace(/,/g, ''), 10) || 0;
+        const stCls = qty <= 0 ? 'out' : (qty <= 3 ? 'low' : 'ok');
+        const stLabel = qty <= 0 ? 'หมด (0)' : (qty <= 3 ? ('เหลือน้อย ' + qty + ' ชิ้น') : ('มีของ ' + qty + ' ชิ้น'));
+        return '<div class="itec-stock-item">' +
+          '<div class="itec-stock-main">' +
+            '<div class="itec-stock-name">' + esc(it.name) + '</div>' +
+            '<div class="itec-stock-meta">' +
+              '<span class="itec-st-badge ' + stCls + '">' + esc(stLabel) + '</span>' +
+              (it.setPrice ? '<button type="button" class="itec-price-pill" data-pcp="' + esc(fmtPriceClean(it.setPrice)) + '" title="คลิกเพื่อคัดลอก Set Price">Set: ฿' + esc(it.setPrice) + '</button>' : '') +
+              (it.minPrice ? '<button type="button" class="itec-price-pill" data-pcp="' + esc(fmtPriceClean(it.minPrice)) + '" title="คลิกเพื่อคัดลอก Min Price">Min: ฿' + esc(it.minPrice) + '</button>' : '') +
+            '</div>' +
+          '</div>' +
+          '<div class="itec-stock-acts">' +
+            '<button type="button" class="btn sm sec" data-sidx="' + idx + '" title="คัดลอกเฉพาะชื่อสินค้า">คัดลอกชื่อ</button>' +
+            '<button type="button" class="btn sm" data-cidx="' + idx + '" title="คัดลอกชื่อ + ราคาขายส่งลูกค้า (ไม่ติด Min Price)">ส่งลูกค้า</button>' +
+          '</div>' +
+        '</div>';
+      }).join('') +
+      '</div>';
+
+    const cpAll = $('#itecCopyAllStockBtn');
+    if (cpAll) cpAll.onclick = () => copyText(allCopyText, 'คัดลอกข้อมูลสต็อกทั้งหมดแล้ว');
+    const closeBtn = $('#itecCloseStockBtn');
+    if (closeBtn) closeBtn.onclick = () => { stockBox.classList.remove('on'); };
+    stockBox.querySelectorAll('button[data-pcp]').forEach(btn => {
+      btn.onclick = () => copyText(btn.dataset.pcp, 'คัดลอกราคา ' + btn.dataset.pcp + ' แล้ว');
+    });
+    stockBox.querySelectorAll('button[data-sidx]').forEach(btn => {
+      btn.onclick = () => {
+        const it = items[+btn.dataset.sidx];
+        if (it && it.name) {
+          copyText(it.name, 'คัดลอกชื่อสินค้าแล้ว');
+          const orig = btn.textContent;
+          btn.textContent = 'แล้ว ✓';
+          setTimeout(() => { btn.textContent = orig; }, 1200);
+        }
+      };
+    });
+    stockBox.querySelectorAll('button[data-cidx]').forEach(btn => {
+      btn.onclick = () => {
+        const it = items[+btn.dataset.cidx];
+        if (it) {
+          copyText(formatForCustomer(it), 'คัดลอกข้อความส่งลูกค้าแล้ว');
+          const orig = btn.textContent;
+          btn.textContent = 'แล้ว ✓';
+          setTimeout(() => { btn.textContent = orig; }, 1200);
+        }
+      };
+    });
+  }
+
+  function saveRecentQuery(q, label) {
+    const clean = String(q || '').trim();
+    if (!clean) return;
+    recentQueries = [{ q: clean, label: String(label || '').trim() }, ...recentQueries.filter(x => x && x.q !== clean)].slice(0, 8);
+    try { localStorage.setItem(HIST_KEY, JSON.stringify(recentQueries)); } catch (_) {}
+    renderHistory();
+  }
+
+  function renderHistory() {
+    if (!historyBox) return;
+    if (!recentQueries.length) {
+      historyBox.style.display = 'none';
+      return;
+    }
+    historyBox.style.display = 'flex';
+    historyBox.innerHTML = '<span style="font-size:11.5px;color:var(--sub);font-weight:600">ล่าสุด:</span>' +
+      recentQueries.map(it =>
+        '<button type="button" class="itec-chip" data-q="' + esc(it.q) + '" title="' + esc(it.label || it.q) + '">' + esc(it.q) + '</button>'
+      ).join('');
+    historyBox.querySelectorAll('button[data-q]').forEach(btn => {
+      btn.onclick = () => runFetchBill(btn.dataset.q, 0, false);
+    });
+  }
+
+  function renderBillPicker(bills, selectedIdx) {
+    if (!billsBox) return;
+    if (!Array.isArray(bills) || bills.length <= 1) {
+      billsBox.style.display = 'none';
+      billsBox.innerHTML = '';
+      return;
+    }
+    billsBox.style.display = 'flex';
+    billsBox.innerHTML = '<span style="font-size:11.5px;color:var(--sub);font-weight:600">พบบิล ' + bills.length + ' รายการ:</span>' +
+      bills.map(b => {
+        const active = b.index === selectedIdx ? ' on' : '';
+        const parts = [b.docNo ? ('#' + b.docNo) : ('บิล ' + (b.index + 1))];
+        if (b.docDate) parts.push(b.docDate.split(' ')[0]);
+        if (b.totalPrice) parts.push('฿' + b.totalPrice);
+        return '<button type="button" class="itec-chip' + active + '" data-bidx="' + b.index + '">' + esc(parts.join(' • ')) + '</button>';
+      }).join('');
+    billsBox.querySelectorAll('button[data-bidx]').forEach(btn => {
+      btn.onclick = () => runFetchBill(lastBillQuery || qInput.value, parseInt(btn.dataset.bidx, 10) || 0, true);
+    });
+  }
+
+  function applyBillData(data) {
+    if (!data || !data.ok) {
+      note.textContent = '⚠️ ' + (data?.error || 'ดึงข้อมูลไม่สำเร็จ');
+      toast(data?.error || 'ดึงข้อมูลไม่สำเร็จ');
+      return;
+    }
+    if (data.query) {
+      lastBillQuery = data.query;
+      qInput.value = data.query;
+      saveRecentQuery(data.query, data.customerLabel || '');
+    }
+    $('#src').value = data.productsText || '';
+    $('#src2').value = data.paymentText || '';
+    S.src = $('#src').value;
+    S.src2 = $('#src2').value;
+    S.start = '';
+    $('#start').value = '';
+    S.overrides = {};
+    save();
+    refresh();
+    renderBillPicker(data.bills || [], Number(data.selectedBillIndex) || 0);
+    const activeBill = Array.isArray(data.bills) && data.bills.length > 0
+      ? (data.bills[Number(data.selectedBillIndex) || 0] || data.bills[0])
+      : null;
+    renderBillInfo(activeBill);
+
+    const custText = activeBill?.customerName
+      ? (' (' + activeBill.customerName + ')')
+      : (data.customerLabel ? (' (' + data.customerLabel + ')') : '');
+    const multiNote = (Array.isArray(data.bills) && data.bills.length > 1)
+      ? (' • พบบิลทั้งหมด ' + data.bills.length + ' ใบ (สลับเลือกด้านบนได้)')
+      : '';
+    note.textContent = '✓ ดึงบิลสำเร็จ' + custText + ' — พบ ' + D.items.length + ' รายการ' + multiNote;
+    toast('ดึงบิลจาก iTec สำเร็จ (' + D.items.length + ' รายการ)');
+  }
+
+  async function checkBridgeStatus() {
+    const setPills = (cls, billTxt, stockTxt) => {
+      pill.className = cls;
+      pill.textContent = billTxt;
+      if (stockPill) {
+        stockPill.className = cls;
+        stockPill.textContent = stockTxt;
+      }
+    };
+    setPills('itec-pill', 'กำลังตรวจสอบ iTec…', 'กำลังตรวจสอบ iTec…');
+    try {
+      const resp = await fetch(API_BASE + '/api/status', { cache: 'no-store' });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const data = await resp.json();
+      pill.className = data.hasSellBillWindow ? 'itec-pill ok' : 'itec-pill warn';
+      pill.textContent = data.hasSellBillWindow ? '● พร้อมดึงบิล (Sell Bill View ✓)' : '○ ยังไม่เปิดหน้า Sell Bill View';
+      if (stockPill) {
+        stockPill.className = data.hasStockWindow ? 'itec-pill ok' : 'itec-pill warn';
+        stockPill.textContent = data.hasStockWindow ? '● พร้อมเช็กสต็อก (View Stock ✓)' : '○ ยังไม่เปิดหน้า View Stock';
+      }
+      const autoStartTg = $('#itecAutoStartTg');
+      if (autoStartTg && typeof data.autoStart === 'boolean') {
+        autoStartTg.classList.toggle('on', data.autoStart);
+      }
+    } catch (_) {
+      setPills('itec-pill warn', '○ ยังไม่เปิด One Click iTec.bat', '○ ยังไม่เปิด One Click iTec.bat');
+    }
+  }
+
+  async function runFetchBill(rawQuery, billIndex = 0, skipSearch = false) {
+    const q = String(rawQuery || '').replace(/[\r\n]+/g, ' ').trim();
+    if (!skipSearch && !q) {
+      qInput.focus();
+      return toast('กรุณาระบุชื่อลูกค้า เบอร์มือถือ หรือเลขคำสั่งซื้อ');
+    }
+    if (q) qInput.value = q;
+    fetchBtn.disabled = true;
+    pasteBtn.disabled = true;
+    const oldLabel = fetchBtn.textContent;
+    fetchBtn.textContent = 'กำลังดึงจาก iTec…';
+    note.textContent = skipSearch
+      ? ('กำลังสลับไปดึงบิลที่ ' + (billIndex + 1) + ' จาก iTec…')
+      : ('กำลังค้นหา "' + q + '" ในหน้า Sell Bill View ของ iTec…');
+
+    try {
+      const resp = await fetch(API_BASE + '/api/search-bill', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: q, billIndex, skipSearch })
+      });
+      const data = await resp.json();
+      applyBillData(data, true);
+    } catch (_) {
+      note.textContent = '⚠️ เชื่อมต่อ One Click iTec ไม่ได้ — กรุณาเปิดไฟล์ One Click iTec.bat ก่อนครับ';
+      toast('เชื่อมต่อ One Click iTec ไม่ได้');
+    } finally {
+      fetchBtn.disabled = false;
+      pasteBtn.disabled = false;
+      fetchBtn.textContent = oldLabel;
+    }
+  }
+
+  async function runSearchStock(rawQuery) {
+    const q = String(rawQuery || '').replace(/[\r\n]+/g, ' ').trim();
+    if (!q) {
+      if (stockQInput) stockQInput.focus();
+      return toast('กรุณากรอกชื่อสินค้าที่ต้องการเช็กสต็อก');
+    }
+    if (stockQInput) stockQInput.value = q;
+    stockBtn.disabled = true;
+    if (pasteStockBtn) pasteStockBtn.disabled = true;
+    const oldLabel = stockBtn.textContent;
+    stockBtn.textContent = 'กำลังเช็กสต็อก…';
+    if (stockNote) stockNote.textContent = 'กำลังค้นหาสต็อก "' + q + '" ใน iTec…';
+    try {
+      const resp = await fetch(API_BASE + '/api/search-stock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query: q,
+          branch: branchInput ? branchInput.value.trim() : '',
+          resetCategory: resetCatInput ? Boolean(resetCatInput.checked) : true
+        })
+      });
+      const data = await resp.json();
+      if (data.ok) {
+        saveRecentStockQuery(q);
+        if (stockNote) stockNote.textContent = '✓ ค้นหาสต็อกแล้ว: ' + q + (Array.isArray(data.items) ? (' (พบ ' + data.items.length + ' รายการ)') : '');
+        renderStockResult(data);
+        toast('ค้นหาสต็อกใน iTec แล้ว');
+      } else {
+        if (stockNote) stockNote.textContent = '⚠️ ' + (data.message || 'ค้นหาสต็อกไม่สำเร็จ');
+        toast(data.message || 'ค้นหาสต็อกไม่สำเร็จ');
+      }
+    } catch (_) {
+      if (stockNote) stockNote.textContent = '⚠️ เชื่อมต่อ One Click iTec ไม่ได้';
+      toast('เชื่อมต่อ One Click iTec ไม่ได้');
+    } finally {
+      stockBtn.disabled = false;
+      if (pasteStockBtn) pasteStockBtn.disabled = false;
+      stockBtn.textContent = oldLabel;
+    }
+  }
+
+  // รับผลจากการกดคีย์ลัด F8 (ดึงบิล) และ F9 (เช็กสต็อก) ทั่วเครื่องแบบเรียลไทม์
+  async function pollAutoBridge() {
+    try {
+      const resp = await fetch(API_BASE + '/api/latest-bill', { cache: 'no-store' });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data && data.seq && data.seq !== lastAutoBillSeq) {
+          const isFirstInit = (lastAutoBillSeq === 0 && !data.productsText);
+          lastAutoBillSeq = data.seq;
+          if (!isFirstInit && data.ok) {
+            applyBillData(data);
+            go('p-in');
+          }
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const resp2 = await fetch(API_BASE + '/api/latest-stock', { cache: 'no-store' });
+      if (resp2.ok) {
+        const sdata = await resp2.json();
+        if (sdata && sdata.seq && sdata.seq !== lastAutoStockSeq) {
+          const isFirstInit = (lastAutoStockSeq === 0 && (!Array.isArray(sdata.items) || !sdata.items.length));
+          lastAutoStockSeq = sdata.seq;
+          if (!isFirstInit && sdata.ok) {
+            if (sdata.query) {
+              if (stockQInput) stockQInput.value = sdata.query;
+              saveRecentStockQuery(sdata.query);
+            }
+            if (stockNote) stockNote.textContent = '✓ เช็กสต็อก (F9): ' + (sdata.query || '') + ' — พบ ' + (sdata.items?.length || 0) + ' รายการ';
+            renderStockResult(sdata);
+            go('p-stock');
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  fetchBtn.onclick = () => runFetchBill(qInput.value, 0, false);
+  stockBtn.onclick = () => runSearchStock(stockQInput ? stockQInput.value : '');
+  refBtn.onclick = () => checkBridgeStatus();
+  if (stockRefBtn) stockRefBtn.onclick = () => checkBridgeStatus();
+  pasteBtn.onclick = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text || !text.trim()) return toast('ไม่พบข้อความในคลิปบอร์ด');
+      runFetchBill(text, 0, false);
+    } catch (_) {
+      qInput.focus();
+      toast('กรุณากด Ctrl+V ในช่องแล้วกด Enter');
+    }
+  };
+  if (pasteStockBtn) {
+    pasteStockBtn.onclick = async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text || !text.trim()) return toast('ไม่พบข้อความในคลิปบอร์ด');
+        runSearchStock(text);
+      } catch (_) {
+        if (stockQInput) stockQInput.focus();
+        toast('กรุณากด Ctrl+V ในช่องแล้วกด Enter');
+      }
+    };
+  }
+  qInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runFetchBill(qInput.value, 0, false);
+    }
+  });
+  if (stockQInput) {
+    stockQInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runSearchStock(stockQInput.value);
+      }
+    });
+  }
+
+  // ปุ่มสลับสาขาด่วน (Quick Branch Pills)
+  const branchPillsBox = $('#itecBranchPills');
+  const syncBranchPills = () => {
+    if (!branchPillsBox || !branchInput) return;
+    const cur = branchInput.value.trim();
+    branchPillsBox.querySelectorAll('button[data-br]').forEach(b => {
+      b.classList.toggle('on', b.dataset.br === cur);
+    });
+  };
+  if (branchPillsBox && branchInput) {
+    branchPillsBox.querySelectorAll('button[data-br]').forEach(b => {
+      b.onclick = () => {
+        branchInput.value = b.dataset.br;
+        syncBranchPills();
+        if (stockQInput && stockQInput.value.trim()) {
+          runSearchStock(stockQInput.value.trim());
+        }
+      };
+    });
+    branchInput.addEventListener('input', syncBranchPills);
+  }
+
+  // สวิตช์เปิดอัตโนมัติพร้อม Windows ในหน้าตั้งค่า
+  const autoStartTg = $('#itecAutoStartTg');
+  if (autoStartTg) {
+    autoStartTg.onclick = async () => {
+      const next = !autoStartTg.classList.contains('on');
+      try {
+        const resp = await fetch(API_BASE + '/api/autostart', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: next })
+        });
+        const data = await resp.json();
+        if (data.ok) {
+          autoStartTg.classList.toggle('on', Boolean(data.enabled));
+          toast(data.enabled ? 'เปิดทำงานอัตโนมัติพร้อม Windows แล้ว ✓' : 'ปิดทำงานอัตโนมัติพร้อม Windows แล้ว');
+        }
+      } catch (_) {
+        toast('เชื่อมต่อ One Click iTec ไม่ได้');
+      }
+    };
+  }
+
+  renderHistory();
+  renderStockHistory();
+  checkBridgeStatus();
+  setInterval(pollAutoBridge, 350);
+})();
+</script>
+</body>
+</html>
