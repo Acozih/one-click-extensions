@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "One Click ERP",
-  "version": "3.4.5",
+  "version": "3.5.0",
   "description": "Copy ข้อมูลจากหน้าแชทลูกค้า ดึงสเปค SB จาก Admeta และวางลงฟอร์มข้อมูลลูกค้า + ฟอร์มใบสั่งซื้อ",
   "permissions": [
     "storage",
@@ -35,6 +35,7 @@
         "shared/ui_bar.js",
         "form/ihc_filler.js",
         "platforms/zaapi.js",
+        "platforms/zaapi_form_drawer.js",
         "bootstrap.js"
       ]
     },

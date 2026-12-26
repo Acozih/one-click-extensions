@@ -726,6 +726,7 @@
     onSingleClick = null,
     onPickOrder = null,
     onCopyCustomer = null,
+    onOpenShippingForm = null,
     onHoverCustomer = null,
     onHoverOrder = null,
     onLeaveOrder = null
@@ -845,6 +846,9 @@
     const copyCustBtnHtml = (typeof onCopyCustomer === 'function')
       ? `<button id="btn-copy-customer-info" type="button" title="${escapeHtml(copyCustTitle)}" style="background:#f8fafc; color:#0f172a; border:1px solid #cbd5e1; padding:4px 10px; border-radius:18px; font-weight:700; font-size:12px; cursor:pointer; line-height:1.25; opacity:${customerEntry ? '1' : '0.65'};">วางลง Admeta</button>`
       : '';
+    const shippingFormBtnHtml = (typeof onOpenShippingForm === 'function')
+      ? `<button id="btn-open-shipping-form" type="button" title="เปิดฟอร์มกรอกข้อมูลจัดส่ง + ใบกำกับภาษี" style="background:#f0fdfa; color:#0f766e; border:1px solid #5eead4; padding:4px 10px; border-radius:18px; font-weight:700; font-size:12px; cursor:pointer; line-height:1.25;">ฟอร์มจัดส่ง/VAT</button>`
+      : '';
 
     contentWrap.innerHTML = `
       <button id="btn-copy-chat-order" type="button" data-fp="${escapeHtml(latestFp)}" data-sb="${escapeHtml(latestOrder?.sbCode || '')}" data-base-label="${escapeHtml(latestBaseLabel)}" data-base-title="${escapeHtml(latestBaseTitle)}" title="${escapeHtml(latestBaseTitle)}" style="background:#00897b; color:#fff; border:none; padding:5px 13px; border-radius:18px; font-weight:700; font-size:12.5px; cursor:pointer; line-height:1.25;">
@@ -852,6 +856,7 @@
       </button>
       ${dropdownBtnHtml}
       ${copyCustBtnHtml}
+      ${shippingFormBtnHtml}
       ${dropdownMenuHtml}
       <div id="chat-helper-status" style="display:none; position:absolute; top:calc(100% + 8px); left:50%; transform:translateX(-50%); background:#ffffff; border:1px solid #cbd5e1; border-radius:999px; padding:4px 12px; font-size:12px; font-weight:600; color:#334155; box-shadow:0 4px 12px rgba(15,23,42,0.14); max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; z-index:999999;"></div>
     `;
@@ -936,6 +941,18 @@
         copyCustBtn.style.background = '#f8fafc';
         if (typeof onLeaveOrder === 'function') onLeaveOrder(null);
       };
+    }
+
+    const shippingFormBtn = container.querySelector('#btn-open-shipping-form');
+    if (shippingFormBtn && typeof onOpenShippingForm === 'function') {
+      shippingFormBtn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeDropdown();
+        onOpenShippingForm();
+      };
+      shippingFormBtn.onmouseenter = () => { shippingFormBtn.style.background = '#ccfbf1'; };
+      shippingFormBtn.onmouseleave = () => { shippingFormBtn.style.background = '#f0fdfa'; };
     }
 
     const pickBtns = Array.from(container.querySelectorAll('.btn-pick-chat-order'));

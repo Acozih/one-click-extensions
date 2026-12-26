@@ -139,7 +139,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.4.5, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.5.0, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -147,9 +147,10 @@ async function runTest(name, fn) {
       'shared/ui_bar.js',
       'form/ihc_filler.js',
       'platforms/zaapi.js',
+      'platforms/zaapi_form_drawer.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.4.5');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.5.0');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -2272,6 +2273,73 @@ zzisekaiusagi@gmail.com
     assert.strictEqual(fn('ชนาพร'), false);
     assert.strictEqual(fn('ไตรโชค'), false);
     assert.strictEqual(fn('บริษัท ไอ แฮฟ ซีพียู จำกัด'), false);
+  });
+
+  // 45. Zaapi Shipping/VAT Side Drawer validates missing fields & round-trips cleanly into extractChatOrderData
+  await runTest('45. zaapiFormDrawer validates incomplete fields and formats ERP-compatible Shipping + VAT text', () => {
+    const { IHC } = createBaseEnv();
+    const drawer = IHC.zaapiFormDrawer;
+    assert.ok(drawer && typeof drawer.validateFormState === 'function');
+
+    const badErrs = drawer.validateFormState({
+      shirtSize: 'L',
+      firstName: 'สมชาย',
+      lastName: '',
+      phone: '08123',
+      address: '69/3 หมู่8 ต.บ้านพระ อ.เมืองปราจีนบุรี จ.ปราจีนบุรี',
+      hasVat: true,
+      vatType: 'juristic',
+      vatCompanyName: 'บริษัท ทดสอบ จำกัด',
+      vatBranch: 'สำนักงานใหญ่',
+      vatTaxId: '01055601234',
+      vatPhone: '',
+      vatEmail: 'bad-email',
+      vatAddress: '69/3 หมู่8 ต.บ้านพระ'
+    });
+    const badFields = badErrs.map(e => e.field);
+    assert.ok(badFields.includes('lastName'));
+    assert.ok(badFields.includes('phone'));
+    assert.ok(badFields.includes('address'));
+    assert.ok(badFields.includes('vatTaxId'));
+    assert.ok(badFields.includes('vatPhone'));
+    assert.ok(badFields.includes('vatEmail'));
+    assert.ok(badFields.includes('vatAddress'));
+
+    const goodState = {
+      shirtSize: 'XL',
+      firstName: 'ชนาพร',
+      lastName: 'ไตรโชค',
+      phone: '0870307373',
+      address: '69/1 ม.8 ต.บ้านพระ อ.เมืองปราจีนบุรี จ.ปราจีนบุรี 25230',
+      mapUrl: 'https://maps.app.goo.gl/abc123',
+      hasVat: true,
+      vatType: 'juristic',
+      vatCompanyName: 'บริษัท ไอ แฮฟ ซีพียู จำกัด',
+      vatBranch: 'สำนักงานใหญ่',
+      vatTaxId: '0105560123456',
+      vatPhone: '0870307373',
+      vatEmail: 'vat@ihavecpu.com',
+      vatAddress: '69/3 ม.8 ต.บ้านพระ อ.เมืองปราจีนบุรี จ.ปราจีนบุรี 25230'
+    };
+    assert.strictEqual(drawer.validateFormState(goodState).length, 0);
+
+    const formatted = drawer.formatShippingVatText(goodState);
+    assert.ok(formatted.includes('เสื้อ: XL'));
+    assert.ok(formatted.includes('ลูกค้า: ชนาพร ไตรโชค 0870307373'));
+    assert.ok(formatted.includes('Location: https://maps.app.goo.gl/abc123'));
+    assert.ok(formatted.includes('ใบกำกับภาษี:'));
+
+    const parsed = IHC.zaapi.extractChatOrderData(`DEC26-D4-046\n฿32,990\nยอดรวมสุทธิ: ฿32,990\n\n${formatted}`);
+    assert.strictEqual(parsed.firstName, 'ชนาพร');
+    assert.strictEqual(parsed.lastName, 'ไตรโชค');
+    assert.strictEqual(parsed.phone, '0870307373');
+    assert.strictEqual(parsed.postalCode, '25230');
+    assert.strictEqual(parsed.shirtItem, 'เสื้อ: XL');
+    assert.strictEqual(parsed.vat.hasVat, true);
+    assert.strictEqual(parsed.vat.isJuristic, true);
+    assert.strictEqual(parsed.vat.taxId, '0105560123456');
+    assert.strictEqual(parsed.vat.email, 'vat@ihavecpu.com');
+    assert.strictEqual(parsed.vat.postalCode, '25230');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

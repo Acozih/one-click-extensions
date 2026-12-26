@@ -296,7 +296,7 @@
     const pane = getCenterChatPaneBounds();
 
     const candidates = Array.from(document.querySelectorAll('div, p, span')).filter(el => {
-      if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, [contenteditable="true"], textarea, input')) {
+      if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, #ihc-zaapi-form-drawer, [contenteditable="true"], textarea, input')) {
         return false;
       }
       const r = el.getBoundingClientRect();
@@ -1688,7 +1688,7 @@
     const pane = getCenterChatPaneBounds();
 
     const candidates = Array.from(document.querySelectorAll('div, p, span')).filter(el => {
-      if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, [contenteditable="true"], textarea, input')) {
+      if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, #ihc-zaapi-form-drawer, [contenteditable="true"], textarea, input')) {
         return false;
       }
       const r = el.getBoundingClientRect();
@@ -1749,7 +1749,7 @@
     const sbRe = /\b(SB-\d{4}-\d{3,6})\b/i;
 
     const candidates = Array.from(document.querySelectorAll('div, p, span')).filter(el => {
-      if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, #occ-zaapi-customer-bar, [data-oc-sb-open-btn], button, a, [contenteditable="true"], textarea, input')) {
+      if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, #ihc-zaapi-form-drawer, #occ-zaapi-customer-bar, [data-oc-sb-open-btn], button, a, [contenteditable="true"], textarea, input')) {
         return false;
       }
       const r = el.getBoundingClientRect();
@@ -1813,6 +1813,7 @@
     if (!isChatPage()) {
       clearHighlightedBubble();
       uiBar.removeBar('chat-order-helper-box');
+      IHC.zaapiFormDrawer?.removeDrawer();
       return;
     }
 
@@ -1847,6 +1848,9 @@
       onCopyCustomer: async () => {
         const fresh = findLatestCustomerInfoEntry();
         await uiBar.copyCustomerInfoForAdmeta(fresh?.info || customerEntry?.info || null);
+      },
+      onOpenShippingForm: () => {
+        IHC.zaapiFormDrawer?.toggleDrawer();
       },
       onHoverCustomer: () => {
         if (customerEntry?.el) highlightBubbleElement(customerEntry.el);
