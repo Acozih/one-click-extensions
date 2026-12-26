@@ -167,6 +167,66 @@
     };
   }
 
+  // ตรวจว่าออเดอร์ Shopee นี้มี "สินค้าอื่นที่ไม่ใช่คอมเซ็ต" รวมอยู่ในออเดอร์เดียวกันด้วยหรือไม่ (เช่น ลูกค้ากดซื้อแรม/จอเพิ่มในออเดอร์เดียวกัน -> ยอดรายรับรวมค่าของเพิ่มแล้ว ไม่ต้องบวก totalDelta จาก Admeta ซ้ำ)
+  function hasShopeeExtraPaidItems() {
+    const isSummaryRow = (txt) =>
+      /(?:รวมค่าสินค้า|รายรับค่าสินค้า|ค่าจัดส่งทั้งหมด|ค่าธรรมเนียม|รายรับจากคำสั่งซื้อ|Order\s*Income|Merchandise\s*Subtotal)/i.test(txt);
+
+    const tables = Array.from(document.querySelectorAll('table')).filter(t => !OC.isOwnHelperElement(t));
+    for (const table of tables) {
+      const headerTxt = (table.querySelector('thead')?.innerText || table.rows?.[0]?.innerText || '').trim();
+      if (!/(?:สินค้าทั้งหมด|ราคาต่อชิ้น|ราคาขายสุทธิ|Product|Unit\s*Price)/i.test(headerTxt)) continue;
+      const rows = Array.from(table.querySelectorAll('tbody tr'));
+      let hasComsetRow = false;
+      let hasNonComsetPaidRow = false;
+      for (const row of rows) {
+        const r = row.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        const txt = (row.innerText || '').trim();
+        if (!txt || isSummaryRow(txt)) continue;
+        const looksLikeItemRow = /(?:เลข\s*SKU|SKU\s*:|ตัวเลือกสินค้า|Variation|\b\d{1,3}(?:,\d{3})+\b)/i.test(txt);
+        if (!looksLikeItemRow) continue;
+        if (OC.isComsetItemText(txt)) {
+          hasComsetRow = true;
+        } else {
+          hasNonComsetPaidRow = true;
+        }
+      }
+      if (hasComsetRow && hasNonComsetPaidRow) return true;
+    }
+
+    // Fallback กรณีหน้า Shopee ใช้โครงสร้าง div แทน table: นับแถวที่มี "เลข SKU:"
+    const skuEls = Array.from(document.querySelectorAll('div, span, p, td')).filter(el => {
+      if (OC.isOwnHelperElement(el) || el.children.length > 1) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return false;
+      const t = (el.innerText || '').trim();
+      return /^(?:เลข\s*SKU|SKU)\s*[:：]\s*\S+/i.test(t) && t.length <= 80;
+    });
+    if (skuEls.length >= 2) {
+      let hasComsetCard = false;
+      let hasNonComsetCard = false;
+      for (const el of skuEls) {
+        let box = el.parentElement;
+        for (let d = 0; d < 5 && box && box !== document.body; d++) {
+          const br = box.getBoundingClientRect();
+          if (br.height >= 40 && br.height <= 220 && br.width >= 200) {
+            const bt = (box.innerText || '').trim();
+            if (bt.length >= 20 && !isSummaryRow(bt)) {
+              if (OC.isComsetItemText(bt)) hasComsetCard = true;
+              else hasNonComsetCard = true;
+              break;
+            }
+          }
+          box = box.parentElement;
+        }
+      }
+      if (hasComsetCard && hasNonComsetCard) return true;
+    }
+
+    return false;
+  }
+
   function extractShopeeIncome() {
     const pageText = document.body?.innerText || '';
     const match = pageText.match(/(?:รายรับจากคำสั่งซื้อ|Order\s*Income)[\s\S]{0,120}?[฿B]\s*(\d[\d,]*(?:\.\d{1,2})?)/i);
@@ -578,21 +638,13 @@
       orderPayload.setName = presetCodeFromAdmeta;
     }
 
-    // ถ้าออเดอร์บน Shopee เป็น "คอมประกอบตามสั่ง / CUSTOM.SET" (ไม่มีรหัสเซตใน Shopee) ยอดที่ลูกค้าจ่ายบน Shopee รวมค่าอัปเกรดแล้ว ไม่ต้องบวก totalDelta ซ้ำ
-    const shouldAddDelta = specMode !== 'diy' && hadOrderSetName;
-    const totalDelta = shouldAddDelta ? (Number(res.totalDelta) || 0) : 0;
+    // อิงตามยอดรายรับสุทธิจาก Shopee เท่านั้น ห้ามนำ totalDelta จาก Admeta มาบวกเพิ่ม
+    const totalDelta = 0;
     orderPayload.specMode = specMode;
     orderPayload.upgrades = upgrades;
     orderPayload.admetaStockAlerts = Array.isArray(res.stockAlerts) ? res.stockAlerts : [];
     orderPayload.upgradeTotalDelta = totalDelta;
     orderPayload.baseIncome = orderPayload.income;
-
-    if (shouldAddDelta && orderPayload.income && totalDelta !== 0) {
-      const baseNum = parseFloat(String(orderPayload.income).replace(/[^\d.-]/g, ''));
-      if (Number.isFinite(baseNum)) {
-        orderPayload.income = formatThaiAmount(baseNum + totalDelta);
-      }
-    }
 
     return { ok: true };
   }
@@ -1005,6 +1057,7 @@
           buyerId: extractShopeeBuyerId(),
           setName,
           extraComsetCodes,
+          hasExtraPaidItems: hasShopeeExtraPaidItems(),
           income: extractShopeeIncome(),
           sbCode: extractShopeeSbCode(),
           sellerNote: extractShopeeSellerNote(),

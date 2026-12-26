@@ -1200,8 +1200,10 @@
         orderPayload.setName = presetCodeFromAdmeta;
       }
 
-      // ถ้าออเดอร์บนแพลตฟอร์มเป็น "คอมประกอบตามสั่ง / CUSTOM.SET" (ไม่มีรหัสเซต) ยอดจ่ายรวมค่าอัปเกรดแล้ว ไม่ต้องบวกซ้ำ
-      const shouldAddDelta = specMode !== 'diy' && hadOrderSetName;
+      // ถ้าออเดอร์บนแพลตฟอร์มเป็น "คอมประกอบตามสั่ง / CUSTOM.SET" (ไม่มีรหัสเซต)
+      // หรือมีสินค้าอื่นที่ไม่ใช่คอมเซ็ตรวมอยู่ในออเดอร์เดียวกัน (ลูกค้าจ่ายค่าอัปเกรด/ซื้อเพิ่มรวมในออเดอร์แล้ว) ไม่ต้องบวก totalDelta ซ้ำ
+      const hasExtraPaidItems = Boolean(orderPayload.hasExtraPaidItems);
+      const shouldAddDelta = specMode !== 'diy' && hadOrderSetName && !hasExtraPaidItems;
       const totalDelta = shouldAddDelta ? (Number(res.totalDelta) || 0) : 0;
       orderPayload.specMode = specMode;
       orderPayload.upgrades = upgrades;
