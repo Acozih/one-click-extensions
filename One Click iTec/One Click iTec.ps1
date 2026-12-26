@@ -1,6 +1,6 @@
 ﻿# One Click iTec + iCheck Bridge (Windows)
 # Zero-install: Windows PowerShell 5.1 + .NET WinForms + UIAutomation + Local HTTP Server
-# - Global Hotkeys: F9 or Ctrl+Shift+F (Stock search in "View Stock by Last Cost")
+# - Global Hotkeys: F9 (Fetch bill in "Sell Bill View"), F10 or Ctrl+Shift+F (Stock search in "View Stock by Last Cost")
 # - Local Web Bridge: http://127.0.0.1:18999/ (iCheck V3 <-> iTec "Sell Bill View" & "View Stock")
 
 [CmdletBinding()]
@@ -1042,7 +1042,7 @@ $miExit.Add_Click({ $form.Close() })
 
 $trayIcon = New-Object System.Windows.Forms.NotifyIcon
 $trayIcon.Icon = [System.Drawing.SystemIcons]::Application
-$trayIcon.Text = 'One Click iTec + iCheck (F8 ดึงบิล | F9 เช็กสต็อก)'
+$trayIcon.Text = 'One Click iTec + iCheck (F9 ดึงบิล | F10 เช็กสต็อก)'
 $trayIcon.ContextMenuStrip = $trayMenu
 $trayIcon.Visible = $true
 $trayIcon.Add_MouseClick({
@@ -1055,7 +1055,7 @@ $trayIcon.Add_MouseClick({
 $script:isBusy = $false
 $script:autoStockSeq = 0
 $script:latestAutoStock = $null
-$script:hkStatus = @{ f8 = $false; f9 = $false; ctrlShiftF = $false }
+$script:hkStatus = @{ f9 = $false; f10 = $false; ctrlShiftF = $false }
 
 $runSearch = {
     param([string]$queryText, [string]$branchOverride = '', $resetCatOverride = $true)
@@ -1099,7 +1099,7 @@ $runClipboardSearch = {
             items = $r.items
         }
         if (-not $r.ok -and $r.message) {
-            try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F9)', $r.message, [System.Windows.Forms.ToolTipIcon]::Warning) } catch {}
+            try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F10)', $r.message, [System.Windows.Forms.ToolTipIcon]::Warning) } catch {}
         }
     } finally {
         $script:isBusy = $false
@@ -1126,30 +1126,30 @@ $runClipboardBill = {
             $script:latestAutoBill = @{
                 seq = $script:autoBillSeq
                 ok = $false
-                error = 'ไม่พบข้อความในคลิปบอร์ดสำหรับดึงบิล (คัดลอกชื่อ/เบอร์/เลขคำสั่งซื้อก่อนกด F8)'
+                error = 'ไม่พบข้อความในคลิปบอร์ดสำหรับดึงบิล (คัดลอกชื่อ/เบอร์/เลขคำสั่งซื้อก่อนกด F9)'
                 query = ''
                 productsText = ''
                 paymentText = ''
                 selectedBillIndex = 0
                 bills = @()
             }
-            try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F8)', $script:latestAutoBill.error, [System.Windows.Forms.ToolTipIcon]::Warning) } catch {}
+            try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F9)', $script:latestAutoBill.error, [System.Windows.Forms.ToolTipIcon]::Warning) } catch {}
             return
         }
-        # ป้องกันกด F8 ผิดตอนคัดลอกชื่อสินค้ามาเช็กสต็อก -> แจ้งเตือนแทนการเงียบ
+        # ป้องกันกด F9 ผิดตอนคัดลอกชื่อสินค้ามาเช็กสต็อก -> แจ้งเตือนแทนการเงียบ
         if ([ITecNative]::IsLikelyProductName($clean)) {
             $script:autoBillSeq++
             $script:latestAutoBill = @{
                 seq = $script:autoBillSeq
                 ok = $false
-                error = 'ข้อความในคลิปบอร์ดดูเหมือนชื่อสินค้า (กด F9 เพื่อเช็กสต็อกแทน)'
+                error = 'ข้อความในคลิปบอร์ดดูเหมือนชื่อสินค้า (กด F10 เพื่อเช็กสต็อกแทน)'
                 query = $clean
                 productsText = ''
                 paymentText = ''
                 selectedBillIndex = 0
                 bills = @()
             }
-            try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F8)', $script:latestAutoBill.error, [System.Windows.Forms.ToolTipIcon]::Info) } catch {}
+            try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F9)', $script:latestAutoBill.error, [System.Windows.Forms.ToolTipIcon]::Info) } catch {}
             return
         }
         $billRes = [ITecNative]::FetchSellBill($clean, 0, $false)
@@ -1166,20 +1166,20 @@ $runClipboardBill = {
             bills = $billRes.bills
         }
         if (-not $billRes.ok -and $billRes.error) {
-            try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F8)', $billRes.error, [System.Windows.Forms.ToolTipIcon]::Warning) } catch {}
+            try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F9)', $billRes.error, [System.Windows.Forms.ToolTipIcon]::Warning) } catch {}
         }
     } finally {
         $script:isBusy = $false
     }
 }
 
-$HOTKEY_F8 = 100
-$HOTKEY_F9 = 101
+$HOTKEY_F9_BILL = 100
+$HOTKEY_F10_STOCK = 101
 $HOTKEY_CTRL_SHIFT_F = 102
 
 $form.Add_HotkeyTriggered({
     param($hkId)
-    if ($hkId -eq $HOTKEY_F8) {
+    if ($hkId -eq $HOTKEY_F9_BILL) {
         & $runClipboardBill
     } else {
         & $runClipboardSearch
@@ -1390,8 +1390,8 @@ $httpTimer.Add_Tick({
 
 $form.Add_Shown({
     $form.Hide()
-    $script:hkStatus.f8 = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_F8, [ITecNative]::MOD_NOREPEAT, [uint32][System.Windows.Forms.Keys]::F8)
-    $script:hkStatus.f9 = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_F9, [ITecNative]::MOD_NOREPEAT, [uint32][System.Windows.Forms.Keys]::F9)
+    $script:hkStatus.f9 = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_F9_BILL, [ITecNative]::MOD_NOREPEAT, [uint32][System.Windows.Forms.Keys]::F9)
+    $script:hkStatus.f10 = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_F10_STOCK, [ITecNative]::MOD_NOREPEAT, [uint32][System.Windows.Forms.Keys]::F10)
     $script:hkStatus.ctrlShiftF = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_CTRL_SHIFT_F, ([ITecNative]::MOD_CONTROL -bor [ITecNative]::MOD_SHIFT -bor [ITecNative]::MOD_NOREPEAT), [uint32][System.Windows.Forms.Keys]::F)
     if ($httpStarted) {
         $httpTimer.Start()
@@ -1405,8 +1405,8 @@ $form.Add_FormClosing({
     try { $httpTimer.Stop() } catch {}
     try { if ($listener.IsListening) { $listener.Stop() }; $listener.Close() } catch {}
     try { $trayIcon.Visible = $false; $trayIcon.Dispose() } catch {}
-    [ITecNative]::UnregisterHotKey($form.Handle, $HOTKEY_F8) | Out-Null
-    [ITecNative]::UnregisterHotKey($form.Handle, $HOTKEY_F9) | Out-Null
+    [ITecNative]::UnregisterHotKey($form.Handle, $HOTKEY_F9_BILL) | Out-Null
+    [ITecNative]::UnregisterHotKey($form.Handle, $HOTKEY_F10_STOCK) | Out-Null
     [ITecNative]::UnregisterHotKey($form.Handle, $HOTKEY_CTRL_SHIFT_F) | Out-Null
     try { $mutex.ReleaseMutex() } catch {}
     try { $mutex.Dispose() } catch {}

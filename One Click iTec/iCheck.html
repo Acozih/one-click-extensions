@@ -292,7 +292,7 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
   <!-- หน้า 1: ดึงบิล -->
   <section id="p-in" class="page on">
     <h1>iCheck — ดึงบิล</h1>
-    <p class="sub">ค้นหาและดึงบิลจากหน้า Sell Bill View ของ iTec อัตโนมัติ (คีย์ลัดทั่วเครื่อง: F8)</p>
+    <p class="sub">ค้นหาและดึงบิลจากหน้า Sell Bill View ของ iTec อัตโนมัติ (คีย์ลัดทั่วเครื่อง: F9)</p>
     <div id="itecCard" class="glass itec-bar">
       <div class="hd" style="margin-bottom:0">
         <b>ดึงบิลจาก iTec (Sell Bill View)</b>
@@ -317,7 +317,7 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
       <div id="itecBillInfoBox" class="itec-info-box"></div>
       <div id="itecHistoryBox" class="itec-chips" style="display:none"></div>
       <div class="itec-meta">
-        <span id="itecResultNote">รองรับหน้า "Sell Bill View" — กด <b>F8</b> หลังคัดลอกชื่อ/เบอร์/เลขคำสั่งซื้อ เพื่อดึงบิลทันที</span>
+        <span id="itecResultNote">รองรับหน้า "Sell Bill View" — กด <b>F9</b> หลังคัดลอกชื่อ/เบอร์/เลขคำสั่งซื้อ เพื่อดึงบิลทันที</span>
       </div>
     </div>
     <div class="glass">
@@ -367,7 +367,7 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
   <!-- หน้า 1.5: เช็กสต็อกสินค้า (แยกอิสระจากการดึงบิล) -->
   <section id="p-stock" class="page">
     <h1>เช็กสต็อก iTec</h1>
-    <p class="sub">ค้นหาสต็อกและราคาจากหน้า View Stock by Last Cost (คีย์ลัดทั่วเครื่อง: F9 หรือ Ctrl+Shift+F)</p>
+    <p class="sub">ค้นหาสต็อกและราคาจากหน้า View Stock by Last Cost (คีย์ลัดทั่วเครื่อง: F10 หรือ Ctrl+Shift+F)</p>
     <div class="glass itec-bar">
       <div class="hd" style="margin-bottom:0">
         <b>ค้นหาสินค้าใน iTec (View Stock)</b>
@@ -388,7 +388,7 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
           <button type="button" class="itec-chip" data-br="21">คลังกรุงเทพ (21)</button>
         </div>
         <label><input id="itecResetCat" type="checkbox" checked> รีเซ็ต Category = 0</label>
-        <span style="margin-left:auto;font-size:11.5px">คัดลอกชื่อสินค้าแล้วกด <b>F9</b> จากหน้าไหนก็ได้</span>
+        <span style="margin-left:auto;font-size:11.5px">คัดลอกชื่อสินค้าแล้วกด <b>F10</b> จากหน้าไหนก็ได้</span>
       </div>
       <div id="itecStockHistoryBox" class="itec-chips" style="display:none"></div>
       <div class="itec-meta">
@@ -1533,11 +1533,11 @@ renderHide(); apply(); refresh();
       return;
     }
     const copyLines = [
-      bill.branch ? ('สาขา: ' + bill.branch) : '',
-      bill.docNo ? ('เลขที่บิล (DocNo): ' + bill.docNo) : '',
-      bill.docDate ? ('วันที่ (DocDate): ' + bill.docDate) : '',
-      bill.customerCode ? ('รหัสลูกค้า (Customer Code): ' + bill.customerCode) : '',
-      bill.customerName ? ('ชื่อลูกค้า (Customer Name): ' + bill.customerName) : ''
+      bill.branch ? ('สาขา : ' + bill.branch) : '',
+      bill.docNo ? ('DocNo : ' + bill.docNo) : '',
+      bill.docDate ? ('วันที่ : ' + bill.docDate) : '',
+      bill.customerCode ? ('หมายเลขคำสั่งซื้อ : ' + bill.customerCode) : '',
+      bill.customerName ? ('ชื่อลูกค้า : ' + bill.customerName) : ''
     ].filter(Boolean).join('\n');
 
     const copyIconSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
@@ -1545,8 +1545,8 @@ renderHide(); apply(); refresh();
 
     const fields = [
       { label: 'ชื่อลูกค้า', val: bill.customerName || '', cls: 'kv-wide' },
-      { label: 'รหัสลูกค้า', val: bill.customerCode || '', cls: '' },
-      { label: 'เลขที่บิล', val: bill.docNo || '', cls: '' },
+      { label: 'หมายเลขคำสั่งซื้อ', val: bill.customerCode || '', copyVal: bill.customerCode ? ('หมายเลขคำสั่งซื้อ : ' + bill.customerCode) : '', cls: '' },
+      { label: 'DocNo', val: bill.docNo || '', copyVal: bill.docNo ? ('DocNo : ' + bill.docNo) : '', cls: '' },
       { label: 'วันที่', val: bill.docDate || '', cls: 'kv-wide' },
       { label: 'สาขา', val: bill.branch || '', cls: 'kv-full' }
     ];
@@ -1571,7 +1571,7 @@ renderHide(); apply(); refresh();
       el.onclick = () => {
         const f = fields[+el.dataset.fidx];
         if (!f || !f.val) return toast('ไม่มีข้อมูลในช่องนี้');
-        copyText(f.val, 'คัดลอก ' + f.label + ' แล้ว');
+        copyText(f.copyVal || f.val, 'คัดลอก ' + f.label + ' แล้ว');
         el.classList.add('copied');
         const badge = el.querySelector('.kv-cp');
         if (badge) badge.innerHTML = checkIconSvg;
@@ -1872,7 +1872,7 @@ renderHide(); apply(); refresh();
     }
   }
 
-  // รับผลจากการกดคีย์ลัด F8 (ดึงบิล) และ F9 (เช็กสต็อก) ทั่วเครื่องแบบเรียลไทม์ (sequential setTimeout + backoff)
+  // รับผลจากการกดคีย์ลัด F9 (ดึงบิล) และ F10 (เช็กสต็อก) ทั่วเครื่องแบบเรียลไทม์ (sequential setTimeout + backoff)
   async function pollAutoBridge() {
     let bridgeAlive = false;
     try {
@@ -1890,7 +1890,7 @@ renderHide(); apply(); refresh();
             applyBillData(data);
             go('p-in');
           } else {
-            const errTxt = data.error || 'ดึงบิล (F8) ไม่สำเร็จ';
+            const errTxt = data.error || 'ดึงบิล (F9) ไม่สำเร็จ';
             note.textContent = '⚠️ ' + errTxt;
             toast(errTxt);
           }
@@ -1914,11 +1914,11 @@ renderHide(); apply(); refresh();
               if (stockQInput) stockQInput.value = sdata.query;
               saveRecentStockQuery(sdata.query);
             }
-            if (stockNote) stockNote.textContent = '✓ เช็กสต็อก (F9): ' + (sdata.query || '') + ' — พบ ' + (sdata.items?.length || 0) + ' รายการ';
+            if (stockNote) stockNote.textContent = '✓ เช็กสต็อก (F10): ' + (sdata.query || '') + ' — พบ ' + (sdata.items?.length || 0) + ' รายการ';
             renderStockResult(sdata);
             go('p-stock');
           } else {
-            const errTxt = sdata.message || 'เช็กสต็อก (F9) ไม่สำเร็จ';
+            const errTxt = sdata.message || 'เช็กสต็อก (F10) ไม่สำเร็จ';
             if (stockNote) stockNote.textContent = '⚠️ ' + errTxt;
             toast(errTxt);
           }

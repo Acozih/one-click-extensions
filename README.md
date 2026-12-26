@@ -13,7 +13,7 @@
 | `One Click ERP` | `v3.4.2` | แชทลูกค้า (เช่น Zaapi), Admeta, ระบบ ERP / IU | คัดลอกข้อมูลลูกค้าจากหน้าแชท ดึงสเปค SB + ยอดเงิน/ข้อมูลลูกค้าจาก Admeta, ปุ่มวางข้อมูลลูกค้าลง Admeta และวางลงฟอร์มใบสั่งซื้อพร้อมการ์ดสรุปตรวจสอบ |
 | `One Click Seller` | `v1.7.1` | แชท TikTok / Shopee / Lazada Seller, Admeta, Zaapi | แสดงชื่อสินค้าเต็มในการ์ดแชทให้คัดลอกง่าย ค้นหา/เปิด Admeta อัตโนมัติ คัดลอกสเปค และเลือกเคส |
 | `One Click VAT SHP` | `v1.2.1` | Shopee Seller, Facebook Messenger | ส่งข้อมูลใบกำกับภาษี Shopee เข้าแชทกลุ่ม Admin x บัญชี และส่งข้อความแจ้งลูกค้าในแชท Shopee อัตโนมัติ |
-| `One Click iTec` | `Windows` | โปรแกรม iTec + เว็บ iCheck (`127.0.0.1:18999`) | ดึงบิลขาย (F8 / F12) และเช็กสต็อก-ราคา 26 สาขา (F9 / Ctrl+Shift+F) จาก iTec เข้าหน้า iCheck อัตโนมัติ |
+| `One Click iTec` | `Windows` | โปรแกรม iTec + เว็บ iCheck (`127.0.0.1:18999`) | ดึงบิลขาย (F9 / F12) และเช็กสต็อก-ราคา 26 สาขา (F10 / Ctrl+Shift+F) จาก iTec เข้าหน้า iCheck อัตโนมัติ |
 
 ### แนะนำการเลือกติดตั้งตามหน้าที่งาน
 - **ทีมแอดมินตอบแชท / เสนอราคา:** แนะนำติดตั้ง **`One Click Seller`** + **`One Click Admeta`**
