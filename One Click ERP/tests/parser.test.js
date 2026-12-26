@@ -139,7 +139,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.4.2, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.4.5, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -149,7 +149,7 @@ async function runTest(name, fn) {
       'platforms/zaapi.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.4.2');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.4.5');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -2217,6 +2217,61 @@ dankavee@gmail.com
     assert.strictEqual(r.vat.tambon, 'กร่ำ');
     assert.strictEqual(r.vat.email, 'dankavee@gmail.com');
     assert.ok(!String(r.vat.address || '').includes('บุคคลธรรมดา'), 'บุคคลธรรมดา must not leak into VAT address');
+  });
+
+  // 43. VAT header "ใบกำกับภาษีในนามบุคคล" with address BEFORE 13-digit Tax ID
+  await runTest('43. VAT header ใบกำกับภาษีในนามบุคคล parses person name and VAT address before Tax ID', () => {
+    const { IHC } = createBaseEnv();
+    const msg = `DEC26-D4-046 AMD RYZEN 5 5500GT 3.6GHz 6C/12T / A520 / RTX 5060 8GB / 16GB DDR4 3200MHz / M.2 500GB / 650W (80+BRONZE)
+฿32,990
+
+รายการปรับแต่ง:
++4,490.- RAM → HIKSEMI FUTURE 16GB (16×1) DDR4 3200MHz BLACK (HSC416U32C2-16G) (LT) [x2 ชิ้น]
++400.- CASE → CORSAIR iCUE LINK 3500X RGB TEMPERED GLASS (WHITE)(E-ATX)(CC-9011281-WW) (2Y)
+
+ยอดรวมสุทธิ: ฿37,880 // ชำระแล้ว
+
+เสื้อ: M
+ลูกค้า: ชนาพร ไตรโชค 0870307373
+ที่อยู่: 69/1 ม.8 ซ.ดงหัวโขด(สวนเงาะ) ต.บ้านพระ อ.เมืองปราจีนบุรี จ.ปราจีนบุรี 25230
+
+ใบกำกับภาษีในนามบุคคล
+
+ชนาพร ไตรโชค
+69/3 หมู่8 ต.บ้านพระ อ.เมืองปราจีนบุรี จ.ปราจีนบุรี
+1100600466024
+zzisekaiusagi@gmail.com
+
+-------------------
+เลขที่จัดสเปก: SB-2612-11505`;
+
+    const r = IHC.zaapi.extractChatOrderData(msg);
+    assert.strictEqual(r.firstName, 'ชนาพร');
+    assert.strictEqual(r.lastName, 'ไตรโชค');
+    assert.strictEqual(r.postalCode, '25230');
+
+    assert.strictEqual(r.vat.hasVat, true);
+    assert.strictEqual(r.vat.isJuristic, false);
+    assert.strictEqual(r.vat.firstName, 'ชนาพร');
+    assert.strictEqual(r.vat.lastName, 'ไตรโชค');
+    assert.strictEqual(r.vat.taxId, '1100600466024');
+    assert.strictEqual(r.vat.email, 'zzisekaiusagi@gmail.com');
+    assert.ok(String(r.vat.address || '').includes('69/3'), `Expected VAT address to include 69/3, got "${r.vat.address}"`);
+    assert.strictEqual(r.vat.province, 'ปราจีนบุรี');
+    assert.strictEqual(r.vat.amphoe, 'เมืองปราจีนบุรี');
+    assert.strictEqual(r.vat.tambon, 'บ้านพระ');
+  });
+
+  // 44. Field sanity guard looksLikeAddressNotName catches address/number leaks into name fields
+  await runTest('44. looksLikeAddressNotName rejects address-like values and allows real names', () => {
+    const { IHC } = createBaseEnv();
+    const fn = IHC.formFiller.looksLikeAddressNotName;
+    assert.strictEqual(fn('69/3'), true);
+    assert.strictEqual(fn('หมู่8 ต.บ้านพระ อ.เมืองปราจีนบุรี'), true);
+    assert.strictEqual(fn('25230'), true);
+    assert.strictEqual(fn('ชนาพร'), false);
+    assert.strictEqual(fn('ไตรโชค'), false);
+    assert.strictEqual(fn('บริษัท ไอ แฮฟ ซีพียู จำกัด'), false);
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

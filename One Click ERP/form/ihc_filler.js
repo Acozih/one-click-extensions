@@ -332,13 +332,144 @@
 
   function removeIuSummaryCard() {
     clearIuStockRowHighlights();
+    clearErrorFieldHighlights();
+    removeIuErrorAlertModal();
     const old = document.getElementById('erp-iu-summary-card');
     if (old) old.remove();
   }
 
+  function looksLikeAddressNotName(val) {
+    const s = normalizeThai(val || '').replace(/\s+/g, ' ').trim();
+    if (!s) return false;
+    if (/^\d+(?:\/\d+)?(?:\s|$)/.test(s)) return true;
+    if (/^\d{5,}$/.test(s.replace(/[-\s]/g, ''))) return true;
+    if (/(?:^|\s)(?:หมู่\s*\d|ม\.\s*\d|ซ\.|ซอย\s|ถ\.|ถนน\s|ต\.|ตำบล|แขวง|อ\.|อำเภอ|เขต\s|จ\.|จังหวัด)/.test(s)) return true;
+    return false;
+  }
+
+  function clearErrorFieldHighlights() {
+    try {
+      document.querySelectorAll('[data-erp-err-field="1"]').forEach(el => {
+        el.removeAttribute('data-erp-err-field');
+        el.style.removeProperty('border');
+        el.style.removeProperty('background-color');
+        el.style.removeProperty('box-shadow');
+      });
+    } catch (_) {}
+  }
+
+  function highlightErrorInput(el) {
+    if (!el || typeof el.style === 'undefined') return;
+    try {
+      el.setAttribute('data-erp-err-field', '1');
+      el.style.setProperty('border', '2px solid #dc2626', 'important');
+      el.style.setProperty('background-color', '#fef2f2', 'important');
+      el.style.setProperty('box-shadow', '0 0 0 3px rgba(220, 38, 38, 0.14)', 'important');
+      if (!el.dataset.erpErrClearBound) {
+        el.dataset.erpErrClearBound = '1';
+        el.addEventListener('input', () => {
+          el.removeAttribute('data-erp-err-field');
+          el.style.removeProperty('border');
+          el.style.removeProperty('background-color');
+          el.style.removeProperty('box-shadow');
+        }, { once: true });
+      }
+    } catch (_) {}
+  }
+
+  function removeIuErrorAlertModal() {
+    const old = document.getElementById('erp-iu-error-modal');
+    if (old) old.remove();
+  }
+
+  function renderIuErrorAlertModal(issues = []) {
+    removeIuErrorAlertModal();
+    if (!document.body || !Array.isArray(issues) || issues.length === 0) return;
+
+    const esc = (s) => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s ?? ''));
+    const overlay = document.createElement('div');
+    overlay.id = 'erp-iu-error-modal';
+    overlay.dataset.erpHelper = '1';
+    overlay.style.cssText = `
+      position: fixed; inset: 0; z-index: 2147483647;
+      background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(3px);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    `;
+
+    const grouped = new Map();
+    issues.forEach((it, idx) => {
+      const g = it.group || 'ตรวจสอบเพิ่มเติม';
+      if (!grouped.has(g)) grouped.set(g, []);
+      grouped.get(g).push({ ...it, _idx: idx });
+    });
+
+    const groupsHtml = Array.from(grouped.entries()).map(([groupName, list]) => {
+      const itemsHtml = list.map(item => `
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;">
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:700;color:#991b1b;font-size:12.5px;">${esc(item.field)}</div>
+            <div style="color:#7f1d1d;font-size:12px;margin-top:2px;">${esc(item.reason)}</div>
+          </div>
+          ${item.inputEl ? `<button type="button" data-jump-idx="${item._idx}" style="flex-shrink:0;padding:4px 10px;border-radius:6px;border:1px solid #dc2626;background:#ffffff;color:#dc2626;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;">ไปที่ช่องนี้ →</button>` : ''}
+        </div>
+      `).join('');
+      return `
+        <div style="margin-bottom:10px;">
+          <div style="font-size:12px;font-weight:800;color:#475569;margin-bottom:5px;">${esc(groupName)}</div>
+          <div style="display:flex;flex-direction:column;gap:6px;">${itemsHtml}</div>
+        </div>
+      `;
+    }).join('');
+
+    overlay.innerHTML = `
+      <div style="width:100%;max-width:480px;max-height:84vh;display:flex;flex-direction:column;background:#ffffff;border-radius:16px;border:2px solid #dc2626;box-shadow:0 20px 50px rgba(0,0,0,0.28);overflow:hidden;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px;background:#fef2f2;border-bottom:1px solid #fecaca;">
+          <div style="display:flex;align-items:center;gap:8px;color:#b91c1c;font-weight:800;font-size:14.5px;">
+            <span>⚠️ พบข้อมูลผิดปกติ ${issues.length} จุด — กรุณาตรวจสอบก่อนบันทึก</span>
+          </div>
+          <button type="button" id="erp-err-modal-x" style="border:none;background:transparent;color:#991b1b;font-size:20px;line-height:1;cursor:pointer;padding:0 4px;">×</button>
+        </div>
+        <div style="padding:14px 18px;overflow-y:auto;flex:1;">
+          <div style="font-size:12px;color:#64748b;margin-bottom:10px;">ช่องที่ข้อมูลดูผิดปกติถูกเว้นว่างและตีกรอบสีแดงไว้ให้แล้ว เพื่อป้องกันการบันทึกข้อมูลผิดครับ</div>
+          ${groupsHtml}
+        </div>
+        <div style="padding:12px 18px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;justify-content:flex-end;">
+          <button type="button" id="erp-err-modal-ok" style="padding:8px 18px;border-radius:8px;border:none;background:#dc2626;color:#ffffff;font-size:13px;font-weight:700;cursor:pointer;">รับทราบ (ปิดหน้าต่าง)</button>
+        </div>
+      </div>
+    `;
+
+    const closeModal = () => {
+      document.removeEventListener('keydown', onEsc);
+      overlay.remove();
+    };
+    const onEsc = (e) => { if (e.key === 'Escape') closeModal(); };
+    document.addEventListener('keydown', onEsc);
+
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) closeModal();
+    });
+    overlay.querySelector('#erp-err-modal-x')?.addEventListener('click', closeModal);
+    overlay.querySelector('#erp-err-modal-ok')?.addEventListener('click', closeModal);
+    overlay.querySelectorAll('button[data-jump-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.jumpIdx, 10);
+        const target = issues[idx]?.inputEl;
+        closeModal();
+        if (target && target.isConnected !== false) {
+          target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+          setTimeout(() => { try { target.focus(); } catch (_) {} }, 180);
+        }
+      });
+    });
+
+    document.body.appendChild(overlay);
+  }
+
   function isOwnHelperEl(el) {
     if (!el || typeof el.closest !== 'function') return false;
-    return Boolean(el.closest('[data-erp-helper="1"], #erp-iu-summary-card, #chat-order-helper-box, #chat-form-paste-box'));
+    return Boolean(el.closest('[data-erp-helper="1"], #erp-iu-summary-card, #erp-iu-error-modal, #chat-order-helper-box, #chat-form-paste-box'));
   }
 
   function renderIuVerificationSummary(order, warnings = [], stockAlerts = []) {
@@ -1148,7 +1279,7 @@
   }
 
   // ==================== กรอกส่วนขอใบกำกับภาษี (VAT) ====================
-  async function fillVatSection(vat, warnings = null) {
+  async function fillVatSection(vat, warnings = null, issues = null) {
     if (!vat || !vat.hasVat) return;
 
     // ทำความสะอาดข้อมูลซ้ำอีกครั้งตอนวาง (กันกรณีมีข้อมูลเก่า สระอำแยก หรือเบอร์โทรติดค้างอยู่)
@@ -1201,8 +1332,20 @@
       await new Promise(r => setTimeout(r, 180));
     }
 
+    const pushVatIssue = (field, reason, inputEl = null) => {
+      if (inputEl) highlightErrorInput(inputEl);
+      if (Array.isArray(issues)) issues.push({ group: 'ใบกำกับภาษี (VAT)', field, reason, inputEl });
+    };
+
     if (isJuristicVat) {
-      setNativeInputValue(findInputSmart('ชื่อบริษัท', 'Enter ชื่อบริษัท', 0), cleanCompany);
+      const compInput = findInputSmart('ชื่อบริษัท', 'Enter ชื่อบริษัท', 0);
+      if (!cleanCompany) {
+        pushVatIssue('ชื่อบริษัท (VAT)', 'ไม่พบชื่อบริษัทในแชท กรุณากรอกเอง', compInput);
+      } else if (looksLikeAddressNotName(cleanCompany)) {
+        pushVatIssue('ชื่อบริษัท (VAT)', `ข้อมูล "${cleanCompany}" ดูเหมือนที่อยู่ ไม่ใช่ชื่อบริษัท (เว้นว่างไว้ให้กรอกเอง)`, compInput);
+      } else {
+        setNativeInputValue(compInput, cleanCompany);
+      }
       const branchInput =
         findInputSmart('สำนักงานใหญ่ / สาขา', 'Enter สำนักงานใหญ่ / สาขา', 0) ||
         findInputSmart('สำนักงานใหญ่/สาขา', '', 0);
@@ -1215,22 +1358,39 @@
       const vatLastName = stripPhoneFromText(normalizeThai(vat.lastName || '')) || fallbackSplit.lastName || '';
 
       const vatFirstInput = findVatDuplicateInput('ชื่อ', 'Enter ชื่อ');
-      if (vatFirstInput) {
+      const vatLastInput = findVatDuplicateInput('นามสกุล', 'Enter นามสกุล');
+
+      if (!vatFirstName) {
+        pushVatIssue('ชื่อ (VAT)', 'ไม่พบชื่อผู้ขอใบกำกับภาษี กรุณากรอกเอง', vatFirstInput);
+      } else if (looksLikeAddressNotName(vatFirstName)) {
+        pushVatIssue('ชื่อ (VAT)', `ข้อมูล "${vatFirstName}" ดูเหมือนที่อยู่ ไม่ใช่ชื่อคน (เว้นว่างไว้ให้กรอกเอง)`, vatFirstInput);
+      } else if (vatFirstInput) {
         setNativeInputValue(vatFirstInput, vatFirstName);
       }
 
       if (vatLastName) {
-        const vatLastInput = findVatDuplicateInput('นามสกุล', 'Enter นามสกุล');
-        if (vatLastInput) {
+        if (looksLikeAddressNotName(vatLastName)) {
+          pushVatIssue('นามสกุล (VAT)', `ข้อมูล "${vatLastName}" ดูเหมือนที่อยู่ ไม่ใช่นามสกุล (เว้นว่างไว้ให้กรอกเอง)`, vatLastInput);
+        } else if (vatLastInput) {
           setNativeInputValue(vatLastInput, vatLastName);
         }
+      } else {
+        pushVatIssue('นามสกุล (VAT)', 'ไม่พบนามสกุลผู้ขอใบกำกับภาษี กรุณากรอกเอง', vatLastInput);
       }
     }
-    setNativeInputValue(
-      findInputSmart('หมายเลขประจำตัวผู้เสียภาษี', 'Enter หมายเลขประจำตัวผู้เสียภาษี', 0),
-      cleanTaxIdDigits || cleanThaiValue(vat.taxId)
-    );
 
+    const taxIdInput = findInputSmart('หมายเลขประจำตัวผู้เสียภาษี', 'Enter หมายเลขประจำตัวผู้เสียภาษี', 0);
+    if (/^\d{13}$/.test(cleanTaxIdDigits)) {
+      setNativeInputValue(taxIdInput, cleanTaxIdDigits);
+    } else {
+      pushVatIssue(
+        'เลขประจำตัวผู้เสียภาษี',
+        cleanTaxIdDigits ? `เลข "${cleanTaxIdDigits}" ไม่ครบ 13 หลัก (เว้นว่างไว้ให้ตรวจสอบ)` : 'ไม่พบเลขประจำตัวผู้เสียภาษี 13 หลัก',
+        taxIdInput
+      );
+    }
+
+    const vatPhoneInputEl = findVatDuplicateInput('หมายเลขโทรศัพท์', 'Enter หมายเลขโทรศัพท์');
     if (cleanVatPhone) {
       const fillVatPhoneOnce = () => {
         const vatPhoneInput = findVatDuplicateInput('หมายเลขโทรศัพท์', 'Enter หมายเลขโทรศัพท์');
@@ -1241,10 +1401,20 @@
       fillVatPhoneOnce();
       await new Promise(r => setTimeout(r, 150));
       fillVatPhoneOnce();
+    } else {
+      pushVatIssue('หมายเลขโทรศัพท์ (VAT)', 'ไม่พบเบอร์โทรศัพท์ในข้อมูลใบกำกับภาษี (ช่องยังว่าง)', vatPhoneInputEl);
     }
 
+    const vatEmailInput = findInputSmart('อีเมล', 'Enter อีเมล', -1);
     if (vat.email) {
-      setNativeInputValue(findInputSmart('อีเมล', 'Enter อีเมล', -1), cleanThaiValue(vat.email));
+      const cleanEmail = cleanThaiValue(vat.email).trim();
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+        setNativeInputValue(vatEmailInput, cleanEmail);
+      } else {
+        pushVatIssue('อีเมล (VAT)', `รูปแบบอีเมล "${cleanEmail}" ไม่ถูกต้อง`, vatEmailInput);
+      }
+    } else {
+      pushVatIssue('อีเมล (VAT)', 'ไม่พบอีเมลในข้อมูลใบกำกับภาษี (ช่องยังว่าง)', vatEmailInput);
     }
 
     const vatZipMatched = await fillPostalCodeAutocomplete({
@@ -1253,8 +1423,14 @@
       amphoe: cleanAmphoe
     }, -1, { requireMultiple: true });
     if (!vatZipMatched) {
-      if (normalizeThai(vat.postalCode || '').trim() && Array.isArray(warnings)) {
-        warnings.push(normalizeThai('รหัสไปรษณีย์ VAT'));
+      const vatZipInput = findVatDuplicateInput('รหัสไปรษณีย์', 'รหัสไปรษณีย์');
+      const rawVatZip = normalizeThai(vat.postalCode || '').trim();
+      if (rawVatZip) {
+        if (Array.isArray(warnings)) warnings.push(normalizeThai('รหัสไปรษณีย์ VAT'));
+        pushVatIssue('รหัสไปรษณีย์ (VAT)', `ไม่พบ/เลือกตำบลสำหรับรหัส ปณ. "${rawVatZip}" ไม่ได้`, vatZipInput);
+      } else {
+        if (Array.isArray(warnings)) warnings.push(normalizeThai('ไม่พบรหัสไปรษณีย์ VAT'));
+        pushVatIssue('รหัสไปรษณีย์ (VAT)', 'ไม่พบรหัสไปรษณีย์ในข้อมูลใบกำกับภาษี (ต้องกรอก ปณ. และเลือกตำบล/อำเภอ/จังหวัด)', vatZipInput);
       }
       const vatProvInput = findVatDuplicateInput('จังหวัด', 'จังหวัด');
       const vatAmphoeInput = findVatDuplicateInput('เขต/อำเภอ', 'เขต/อำเภอ');
@@ -1270,7 +1446,12 @@
       province: vatZipMatched?.province || vat.province
     });
 
-    await fillAddressReliably(cleanVatAddr, -1, { requireMultiple: true });
+    if (!cleanVatAddr) {
+      const vatAddrInput = findVatDuplicateInput('ที่อยู่', 'Enter ที่อยู่');
+      pushVatIssue('ที่อยู่ (VAT)', 'ไม่พบที่อยู่ใบกำกับภาษี (เว้นว่างไว้ให้กรอกเอง)', vatAddrInput);
+    } else {
+      await fillAddressReliably(cleanVatAddr, -1, { requireMultiple: true });
+    }
   }
 
   // ==================== หาช่องจำนวน (input/ตัวเลข) บนแถวเดียวกัน (ป้องกันหยิบช่องราคา "0" ผิดช่อง) ====================
@@ -1953,6 +2134,13 @@
   // ==================== วางข้อมูลออเดอร์ทั้งหมดลงฟอร์ม + เก็บรายงานคำเตือน (Auto-Check Report) ====================
   async function executeChatFormPaste(order) {
     const warnings = [];
+    const issues = [];
+    const pushCustIssue = (field, reason, inputEl = null) => {
+      if (inputEl) highlightErrorInput(inputEl);
+      issues.push({ group: 'ข้อมูลลูกค้า', field, reason, inputEl });
+    };
+    clearErrorFieldHighlights();
+    removeIuErrorAlertModal();
     activeStockAlerts = [];
     if (Array.isArray(order.admetaStockAlerts)) {
       for (const alert of order.admetaStockAlerts) {
@@ -1969,13 +2157,36 @@
     await selectOrderChannel(order.channel || 'Facebook');
 
     setNativeInputValue(findInputSmart('ชื่อผู้ติดต่อ', 'Enter ชื่อผู้ติดต่อ', 0), cleanThaiValue(order.contactName));
-    setNativeInputValue(findInputSmart('ชื่อ', 'Enter ชื่อ', 0), cleanThaiValue(order.firstName));
-    setNativeInputValue(findInputSmart('นามสกุล', 'Enter นามสกุล', 0), cleanThaiValue(order.lastName));
+
+    const custFirstInput = findInputSmart('ชื่อ', 'Enter ชื่อ', 0);
+    const custLastInput = findInputSmart('นามสกุล', 'Enter นามสกุล', 0);
+    const cleanFirst = cleanThaiValue(order.firstName).trim();
+    const cleanLast = cleanThaiValue(order.lastName).trim();
+    if (!cleanFirst) {
+      pushCustIssue('ชื่อลูกค้า', 'ไม่พบชื่อลูกค้าในแชท กรุณากรอกเอง', custFirstInput);
+    } else if (looksLikeAddressNotName(cleanFirst)) {
+      pushCustIssue('ชื่อลูกค้า', `ข้อมูล "${cleanFirst}" ดูเหมือนที่อยู่ ไม่ใช่ชื่อคน (เว้นว่างไว้ให้กรอกเอง)`, custFirstInput);
+    } else {
+      setNativeInputValue(custFirstInput, cleanFirst);
+    }
+    if (cleanLast) {
+      if (looksLikeAddressNotName(cleanLast)) {
+        pushCustIssue('นามสกุลลูกค้า', `ข้อมูล "${cleanLast}" ดูเหมือนที่อยู่ ไม่ใช่นามสกุล (เว้นว่างไว้ให้กรอกเอง)`, custLastInput);
+      } else {
+        setNativeInputValue(custLastInput, cleanLast);
+      }
+    }
 
     const zipMatched = await fillPostalCodeAutocomplete(order, 0);
     if (!zipMatched) {
-      if (normalizeThai(order.postalCode || '').trim()) {
+      const custZipInput = findInputSmart('รหัสไปรษณีย์', 'รหัสไปรษณีย์', 0);
+      const rawCustZip = normalizeThai(order.postalCode || '').trim();
+      if (rawCustZip) {
         warnings.push(normalizeThai('รหัสไปรษณีย์ลูกค้า'));
+        pushCustIssue('รหัสไปรษณีย์ลูกค้า', `ไม่พบ/เลือกตำบลสำหรับรหัส ปณ. "${rawCustZip}" ไม่ได้`, custZipInput);
+      } else {
+        warnings.push(normalizeThai('ไม่พบรหัสไปรษณีย์ลูกค้า'));
+        pushCustIssue('รหัสไปรษณีย์ลูกค้า', 'ไม่พบรหัสไปรษณีย์ในแชท (ต้องกรอก ปณ. และเลือกตำบล/อำเภอ/จังหวัดเอง)', custZipInput);
       }
       setNativeInputValue(findInputSmart('จังหวัด', 'จังหวัด', 0), cleanThaiValue(order.province));
       setNativeInputValue(findInputSmart('เขต/อำเภอ', 'เขต/อำเภอ', 0), cleanThaiValue(order.amphoe));
@@ -1987,8 +2198,24 @@
       amphoe: zipMatched?.amphoe || order.amphoe,
       province: zipMatched?.province || order.province
     });
-    await fillAddressReliably(cleanedCustomerAddr, 0);
-    setNativeInputValue(findInputSmart('หมายเลขโทรศัพท์', 'Enter หมายเลขโทรศัพท์', 0), cleanThaiValue(order.phone));
+    if (!cleanedCustomerAddr) {
+      const custAddrInput = findInputSmart('ที่อยู่', 'Enter ที่อยู่', 0);
+      pushCustIssue('ที่อยู่ลูกค้า', 'ไม่พบที่อยู่จัดส่งในแชท กรุณากรอกเอง', custAddrInput);
+    } else {
+      await fillAddressReliably(cleanedCustomerAddr, 0);
+    }
+
+    const custPhoneInput = findInputSmart('หมายเลขโทรศัพท์', 'Enter หมายเลขโทรศัพท์', 0);
+    const cleanPhoneDigits = String(order.phone || '').replace(/\D/g, '');
+    if (/^0\d{8,9}$/.test(cleanPhoneDigits)) {
+      setNativeInputValue(custPhoneInput, cleanPhoneDigits);
+    } else {
+      pushCustIssue(
+        'หมายเลขโทรศัพท์',
+        cleanPhoneDigits ? `เบอร์ "${cleanPhoneDigits}" ไม่ถูกต้อง (ควรมี 9–10 หลักขึ้นต้นด้วย 0)` : 'ไม่พบเบอร์โทรศัพท์ลูกค้า',
+        custPhoneInput
+      );
+    }
 
     const cleanSbForNote = String(order.sbCode || '').trim().toUpperCase();
     const baseNote = cleanThaiValue(order.note || '').trim();
@@ -2005,7 +2232,7 @@
     }
 
     if (order.vat && order.vat.hasVat) {
-      await fillVatSection(order.vat, warnings);
+      await fillVatSection(order.vat, warnings, issues);
     }
 
     if (order.isDiyBuild) {
@@ -2077,6 +2304,21 @@
     if (outOfStockCount > 0) warnings.push(`สินค้าหมด ${outOfStockCount} รายการ`);
     if (lowStockCount > 0) warnings.push(`สต็อกใกล้หมด ${lowStockCount} รายการ`);
 
+    // รวมคำเตือนด้านสินค้า/ราคา/สินค้าหมดเข้าหน้าต่างแจ้งเตือนกลางจอ (ไม่เด้งเฉพาะสต็อกใกล้หมด 1 ชิ้น และไม่ซ้ำกับ รหัส ปณ.)
+    for (const w of warnings) {
+      const wn = normalizeThai(w || '').trim();
+      if (!wn) continue;
+      if (wn.startsWith('รหัสไปรษณีย์') || wn.startsWith('ไม่พบรหัสไปรษณีย์') || wn.startsWith('สต็อกใกล้หมด')) continue;
+      const isPriceWarn = wn.includes('ราคา') || wn.includes('ยอด');
+      const targetEl = isPriceWarn ? findInputSmart('ราคารวมทั้งหมด', '', 0) : null;
+      issues.push({
+        group: 'สินค้า / ราคา',
+        field: isPriceWarn ? 'ยอดรวม / ราคา' : (wn.startsWith('สินค้าหมด') ? 'สต็อกสินค้าหมด' : 'รายการสินค้า'),
+        reason: wn,
+        inputEl: targetEl
+      });
+    }
+
     lastFilledOrderMeta = {
       customerName: normalizeThai(order.firstName || order.contactName || ''),
       channel: order.channel || 'Facebook',
@@ -2084,6 +2326,9 @@
     };
     attachSaveButtonReturnWatcher();
     renderIuVerificationSummary(order, warnings, stockAlerts);
+    if (issues.length > 0) {
+      renderIuErrorAlertModal(issues);
+    }
 
     if (statusEl) {
       const displayLabel = normalizeThai(order.firstName || order.contactName || '');
@@ -2571,6 +2816,9 @@
     hasExistingOrderFormData,
     manageFormPasteButton,
     renderIuVerificationSummary,
-    removeIuSummaryCard
+    removeIuSummaryCard,
+    looksLikeAddressNotName,
+    renderIuErrorAlertModal,
+    removeIuErrorAlertModal
   };
 })();

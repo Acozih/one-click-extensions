@@ -1496,15 +1496,21 @@ renderHide(); apply(); refresh();
   let billPollInit = false;
   let stockPollInit = false;
   let lastBillQuery = '';
+  let hideBillHist = false;
+  let hideStockHist = false;
+  try { hideBillHist = localStorage.getItem('itecHideBillHist') === '1'; } catch (_) {}
+  try { hideStockHist = localStorage.getItem('itecHideStockHist') === '1'; } catch (_) {}
   try { recentQueries = JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); } catch (_) {}
   try { recentStockQueries = JSON.parse(localStorage.getItem(STOCK_HIST_KEY) || '[]'); } catch (_) {}
   if (!Array.isArray(recentQueries)) recentQueries = [];
   if (!Array.isArray(recentStockQueries)) recentStockQueries = [];
+  recentQueries = recentQueries.slice(0, 5);
+  recentStockQueries = recentStockQueries.slice(0, 5);
 
   function saveRecentStockQuery(q) {
     const clean = String(q || '').trim();
     if (!clean) return;
-    recentStockQueries = [clean, ...recentStockQueries.filter(x => x !== clean)].slice(0, 8);
+    recentStockQueries = [clean, ...recentStockQueries.filter(x => x !== clean)].slice(0, 5);
     try { localStorage.setItem(STOCK_HIST_KEY, JSON.stringify(recentStockQueries)); } catch (_) {}
     renderStockHistory();
   }
@@ -1515,11 +1521,23 @@ renderHide(); apply(); refresh();
       stockHistoryBox.style.display = 'none';
       return;
     }
+    const list = recentStockQueries.slice(0, 5);
     stockHistoryBox.style.display = 'flex';
-    stockHistoryBox.innerHTML = '<span style="font-size:11.5px;color:var(--sub);font-weight:600">ค้นสต็อกล่าสุด:</span>' +
-      recentStockQueries.map(q =>
+    stockHistoryBox.innerHTML =
+      '<button type="button" class="itec-chip" data-toggle-shist="1" style="font-weight:600;color:var(--sub);background:transparent;border-style:dashed">' +
+        'ค้นสต็อกล่าสุด (' + list.length + ') ' + (hideStockHist ? '▸ แสดง' : '▾ ซ่อน') +
+      '</button>' +
+      (hideStockHist ? '' : list.map(q =>
         '<button type="button" class="itec-chip" data-sq="' + esc(q) + '" title="' + esc(q) + '">' + esc(q.length > 26 ? (q.slice(0, 25) + '…') : q) + '</button>'
-      ).join('');
+      ).join(''));
+    const tgBtn = stockHistoryBox.querySelector('button[data-toggle-shist]');
+    if (tgBtn) {
+      tgBtn.onclick = () => {
+        hideStockHist = !hideStockHist;
+        try { localStorage.setItem('itecHideStockHist', hideStockHist ? '1' : '0'); } catch (_) {}
+        renderStockHistory();
+      };
+    }
     stockHistoryBox.querySelectorAll('button[data-sq]').forEach(btn => {
       btn.onclick = () => runSearchStock(btn.dataset.sq);
     });
@@ -1674,7 +1692,7 @@ renderHide(); apply(); refresh();
   function saveRecentQuery(q, label) {
     const clean = String(q || '').trim();
     if (!clean) return;
-    recentQueries = [{ q: clean, label: String(label || '').trim() }, ...recentQueries.filter(x => x && x.q !== clean)].slice(0, 8);
+    recentQueries = [{ q: clean, label: String(label || '').trim() }, ...recentQueries.filter(x => x && x.q !== clean)].slice(0, 5);
     try { localStorage.setItem(HIST_KEY, JSON.stringify(recentQueries)); } catch (_) {}
     renderHistory();
   }
@@ -1685,11 +1703,23 @@ renderHide(); apply(); refresh();
       historyBox.style.display = 'none';
       return;
     }
+    const list = recentQueries.slice(0, 5);
     historyBox.style.display = 'flex';
-    historyBox.innerHTML = '<span style="font-size:11.5px;color:var(--sub);font-weight:600">ล่าสุด:</span>' +
-      recentQueries.map(it =>
+    historyBox.innerHTML =
+      '<button type="button" class="itec-chip" data-toggle-bhist="1" style="font-weight:600;color:var(--sub);background:transparent;border-style:dashed">' +
+        'ล่าสุด (' + list.length + ') ' + (hideBillHist ? '▸ แสดง' : '▾ ซ่อน') +
+      '</button>' +
+      (hideBillHist ? '' : list.map(it =>
         '<button type="button" class="itec-chip" data-q="' + esc(it.q) + '" title="' + esc(it.label || it.q) + '">' + esc(it.q) + '</button>'
-      ).join('');
+      ).join(''));
+    const tgBtn = historyBox.querySelector('button[data-toggle-bhist]');
+    if (tgBtn) {
+      tgBtn.onclick = () => {
+        hideBillHist = !hideBillHist;
+        try { localStorage.setItem('itecHideBillHist', hideBillHist ? '1' : '0'); } catch (_) {}
+        renderHistory();
+      };
+    }
     historyBox.querySelectorAll('button[data-q]').forEach(btn => {
       btn.onclick = () => runFetchBill(btn.dataset.q, 0, false);
     });
