@@ -76,6 +76,15 @@ html.tts-hover-reveal-enabled .tts-copy-bar.tts-bar-pinned {
   font-family: inherit !important;
 }
 
+.tts-copy-btn.tts-code-btn {
+  display: inline-block !important;
+  max-width: 210px !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  vertical-align: middle !important;
+}
+
 .tts-copy-btn:hover {
   background: #ccfbf1 !important;
   border-color: #2dd4bf !important;

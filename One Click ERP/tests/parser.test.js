@@ -139,7 +139,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.9, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.4.2, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -149,7 +149,7 @@ async function runTest(name, fn) {
       'platforms/zaapi.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.9');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.4.2');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -2033,6 +2033,190 @@ DEC26-D4-090 INTEL I5-14400F 2.5GHz 10C/16T / B760 / RTX 5070 12GB / 16GB DDR4 3
     const cust = IHC.zaapi.extractCustomerInfoForAdmeta(msg);
     assert.strictEqual(cust.deposit, '36690');
     assert.strictEqual(cust.shirtSize, 'XL');
+  });
+
+  // 40. Preset COMSET: MONITOR / AIR COOLER / LIQUID COOLER ซื้อเพิ่ม -> addonItems, while COOLING → upgrade & ทดแทน stay in upgrades
+  await runTest('40. Preset COMSET routes MONITOR/AIR COOLER/LIQUID COOLER ซื้อเพิ่ม to addonItems and keeps upgrades/replace in upgrades', () => {
+    const { IHC } = createBaseEnv();
+
+    // 1) Exact user screenshot case (DEC26-D4-002 + MONITOR ซื้อเพิ่ม + ทดแทน RAM →)
+    const screenshotMsg = `DEC26-D4-002 AMD RYZEN 5 5500GT 3.6GHz 6C/12T / A520M / 16GB DDR4 3200MHz / M.2 500GB / 600W / CASE
+฿16,990
+
+รายการปรับแต่ง:
++2,750.- MONITOR (จอมอนิเตอร์) ACER EK251Q P6BMIX - 24.5 IPS FHD 144Hz (3Y) ซื้อเพิ่ม
+ทดแทน RAM → HIKSEMI FUTURE 16GB (16×1) DDR4 3200MHz BLACK (HSC416U32C2-16G) (LT)
+
+ยอดรวมสุทธิ: ฿19,740
+
+ลูกค้า: สมชาย ใจดี 0812345678
+ที่อยู่: 123/45 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540`;
+
+    const r1 = IHC.zaapi.extractChatOrderData(screenshotMsg);
+    assert.strictEqual(r1.specMode, 'preset');
+    assert.strictEqual(r1.isDiyBuild, false);
+    assert.strictEqual(r1.setCode, 'DEC26-D4-002');
+    assert.strictEqual(r1.addonItems.length, 1);
+    assert.strictEqual(r1.addonItems[0].sectionName, 'MONITOR');
+    assert.strictEqual(r1.addonItems[0].productName, 'MONITOR (จอมอนิเตอร์) ACER EK251Q P6BMIX - 24.5 IPS FHD 144Hz (3Y)');
+    assert.strictEqual(r1.addonItems[0].unitPrice, 2750);
+    assert.strictEqual(r1.addonItems[0].quantity, 1);
+    assert.strictEqual(r1.upgrades.length, 1);
+    assert.strictEqual(r1.upgrades[0].sectionName, 'MEMORY');
+    assert.strictEqual(r1.upgrades[0].isReplace, true);
+    assert.strictEqual(r1.upgrades[0].isAddon, false);
+
+    // 2) AIR COOLER & LIQUID COOLER with ซื้อเพิ่ม (trailing, non-trailing before qty, parenthesized, arrow+ซื้อเพิ่ม, and arrowless)
+    const coolerAddonMsg = `DEC26-D4-002 AMD RYZEN 5 5500GT
+฿16,990
+
+รายการปรับแต่ง:
++1,700.- AIR COOLER (ซิงค์ลม) ID-COOLING SE-214-XT-V2 PLUS (2Y) ซื้อเพิ่ม [x2 ชิ้น] (฿850/ชิ้น)
++2,490.- LIQUID COOLER (ชุดน้ำปิด) ID-COOLING FX240 PRO BLACK (3Y) (ซื้อเพิ่ม)
++3,190.- MONITOR → ACER NITRO VG240Y (3Y) ซื้อเพิ่ม [x1 ชิ้น]
++990.- AIR COOLER (ซิงค์ลม) DEEPCOOL AG400 BK ARGB (1Y)
+ทดแทน RAM → HIKSEMI FUTURE 16GB (16×1) DDR4 3200MHz BLACK (HSC416U32C2-16G) (LT)
+
+ยอดรวมสุทธิ: ฿25,360
+
+ลูกค้า: สมชาย ใจดี 0812345678
+ที่อยู่: 123/45 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540`;
+
+    const r2 = IHC.zaapi.extractChatOrderData(coolerAddonMsg);
+    assert.strictEqual(r2.upgrades.length, 1);
+    assert.strictEqual(r2.upgrades[0].sectionName, 'MEMORY');
+    assert.strictEqual(r2.upgrades[0].isReplace, true);
+    assert.strictEqual(r2.addonItems.length, 4);
+
+    const airQty = r2.addonItems.find(a => a.productName.includes('ID-COOLING SE-214-XT-V2 PLUS'));
+    assert.ok(airQty, 'AIR COOLER with ซื้อเพิ่ม before qty should be in addonItems');
+    assert.strictEqual(airQty.sectionName, 'COOLING SYSTEM');
+    assert.strictEqual(airQty.quantity, 2);
+    assert.strictEqual(airQty.unitPrice, 850);
+    assert.ok(!airQty.productName.includes('ซื้อเพิ่ม'), 'ซื้อเพิ่ม should be stripped from productName');
+
+    const liqParen = r2.addonItems.find(a => a.productName.includes('ID-COOLING FX240 PRO BLACK'));
+    assert.ok(liqParen, 'LIQUID COOLER with (ซื้อเพิ่ม) should be in addonItems');
+    assert.strictEqual(liqParen.sectionName, 'COOLING SYSTEM');
+    assert.strictEqual(liqParen.quantity, 1);
+    assert.strictEqual(liqParen.unitPrice, 2490);
+    assert.ok(!liqParen.productName.includes('ซื้อเพิ่ม'), '(ซื้อเพิ่ม) should be stripped from productName');
+
+    const monArrowAddon = r2.addonItems.find(a => a.productName.includes('ACER NITRO VG240Y'));
+    assert.ok(monArrowAddon, 'MONITOR with arrow + ซื้อเพิ่ม should be in addonItems');
+    assert.strictEqual(monArrowAddon.sectionName, 'MONITOR');
+    assert.strictEqual(monArrowAddon.unitPrice, 3190);
+    assert.strictEqual(monArrowAddon.quantity, 1);
+
+    const airNoArrow = r2.addonItems.find(a => a.productName.includes('DEEPCOOL AG400'));
+    assert.ok(airNoArrow, 'Arrowless AIR COOLER without ทดแทน should be in addonItems');
+    assert.strictEqual(airNoArrow.sectionName, 'COOLING SYSTEM');
+    assert.strictEqual(airNoArrow.unitPrice, 990);
+
+    // 3) Genuine COOLING → LIQUID COOLER upgrade (no ซื้อเพิ่ม) stays in upgrades
+    const coolerUpgradeMsg = `DEC26-D4-048 INTEL I5-12400F / HS
+฿33,990
+
+รายการปรับแต่ง:
++1,500.- COOLING → LIQUID COOLER (ชุดน้ำปิด) ID-COOLING FX240 PRO BLACK (3Y)
+ทดแทน RAM → KINGSTON FURY BEAST 16GB DDR4 3200MHz (LT)
+
+ยอดรวมสุทธิ: ฿35,490
+
+ลูกค้า: สมชาย ใจดี 0812345678
+ที่อยู่: 123/45 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540`;
+
+    const r3 = IHC.zaapi.extractChatOrderData(coolerUpgradeMsg);
+    assert.strictEqual(r3.addonItems.length, 0);
+    assert.strictEqual(r3.upgrades.length, 2);
+    assert.strictEqual(r3.upgrades[0].sectionName, 'COOLING SYSTEM');
+    assert.strictEqual(r3.upgrades[0].priceDelta, 1500);
+    assert.strictEqual(r3.upgrades[0].isReplace, false);
+    assert.strictEqual(r3.upgrades[0].isAddon, false);
+    assert.strictEqual(r3.upgrades[1].sectionName, 'MEMORY');
+    assert.strictEqual(r3.upgrades[1].isReplace, true);
+  });
+
+  // 41. DIY mode with MONITOR / AIR COOLER / LIQUID COOLER stays in diyComponents (unchanged)
+  await runTest('41. DIY mode keeps MONITOR and AIR/LIQUID COOLER in diyComponents unchanged', () => {
+    const { IHC } = createBaseEnv();
+
+    const diyAirMsg = `สเปกจัดประกอบ DIY
+• ฿5,990.- CPU (ซีพียู) AMD AM4 RYZEN 5 5500GT (3Y)
+• ฿2,490.- MAINBOARD (เมนบอร์ด) MSI A520M-A PRO (3Y)
+• ฿850.- AIR COOLER (ซิงค์ลม) ID-COOLING SE-214-XT-V2 PLUS (2Y)
+• ฿2,750.- MONITOR (จอมอนิเตอร์) ACER EK251Q P6BMIX - 24.5 IPS FHD 144Hz (3Y)
+ยอดรวมสุทธิ: ฿12,080
+ลูกค้า: สมชาย ใจดี 0812345678
+ที่อยู่: 123/45 ต.บางพลี อ.บางพลี จ.สมุทรปราการ 10540`;
+
+    const rAir = IHC.zaapi.extractChatOrderData(diyAirMsg);
+    assert.strictEqual(rAir.isDiyBuild, true);
+    assert.strictEqual(rAir.specMode, 'diy');
+    assert.ok(rAir.diyComponents.some(c => c.sectionName === 'COOLING SYSTEM' && c.productName.includes('AIR COOLER')));
+    assert.ok(rAir.diyComponents.some(c => c.sectionName === 'MONITOR' && c.productName.includes('ACER EK251Q')));
+    assert.strictEqual(rAir.addonItems.length, 0);
+
+    const diyLiquidMsg = diyAirMsg.replace(
+      '• ฿850.- AIR COOLER (ซิงค์ลม) ID-COOLING SE-214-XT-V2 PLUS (2Y)',
+      '• ฿2,490.- LIQUID COOLER (ชุดน้ำปิด) ID-COOLING FX240 PRO BLACK (3Y)'
+    );
+    const rLiq = IHC.zaapi.extractChatOrderData(diyLiquidMsg);
+    assert.strictEqual(rLiq.isDiyBuild, true);
+    assert.ok(rLiq.diyComponents.some(c => c.sectionName === 'COOLING SYSTEM' && c.productName.includes('LIQUID COOLER')));
+    assert.ok(rLiq.diyComponents.some(c => c.sectionName === 'MONITOR' && c.productName.includes('ACER EK251Q')));
+    assert.strictEqual(rLiq.addonItems.length, 0);
+  });
+
+  // 42. Unlabeled VAT block after shipping address must NOT overwrite shipping postal/province and MUST populate vat
+  await runTest('42. Unlabeled VAT block with 13-digit Tax ID splits cleanly from shipping address', () => {
+    const { IHC } = createBaseEnv();
+    const msg = `DEC26-D4-030 INTEL I5-14400F 2.5GHz 10C/16T / H610M / RX 9050 8GB / 16GB DDR4 3200MHz / M.2 500GB / 550W (80+SILVER) / HS
+฿29,990
+
+รายการปรับแต่ง:
++3,690.- MONITOR (จอมอนิเตอร์) ACER NITRO VG270 P6BMIPX - 27 IPS FHD 144Hz (3Y) ซื้อเพิ่ม
++2,100.- SSD → KINGSTON NV3 1TB PCIe 4/NVMe M.2 2280 (SNV3S/1000G) (5Y)
+ทดแทน RAM → HIKSEMI FUTURE 8GB (8×1) DDR4 3200MHz BLACK (HSC408U32C2-8G) (LT) [x2 ชิ้น]
++600.- CASE → iHAVECPU CRYSTAL Z6 (WHITE)(ATX) (1Y)
+
+ยอดรวมสุทธิ: ฿38,670 *ชำระแล้ว*
+
+เสื้อ: L
+ลูกค้า: ภูริชญา บรรจงกิจ 0947902628
+ที่อยู่: บ้านเพลินสุข 329 ม.1 ต.แม่กา อ.เมืองพะเยา จ.พะเยา 56000
+
+นายนภา บรรจงกิจ
+3210300159121
+107 หมู่ที่ 1 ตำบลกร่ำ อำเภอแกลง จังหวัดระยอง 21190
+dankavee@gmail.com
+บุคคลธรรมดา
+
+-------------------
+เลขที่จัดสเปก: SB-2612-08264
+ดูรูปภาพอุปกรณ์และสเปกเต็ม: https://admeta.me/s/YjM2yXej`;
+
+    const r = IHC.zaapi.extractChatOrderData(msg);
+    assert.strictEqual(r.firstName, 'ภูริชญา');
+    assert.strictEqual(r.lastName, 'บรรจงกิจ');
+    assert.strictEqual(r.phone, '0947902628');
+    assert.strictEqual(r.postalCode, '56000');
+    assert.strictEqual(r.province, 'พะเยา');
+    assert.strictEqual(r.amphoe, 'เมืองพะเยา');
+    assert.strictEqual(r.tambon, 'แม่กา');
+    assert.strictEqual(r.sbCode, 'SB-2612-08264');
+
+    assert.strictEqual(r.vat.hasVat, true);
+    assert.strictEqual(r.vat.isJuristic, false);
+    assert.strictEqual(r.vat.firstName, 'นายนภา');
+    assert.strictEqual(r.vat.lastName, 'บรรจงกิจ');
+    assert.strictEqual(r.vat.taxId, '3210300159121');
+    assert.strictEqual(r.vat.postalCode, '21190');
+    assert.strictEqual(r.vat.province, 'ระยอง');
+    assert.strictEqual(r.vat.amphoe, 'แกลง');
+    assert.strictEqual(r.vat.tambon, 'กร่ำ');
+    assert.strictEqual(r.vat.email, 'dankavee@gmail.com');
+    assert.ok(!String(r.vat.address || '').includes('บุคคลธรรมดา'), 'บุคคลธรรมดา must not leak into VAT address');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

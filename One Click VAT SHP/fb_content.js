@@ -17,9 +17,8 @@
   function findMessageBox() {
     const selectors = [
       'div[role="main"] div[role="textbox"][contenteditable="true"][data-lexical-editor="true"]',
-      'div[role="textbox"][contenteditable="true"][aria-label*="ข้อความ"]',
-      'div[role="textbox"][contenteditable="true"][aria-label*="Message"]',
-      'div[role="textbox"][contenteditable="true"][data-lexical-editor="true"]',
+      'div[role="main"] div[role="textbox"][contenteditable="true"][aria-label*="ข้อความ"]',
+      'div[role="main"] div[role="textbox"][contenteditable="true"][aria-label*="Message"]',
       'div[role="main"] div[role="textbox"][contenteditable="true"]'
     ];
 
@@ -28,7 +27,7 @@
       const match = nodes.find((el) => {
         const label = (el.getAttribute('aria-label') || '').toLowerCase();
         if (label.includes('ค้นหา') || label.includes('search')) return false;
-        return isElementVisible(el) || el.isConnected;
+        return isElementVisible(el);
       });
       if (match) return match;
     }

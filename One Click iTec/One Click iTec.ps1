@@ -119,6 +119,7 @@ public static class ITecNative
     private const byte VK_RETURN = 0x0D;
     private const byte VK_DOWN = 0x28;
     private const byte VK_HOME = 0x24;
+    private const byte VK_F12 = 0x7B;
     private const int SW_RESTORE = 9;
 
     public static void WaitForModifiersReleased(int maxWaitMs = 450)
@@ -173,7 +174,6 @@ public static class ITecNative
     private static int cachedBillHwnd = 0;
     private static AutomationElement cachedBillCusEdit = null;
     private static AutomationElement cachedBillBranchEdit = null;
-    private static AutomationElement cachedBillSearchBtn = null;
     private static AutomationElement cachedBillPayLbl = null;
 
     private static bool IsElementAlive(AutomationElement el)
@@ -754,7 +754,6 @@ public static class ITecNative
             cachedBillHwnd = hwnd;
             cachedBillCusEdit = null;
             cachedBillBranchEdit = null;
-            cachedBillSearchBtn = null;
             cachedBillPayLbl = null;
         }
 
@@ -813,10 +812,9 @@ public static class ITecNative
                     return res;
                 }
 
-                // 2) กดปุ่ม Search (ใช้แคชปุ่ม Search ไม่ต้องสแกนทั้งหน้าต่างซ้ำ)
-                if (!IsElementAlive(cachedBillSearchBtn)) cachedBillSearchBtn = FindSearchButton(win);
-                InvokeSearch(win, cachedBillSearchBtn);
-                Thread.Sleep(420);
+                // 2) กด F12 แทนการคลิกปุ่ม Search (ไวกว่า ไม่ต้องหาปุ่มผ่าน UIA)
+                SendSingleKey(VK_F12);
+                Thread.Sleep(380);
             }
 
             // 3) หาตำแหน่งตาราง 3 ส่วน (กลาง = บิล, ล่างซ้าย = สินค้า, ล่างขวา = การชำระเงิน)

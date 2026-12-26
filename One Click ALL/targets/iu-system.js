@@ -2077,6 +2077,11 @@
     return raw || '';
   }
 
+  function isShirtStockItem(name) {
+    const clean = String(name || '').trim();
+    return Boolean(clean) && /(?:^|[\s(:/\-])เ?สื้อ|\bt-?shirt\b/i.test(clean);
+  }
+
   function recordStockAlert(itemName, stockNum, source = 'dropdown', category = '') {
     const stock = Number(stockNum);
     if (!Number.isFinite(stock) || (stock !== 0 && stock !== 1)) return;
@@ -2086,6 +2091,7 @@
       .replace(/\s+/g, ' ')
       .trim();
     if (!cleanName || /^[:：\-–—\s]*(?:สินค้าหมด|หมดสต็อก|หมดสต๊อก|ของหมด|หมด)\s*$/i.test(cleanName)) return;
+    if (isShirtStockItem(cleanName)) return;
     const shortCat = inferShortCategoryTag(category, cleanName);
     const key = `${shortCat}|${normalizeSpecText(cleanName)}`;
     const existing = activeStockAlerts.find(a => a.key === key || normalizeSpecText(a.name) === normalizeSpecText(cleanName));
@@ -3036,17 +3042,20 @@
       }
 
       usedAdditionalEls.add(targetRow.searchEl);
+      const isShirtItem = Boolean(item?.isShirt) || isShirtStockItem(name);
       const selected = await selectUpgradeDropdownOption(targetRow.searchEl, name, barcode);
       if (typeof item?.forcePrice === 'number') {
         await delay(120);
         fillRowUnitPriceInput(targetRow.rowEl, targetRow.searchEl, item.forcePrice, true);
-        if (!selected) {
+        if (!selected && !isShirtItem) {
           warnings.push(`สินค้าเพิ่ม: ${name} (ไม่พบในรายการ/สต็อก 0)`);
         }
       } else if (!selected) {
         const unitPrice = computeFallbackUnitPrice(item);
         const priceFilled = unitPrice > 0 ? fillRowUnitPriceInput(targetRow.rowEl, targetRow.searchEl, unitPrice) : false;
-        warnings.push(priceFilled ? 'ใส่ชื่อ+ราคาสินค้าเพิ่มเติม (ไม่มีในรายการ)' : 'หาสินค้าเพิ่มเติมไม่เจอ');
+        if (!isShirtItem) {
+          warnings.push(priceFilled ? 'ใส่ชื่อ+ราคาสินค้าเพิ่มเติม (ไม่มีในรายการ)' : 'หาสินค้าเพิ่มเติมไม่เจอ');
+        }
       }
 
       let qtyOk = true;

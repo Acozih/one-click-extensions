@@ -64,6 +64,11 @@
     return raw || '';
   }
 
+  function isShirtStockItem(name) {
+    const clean = normalizeThai(name || '').trim();
+    return Boolean(clean) && /(?:^|[\s(:/\-])เ?สื้อ|\bt-?shirt\b/i.test(clean);
+  }
+
   function recordStockAlert(itemName, stockNum, source = 'dropdown', category = '') {
     const stock = Number(stockNum);
     if (!Number.isFinite(stock) || (stock !== 0 && stock !== 1)) return;
@@ -73,6 +78,7 @@
       .replace(/\s+/g, ' ')
       .trim();
     if (!cleanName || /^[:：\-–—\s]*(?:สินค้าหมด|หมดสต็อก|หมดสต๊อก|ของหมด|หมด)\s*$/i.test(cleanName)) return;
+    if (isShirtStockItem(cleanName)) return;
     const shortCat = inferShortCategoryTag(category, cleanName);
     const normName = cleanName.toLowerCase();
     const key = `${shortCat}|${normName}`;
@@ -1629,6 +1635,7 @@
     const cleanItemText = normalizeThai(itemText || '').trim();
     if (!cleanItemText) return false;
 
+    const isShirtItem = isShirtStockItem(cleanItemText);
     const shortName = cleanItemText.length > 24
       ? cleanItemText.slice(0, 23).trim() + '…'
       : cleanItemText;
@@ -1653,7 +1660,7 @@
     }
 
     if (!addBtn) {
-      if (Array.isArray(warnings)) warnings.push(warnMsg);
+      if (!isShirtItem && Array.isArray(warnings)) warnings.push(warnMsg);
       return false;
     }
 
@@ -1668,7 +1675,7 @@
     }
 
     if (newRowInputs.length === 0) {
-      if (Array.isArray(warnings)) warnings.push(warnMsg);
+      if (!isShirtItem && Array.isArray(warnings)) warnings.push(warnMsg);
       return false;
     }
 
@@ -1686,7 +1693,7 @@
     let selected = true;
     if (selectFromDropdown) {
       selected = await selectBestStockAutocompleteOption(prodInput, cleanSearch);
-      if (!selected && Array.isArray(warnings)) {
+      if (!selected && !isShirtItem && Array.isArray(warnings)) {
         warnings.push(warnMsg);
       }
     }
@@ -1732,15 +1739,36 @@
       if (!sectionName || !productName) continue;
 
       const warnMsg = normalizeThai(`อัพเกรด ${sectionName} (ไม่พบสต็อก > 0)`);
+      const isOptionalAddonFallback =
+        sectionName === 'MONITOR' ||
+        sectionName === 'COOLING SYSTEM' ||
+        /\b(?:MONITOR|AIR\s*COOLER|LIQUID\s*COOLER)\b|จอมอนิเตอร์|ซิงค์ลม|ชุดน้ำ/i.test(productName);
+      const fallbackToAddon = async () => {
+        const fallbackQty = parseInt(upg.quantity, 10) || 1;
+        const absDelta = Math.abs(Number(upg.priceDelta) || 0);
+        const fallbackPrice =
+          Number(upg.unitPrice) || (fallbackQty > 1 ? Math.round((absDelta / fallbackQty) * 100) / 100 : absDelta);
+        await addAdditionalProductItem(productName, true, fallbackQty, fallbackPrice, warnings);
+      };
 
       let mainSectionInput = null;
-      for (let w = 0; w < 15; w++) {
+      const maxSlotAttempts = isOptionalAddonFallback ? 6 : 15;
+      for (let w = 0; w < maxSlotAttempts; w++) {
         mainSectionInput = findInputSmart(sectionName, '', 0);
         if (mainSectionInput) break;
         await new Promise(r => setTimeout(r, 200));
       }
       if (!mainSectionInput) {
-        if (Array.isArray(warnings)) warnings.push(warnMsg);
+        if (isOptionalAddonFallback) {
+          await fallbackToAddon();
+        } else if (Array.isArray(warnings)) {
+          warnings.push(warnMsg);
+        }
+        continue;
+      }
+
+      if (isOptionalAddonFallback && !String(mainSectionInput.value || '').trim()) {
+        await fallbackToAddon();
         continue;
       }
 
@@ -1769,8 +1797,12 @@
       };
 
       const upgradeBtn = findRowUpgradeButton();
-      if (!upgradeBtn) {
-        if (Array.isArray(warnings)) warnings.push(warnMsg);
+      if (!upgradeBtn || upgradeBtn.disabled || upgradeBtn.getAttribute('aria-disabled') === 'true') {
+        if (isOptionalAddonFallback) {
+          await fallbackToAddon();
+        } else if (Array.isArray(warnings)) {
+          warnings.push(warnMsg);
+        }
         continue;
       }
 

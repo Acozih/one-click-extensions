@@ -2,7 +2,7 @@
 
 ส่วนขยาย Manifest V3 สำหรับส่งข้อมูลใบกำกับภาษีจาก Shopee Seller Centre เข้าแชท Facebook กลุ่ม **Admin x บัญชี** และส่งข้อความแจ้งลูกค้าในแชท Shopee อัตโนมัติในคลิกเดียว
 
-## ฟีเจอร์หลัก (v1.2.0)
+## ฟีเจอร์หลัก (v1.2.1)
 
 1. **หน้ารายการคำสั่งซื้อ (`seller.shopee.co.th/portal/sale/order`)**
    - เพิ่มปุ่ม `📤 ส่ง VAT + แชท` หน้าป้าย `Invoice Requested` ของออเดอร์ที่ขอใบกำกับภาษี
@@ -19,5 +19,5 @@
 
 1. เปิด `brave://extensions` หรือ `chrome://extensions`
 2. เปิด **Developer mode**
-3. กด **Reload** ที่ส่วนขยาย **VAT Shopee** (เช็กว่าเป็นเวอร์ชัน `1.2.0`)
+3. กด **Reload** ที่ส่วนขยาย **VAT Shopee** (เช็กว่าเป็นเวอร์ชัน `1.2.1`)
 4. รีเฟรชหน้า Shopee Seller Centre

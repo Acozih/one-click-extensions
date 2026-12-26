@@ -352,9 +352,25 @@
     return Boolean(el.closest?.('style, script, noscript, template, svg'));
   }
 
+  function isPresetOptionalAddonSlot(category, productName) {
+    const cat = String(category || '').trim().toUpperCase();
+    if (cat === 'MONITOR' || cat === 'COOLING SYSTEM') return true;
+    const nm = String(productName || '').toUpperCase();
+    return /\b(?:MONITOR|AIR\s*COOLER|LIQUID\s*COOLER)\b|จอมอนิเตอร์|ซิงค์ลม|ชุดน้ำ/.test(nm);
+  }
+
   function extractRowDetails(rowEl, forcedCategory = null) {
     const rawText = getElText(rowEl, true);
     if (!rawText) return null;
+
+    const hasStrikethrough = Boolean(rowEl.querySelector?.('s, del, strike, [class*="line-through"]'));
+    const hasReplacedOriginal = Boolean(
+      rawText.includes('เปลี่ยนจาก') ||
+      /เดิม\s*:/.test(rawText) ||
+      rawText.includes('ทดแทน') ||
+      hasStrikethrough
+    );
+    const hasExplicitAddon = /ซื้อเพิ่ม/.test(rawText);
 
     const activeTextParts = [];
     const activeWalker = document.createTreeWalker(rowEl, NodeFilter.SHOW_TEXT);
@@ -411,7 +427,7 @@
       if (/^[+\-−]?\s*฿?\s*[+\-−]?\s*[\d,]+(?:\.\d{1,2})?\s*(?:บาท|\.-)?$/.test(t.replace(/\s+/g, ''))) continue;
       if (/^[x×]\s*\d{1,2}\s*ชิ้น?$/i.test(t) || /^\d{1,2}\s*ชิ้น$/.test(t)) continue;
       if (/^\d{6,16}(?:\/\d{1,3})?$/.test(t)) continue;
-      if (/^(?:เปลี่ยน|ลบ|เพิ่ม|ฟรี|ทดแทน|รวมในเซต|อัปเกรดแล้ว|ชิ้น|บาท)$/.test(t)) continue;
+      if (/^(?:เปลี่ยน|ลบ|เพิ่ม|ฟรี|ทดแทน|รวมในเซต|อัปเกรดแล้ว|อัพเกรดแล้ว|ซื้อเพิ่ม|ชิ้น|บาท)$/.test(t)) continue;
       if (/^(?:●|•)?\s*(?:Case\s*Fan|Gaming\s*Gear|CPU|Mainboard|MB|VGA|GPU|RAM|MEMORY|Storage|SSD|HDD|M\.2|PSU|CASE|Cooler|CS|Cooling|Cooling System|Monitor|Accessory)\s*:?$/i.test(t)) continue;
       if (/^(?:ปักหมุด|นครนายก\s*\d+\s*ชิ้น|LGA\d+|AM[45]|DDR[45]|Micro-ATX|ATX|Mini-ITX)$/i.test(t)) continue;
 
@@ -436,6 +452,13 @@
     if (!name || name.length < 4) return null;
 
     const category = forcedCategory || mapCategoryToIuSlot(rawCat, name);
+    if (
+      quantity === 1 &&
+      isPresetOptionalAddonSlot(category, name) &&
+      (!hasReplacedOriginal || hasExplicitAddon)
+    ) {
+      quantity = readStepperQuantityFromRow(rowEl);
+    }
     const finalDelta = priceDelta === null ? 0 : priceDelta;
     const absDelta = Math.abs(finalDelta);
     const unitPrice = absDelta > 0
@@ -443,7 +466,7 @@
       : 0;
     const isReplace = Boolean(
       rawText.includes('ทดแทน') ||
-      (finalDelta === 0 && (rawText.includes('เปลี่ยนจาก') || rawText.includes('เดิม:') || Boolean(rowEl.querySelector?.('s, del, strike, [class*="line-through"]'))))
+      (finalDelta === 0 && hasReplacedOriginal)
     );
     return {
       category,
@@ -452,13 +475,15 @@
       quantity,
       priceDelta: finalDelta,
       unitPrice,
-      isReplace
+      isReplace,
+      hasReplacedOriginal,
+      hasExplicitAddon
     };
   }
 
   function isChangedOrAddedSpecRow(rowEl) {
     const txt = getElText(rowEl);
-    if (txt.includes('เปลี่ยนจาก') || txt.includes('เดิม:') || txt.includes('ทดแทน')) return true;
+    if (txt.includes('เปลี่ยนจาก') || /เดิม\s*:/.test(txt) || txt.includes('ทดแทน') || txt.includes('ซื้อเพิ่ม')) return true;
     if (rowEl.querySelector?.('s, del, strike, [class*="line-through"]')) return true;
 
     if (isGreenStyled(rowEl)) return true;
@@ -854,6 +879,14 @@
         }
         upgrades.push(detail);
       } else if (!seenNames.has(detail.name)) {
+        if (
+          isPresetOptionalAddonSlot(detail.category, detail.name) &&
+          (!detail.hasReplacedOriginal || detail.hasExplicitAddon)
+        ) {
+          detail.isAdditional = true;
+        } else {
+          detail.isAdditional = false;
+        }
         seenNames.add(detail.name);
         upgrades.push(detail);
       }

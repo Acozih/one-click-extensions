@@ -596,7 +596,9 @@
           .replace(/\s*\(\s*[xX]?\s*\d+\s*ชิ้น\s*\)/g, '')
           .replace(/\s*\(\s*[฿B]?\s*[\d,]+(?:\.\d+)?\s*\/\s*ชิ้น\s*\)/g, '')
           .replace(/\s*[xX]\d+\s*ชิ้น/g, '')
-          .replace(/\s+(?:ซื้อเพิ่ม|ของแถม|แถมฟรี)$/i, '')
+          .replace(/\(\s*ซื้อเพิ่ม\s*\)/gi, ' ')
+          .replace(/\s*ซื้อเพิ่ม(?=\s|$|[\[(,.:;!?-])/gi, ' ')
+          .replace(/\s+(?:ของแถม|แถมฟรี)$/i, '')
           .replace(/\s{2,}/g, ' ')
           .trim()
       );
@@ -656,6 +658,7 @@
       const prevLooksComplete = /(?:\(\s*(?:\d+\s*Y|LT)\s*\)|ซื้อเพิ่ม|ของแถม|แถมฟรี)\s*$/i.test(prevItem);
       const isThaiCategoryItem = /^[A-Z][A-Z0-9.\s/&-]{1,24}\s*\([^)]*[\u0E00-\u0E7F][^)]*\)/.test(line);
       const isGiftStartLine = /^(?:ของแถม|แถมฟรี|แถม)(?=[\s:]|$)/i.test(line);
+      const isBuyMoreStartLine = /^ซื้อเพิ่ม\s*:?\s*(?:[+-]\s*[\d฿B]|฿\s*\d|[A-Z]{2,})/i.test(line);
       const isStandaloneGiftLine = prevLooksComplete && /\s+(?:ของแถม|แถมฟรี|ฟรี)\s*$/i.test(line);
 
       const isNewEntry =
@@ -664,6 +667,7 @@
         /^[A-Za-z0-9.\s/()&\-\u0E00-\u0E7F]+\s*(?:→|->|=>)/.test(line) ||
         isThaiCategoryItem ||
         isGiftStartLine ||
+        isBuyMoreStartLine ||
         isStandaloneGiftLine;
 
       if (isNewEntry) {
@@ -679,11 +683,16 @@
     for (const itemStr of mergedItems) {
       const isReplace = /^ทดแทน\s+/i.test(itemStr);
       const hasGiftMarker = /^(?:ของแถม|แถมฟรี|แถม)(?=[\s:]|$)/i.test(itemStr) || /\s+(?:ของแถม|แถมฟรี|ฟรี)\s*$/i.test(itemStr);
-      const hasAddonSuffix = /\s+ซื้อเพิ่ม\s*$/i.test(itemStr) || hasGiftMarker;
+      const hasBuyMoreMarker = /ซื้อเพิ่ม/i.test(itemStr);
+      const hasAddonSuffix = hasBuyMoreMarker || hasGiftMarker;
       const bodyStr = itemStr
         .replace(/^ทดแทน\s+/i, '')
         .replace(/^(?:ของแถม|แถมฟรี|แถม)\s*:?\s*/i, '')
-        .replace(/\s+(?:ซื้อเพิ่ม|ของแถม|แถมฟรี|ฟรี)\s*$/i, '')
+        .replace(/^ซื้อเพิ่ม\s*:?\s*/i, '')
+        .replace(/\(\s*ซื้อเพิ่ม\s*\)/gi, ' ')
+        .replace(/\s*ซื้อเพิ่ม(?=\s|$|[\[(,.:;!?-])/gi, ' ')
+        .replace(/\s+(?:ของแถม|แถมฟรี|ฟรี)\s*$/i, '')
+        .replace(/\s{2,}/g, ' ')
         .trim();
 
       const extractUpgradeQty = (rawName) => {
@@ -781,7 +790,7 @@
             productName,
             quantity,
             isReplace,
-            isAddon: !isReplace
+            isAddon: !isReplace || hasAddonSuffix
           });
         }
       }
@@ -798,8 +807,62 @@
     const vatSplit = cleanBubble.split(
       /\n\s*(?:ที่อยู่ออกใบกำกับภาษี|ที่อยู่ใบกำกับภาษี|ข้อมูลออกใบกำกับภาษี|ข้อมูลใบกำกับภาษี|ขอออกใบกำกับภาษี|ขอใบกำกับภาษี|ออกใบกำกับภาษี|ใบกำกับภาษีเต็มรูปแบบ|ใบกำกับภาษี|VAT|TAX\s*INVOICE)(?:\s*:?\s*\n|\s*:\s*)/i
     );
-    const mainPart = vatSplit[0] || cleanBubble;
-    const vatPart = vatSplit.length > 1 ? vatSplit.slice(1).join('\n') : '';
+    let mainPart = vatSplit[0] || cleanBubble;
+    let vatPart = vatSplit.length > 1 ? vatSplit.slice(1).join('\n') : '';
+
+    // กรณีลูกค้าส่งข้อมูลใบกำกับภาษีต่อท้ายที่อยู่จัดส่งโดยไม่มีหัวข้อ "ใบกำกับภาษี:"
+    // เช่น ชื่อ/บริษัท -> เลขประจำตัวผู้เสียภาษี 13 หลัก -> ที่อยู่ VAT -> อีเมล -> บุคคลธรรมดา/นิติบุคคล
+    if (!vatPart) {
+      const rawLines = mainPart.split('\n');
+      const STANDALONE_TAX_ID_RE = /^\s*(?:(?:เลขประจำตัวผู้เสียภาษี|หมายเลขประจำตัวผู้เสียภาษี|หมายเลขผู้เสียภาษี|เลขผู้เสียภาษี|เลขที่เสียภาษี|TAX\s*ID)\s*[:：]?\s*)?\d(?:[- \t]?\d){12}\s*$/i;
+      let shipMarkerIdx = -1;
+      for (let i = 0; i < rawLines.length; i++) {
+        const t = rawLines[i].trim();
+        if (/^ที่อยู่\s*:/i.test(t) || (/\b\d{5}\b/.test(t) && /(?:ต\.|ตำบล|แขวง|อ\.|อำเภอ|เขต|จ\.|จังหวัด|กทม|กรุงเทพ)/.test(t))) {
+          shipMarkerIdx = i;
+          break;
+        }
+      }
+      if (shipMarkerIdx !== -1) {
+        let taxIdx = -1;
+        for (let i = shipMarkerIdx + 1; i < rawLines.length; i++) {
+          const t = rawLines[i].trim();
+          if (!t) continue;
+          if (/^-{3,}$/.test(t) || /^เลขที่จัดสเป[กค]/i.test(t) || /https?:\/\/admeta\.me/i.test(t)) break;
+          if (STANDALONE_TAX_ID_RE.test(t)) {
+            taxIdx = i;
+            break;
+          }
+        }
+        if (taxIdx !== -1) {
+          let vatStartIdx = taxIdx;
+          for (let j = taxIdx - 1; j > shipMarkerIdx; j--) {
+            const prev = rawLines[j].trim();
+            if (!prev) break;
+            if (
+              /^ที่อยู่\s*:/i.test(prev) ||
+              /^ลูกค้า\s*:/i.test(prev) ||
+              /\b\d{5}\b/.test(prev) ||
+              /(?:ยอดรวมสุทธิ|มัดจำ|ยอดคงเหลือ)/i.test(prev)
+            ) {
+              break;
+            }
+            vatStartIdx = j;
+            break;
+          }
+          let vatEndIdx = rawLines.length;
+          for (let k = taxIdx + 1; k < rawLines.length; k++) {
+            const t = rawLines[k].trim();
+            if (/^-{3,}$/.test(t) || /^เลขที่จัดสเป[กค]/i.test(t) || /ดูรูปภาพอุปกรณ์|https?:\/\/admeta\.me/i.test(t)) {
+              vatEndIdx = k;
+              break;
+            }
+          }
+          vatPart = rawLines.slice(vatStartIdx, vatEndIdx).join('\n').trim();
+          mainPart = [...rawLines.slice(0, vatStartIdx), ...rawLines.slice(vatEndIdx)].join('\n');
+        }
+      }
+    }
 
     const mainLines = mainPart
       .split('\n')
@@ -1338,7 +1401,14 @@
       const vatLines = (vatPart || '')
         .split('\n')
         .map(l => stripZaapiUiMeta(l))
-        .filter(l => l && !isZaapiUiMetaLine(l) && !/^-+$/.test(l) && !/^เลขที่จัดสเป[กค]/i.test(l));
+        .filter(
+          l =>
+            l &&
+            !isZaapiUiMetaLine(l) &&
+            !/^-+$/.test(l) &&
+            !/^เลขที่จัดสเป[กค]/i.test(l) &&
+            !/ดูรูปภาพอุปกรณ์|https?:\/\/admeta\.me/i.test(l)
+        );
 
       const taxSource = vatPart || cleanBubble;
       const TAX_ID_LABEL_REGEX = /(?:เลขประจำตัวผู้เสียภาษี|หมายเลขประจำตัวผู้เสียภาษี|หมายเลขผู้เสียภาษี|เลขผู้เสียภาษี|เลขที่เสียภาษี|TAX\s*ID)/i;
@@ -1372,7 +1442,8 @@
       const hasJuristicKeyword =
         /(?:บริษัท|บจก\.?|บมจ\.?|จำกัด|ห้างหุ้นส่วน|หจก\.?|มูลนิธิ|สมาคม|สหกรณ์|โรงเรียน|วิทยาลัย|มหาวิทยาลัย|สถาบัน|โรงพยาบาล|องค์การ|สำนักงาน|เทศบาล|อบต\.?|อบจ\.?|กรม|กระทรวง|วัด|คลินิก|การไฟฟ้า|การประปา|ธนาคาร|สำนักงานใหญ่|\(\s*สาขา[^)]*\)|สาขา\s*\d+)/i.test(rawEntityLine) ||
         /\b(?:co\.?,?\s*ltd\.?|ltd\.?|limited|inc\.?|corp\.?|corporation|plc\.?|llc|lp)\b/i.test(rawEntityLine);
-      const isJuristic = Boolean(hasJuristicTaxId || hasJuristicKeyword);
+      const hasExplicitJuristicLine = vatLines.some(l => /^นิติบุคคล$/i.test(l.trim()));
+      const isJuristic = Boolean(hasJuristicTaxId || hasJuristicKeyword || hasExplicitJuristicLine);
 
       let companyName = rawEntityLine;
       let branch = '';
@@ -1401,6 +1472,8 @@
           if (idx === standaloneBranchLineIdx) return false;
           if (/(?:เลขประจำตัวผู้เสียภาษี|หมายเลขประจำตัวผู้เสียภาษี|หมายเลขผู้เสียภาษี|เลขผู้เสียภาษี|เลขที่เสียภาษี|TAX\s*ID)/i.test(l)) return false;
           if (/^-+$/.test(l) || /^เลขที่จัดสเป[กค]/i.test(l)) return false;
+          if (/^(?:บุคคลธรรมดา|นิติบุคคล)$/i.test(l.trim())) return false;
+          if (/ดูรูปภาพอุปกรณ์|https?:\/\/admeta\.me/i.test(l)) return false;
           if (taxId && (l.includes(taxId) || (rawTaxId && l.includes(rawTaxId)))) return false;
           if (email && l.includes(email)) return false;
           return true;

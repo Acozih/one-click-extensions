@@ -13,6 +13,7 @@
     const pathname = (window.location?.pathname || '').toLowerCase();
     const supportedHosts = [
       'zaapi.com',
+      '203.154.70.194',
       '203.154.78.194',
       'ihavecpu.com',
       'ihavecpu.co.th',

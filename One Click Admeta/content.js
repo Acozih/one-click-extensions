@@ -1704,6 +1704,7 @@ if (document.body) {
         }
 
         // ขั้นตอน 3: วางชื่อโปรคอมเซ็ต และเลือกชุดโปรที่เด้งขึ้นมา
+        const savedPcRow = pcSetInput.closest('tr') || pcSetInput.parentElement?.parentElement;
         setNativeInputValue(pcSetInput, specJob.promoCode);
         const pcSetOption = await waitFor(() => findDropdownOption(pcSetInput, specJob.promoCode, true), 10000, 200);
         if (!pcSetOption) {
@@ -1720,7 +1721,7 @@ if (document.body) {
 
         // กรณีเลือกจำนวนคอมเซ็ตมากกว่า 1 เครื่อง
         if (Number(specJob.qty) > 1) {
-          const pcRow = pcSetInput.closest('tr') || pcSetInput.parentElement?.parentElement;
+          const pcRow = (savedPcRow && savedPcRow.isConnected ? savedPcRow : null) || pcSetInput.closest('tr') || pcSetInput.parentElement?.parentElement;
           if (pcRow) {
             const pcRowInputs = getSubRowInputs(pcRow);
             if (pcRowInputs.length >= 2) {

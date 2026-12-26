@@ -1,4 +1,4 @@
-# One Click Admeta (v1.1.0)
+# One Click Admeta (v1.1.1)
 
 ส่วนขยาย Chrome / Brave (Manifest V3) รวมเครื่องมือคัดลอกและส่งสเปคจาก Admeta และ iHAVECPU ไปคำนวณราคาลงขายแพลตฟอร์มอัตโนมัติในคลิกเดียว
 

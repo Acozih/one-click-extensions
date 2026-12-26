@@ -259,6 +259,20 @@
       admetaStockAlerts: Array.isArray(res.stockAlerts) ? res.stockAlerts : []
     };
 
+    const normAddonKey = (name) => String(name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const mergeUniqueAddons = (primaryList, secondaryList, existingPool = []) => {
+      const result = [];
+      const seen = new Set(existingPool.map(x => normAddonKey(x?.productName || x?.name)).filter(Boolean));
+      for (const item of [...primaryList, ...secondaryList]) {
+        const key = normAddonKey(item?.productName);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        result.push(item);
+      }
+      return result;
+    };
+    const existingZaapiAddons = Array.isArray(orderData.addonItems) ? orderData.addonItems : [];
+
     if (specMode === 'diy') {
       const mainDiyItems = rawItems
         .filter(u => !u.isAdditional)
@@ -287,7 +301,7 @@
         nextOrder.upgrades = [];
         nextOrder.diyComponents = [];
         nextOrder.addonItems = [];
-        nextOrder.separateItems = extraDiyItems;
+        nextOrder.separateItems = mergeUniqueAddons(extraDiyItems, existingZaapiAddons);
       } else {
         nextOrder.isDiyBuild = true;
         nextOrder.isSeparateItem = false;
@@ -296,7 +310,7 @@
         nextOrder.separateItems = [];
         nextOrder.upgrades = [];
         nextOrder.diyComponents = mainDiyItems;
-        nextOrder.addonItems = extraDiyItems;
+        nextOrder.addonItems = mergeUniqueAddons(extraDiyItems, existingZaapiAddons, mainDiyItems);
       }
     } else {
       nextOrder.isDiyBuild = false;
@@ -321,14 +335,20 @@
             isAddon: false
           };
         });
-      nextOrder.addonItems = rawItems
+      const admetaAddons = rawItems
         .filter(u => Boolean(u.isAdditional))
-        .map(u => ({
-          sectionName: u.category || 'ACCESSORY',
-          productName: u.name,
-          quantity: Number(u.quantity) || 1,
-          unitPrice: Number(u.unitPrice) || Math.abs(Number(u.priceDelta) || 0)
-        }));
+        .map(u => {
+          const qty = Number(u.quantity) || 1;
+          const delta = Number(u.priceDelta) || 0;
+          const unitPrice = Number(u.unitPrice) || (qty > 1 ? Math.round((Math.abs(delta) / qty) * 100) / 100 : Math.abs(delta));
+          return {
+            sectionName: u.category || 'ACCESSORY',
+            productName: u.name,
+            quantity: qty,
+            unitPrice
+          };
+        });
+      nextOrder.addonItems = mergeUniqueAddons(admetaAddons, existingZaapiAddons, nextOrder.upgrades);
     }
 
     const billing = res.billing && typeof res.billing === 'object' ? res.billing : null;

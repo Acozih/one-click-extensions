@@ -184,10 +184,17 @@
     }
 
     // 3. รหัสรุ่นที่มีขีดหรือบวกและมีทั้งตัวอักษรและตัวเลข เช่น MO603M+G1, 27G523B-B
+    // ข้ามรหัส Parent SKU แบบต่อกันหลายชิ้น (เช่น SKU-260950443-260950448-260950444...)
     const skuMatches = title.match(/(?<![A-Za-z0-9-+])[A-Z0-9]{2,}[-+][A-Z0-9-+]{1,}(?![A-Za-z0-9-+])/g);
     if (skuMatches) {
       const filtered = skuMatches.find(
-        (m) => m.length >= 5 && /[A-Z]/.test(m) && /\d/.test(m) && !INLINE_SPEC_REGEX.test(m)
+        (m) =>
+          m.length >= 5 &&
+          m.length <= 32 &&
+          !/^SKU[-_]\d+(?:[-_]\d+)+$/i.test(m) &&
+          /[A-Z]/.test(m) &&
+          /\d/.test(m) &&
+          !INLINE_SPEC_REGEX.test(m)
       );
       if (filtered) return filtered;
     }
@@ -587,7 +594,7 @@
   }
 
   const SKU_LINE_REGEX =
-    /^(?:(?:parent\s*|seller\s*)?sku(?:\s*ผู้ขาย|\s*หลัก)?|รหัส\s*sku(?:\s*ผู้ขาย)?|รหัสสินค้า)\s*[:：]|^\[\s*SKU[-_][A-Z0-9-]+\s*\]$/i;
+    /^(?:(?:parent\s*|seller\s*)?sku(?:\s*ผู้ขาย|\s*หลัก)?|รหัส\s*sku(?:\s*ผู้ขาย)?|รหัสสินค้า)\s*[:：]|^\[\s*SKU[-_][A-Z0-9-]+\s*\]$|^SKU[-_][A-Z0-9_-]{4,}(?:\.{3}|…)?$/i;
 
   // หาการ์ดสินค้าที่ครอบ element นี้ (ต้องมีรูปสินค้า + ราคา หรือบรรทัด SKU ผู้ขาย ในกล่องขนาดการ์ด)
   function findProductCard(el) {
@@ -665,7 +672,8 @@
     if (code) {
       const codeBtn = document.createElement('button');
       codeBtn.type = 'button';
-      codeBtn.className = 'tts-copy-btn';
+      codeBtn.className = 'tts-copy-btn tts-code-btn';
+      codeBtn.title = code;
       if (isComset) {
         codeBtn.textContent = `ชื่อโปร: ${code}`;
       } else {
@@ -1091,7 +1099,9 @@
       if (text.length < 15) continue;
       if (/^[\d\s\-+#]+$/.test(text)) continue; // ข้ามเลขล้วน เช่น หมายเลขคำสั่งซื้อ (587868916044760890)
       if (/\*{4,}/.test(text)) continue; // ข้ามเบอร์โทร/ที่อยู่ที่ถูกเซ็นเซอร์ ****
-      if (SKU_LINE_REGEX.test(text)) continue; // ข้ามบรรทัด Parent SKU / SKU ผู้ขาย
+      if (SKU_LINE_REGEX.test(text)) continue; // ข้ามบรรทัด Parent SKU / SKU ผู้ขาย / ค่า SKU ล้วน
+      const parentText = (el.parentElement?.textContent || '').trim();
+      if (parentText.length <= text.length + 25 && SKU_LINE_REGEX.test(parentText)) continue; // ข้าม span ย่อยที่อยู่ใต้บรรทัด Parent SKU: ...
       if (IGNORED_BADGE_REGEX.test(text)) continue; // ข้ามป้ายแท็ก เช่น เพิ่มไปยังรถเข็น / ขายแล้ว / หมายเลขคำสั่งซื้อ
       if (text.length < 35 && PRICE_CONTAINS_REGEX.test(text)) continue;
       if (el.closest(`[${PROCESSED_ATTR}], [${CARD_PROCESSED_ATTR}], .tts-copy-bar`)) continue;
