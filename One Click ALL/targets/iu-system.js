@@ -3776,7 +3776,32 @@
 
     const deltaNum = Number(order.upgradeTotalDelta) || 0;
     const priceBreakdown = (deltaNum !== 0 && order.baseIncome)
-      ? ` <span style="color:#6b7280;font-size:11.5px;">(เดิม ${esc(order.baseIncome)} ${deltaNum > 0 ? '+' : ''}${esc(deltaNum.toLocaleString('en-US'))})</span>`
+      ? ` <span style="color:#0369a1;font-size:11.5px;font-weight:700;">(เดิม ${esc(order.baseIncome)} ${deltaNum > 0 ? '+' : ''}${esc(deltaNum.toLocaleString('en-US'))})</span>`
+      : (order.hasExtraPaidItems && Array.isArray(order.upgrades) && order.upgrades.some(u => Number(u?.priceDelta) !== 0)
+        ? ` <span style="color:#6b7280;font-size:11px;">(จ่ายรวมในออเดอร์แล้ว ไม่บวกเพิ่ม)</span>`
+        : '');
+
+    const admetaUpgradeItems = (order.specMode !== 'diy' && Array.isArray(order.upgrades)) ? order.upgrades : [];
+    const upgradeSummaryBlock = admetaUpgradeItems.length > 0
+      ? (() => {
+          const rowsHtml = admetaUpgradeItems.map(u => {
+            const cat = inferShortCategoryTag(u.category || '', u.name || '') || (u.isAdditional ? 'เพิ่มเติม' : 'รายการ');
+            const rawName = String(u.name || '').replace(/\s+/g, ' ').trim();
+            const shortName = rawName.length > 34 ? `${rawName.slice(0, 33).trim()}…` : rawName;
+            const qtyTag = (Number(u.quantity) || 1) > 1 ? ` x${Number(u.quantity)}` : '';
+            const d = Number(u.priceDelta) || 0;
+            const deltaBadge = d > 0
+              ? `<span style="color:#047857;font-weight:700;white-space:nowrap;">+${esc(d.toLocaleString('en-US'))}</span>`
+              : (d < 0
+                ? `<span style="color:#c2410c;font-weight:700;white-space:nowrap;">${esc(d.toLocaleString('en-US'))}</span>`
+                : `<span style="color:#6b7280;font-weight:600;white-space:nowrap;">ทดแทน</span>`);
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;line-height:1.45;">
+              <span title="${esc(rawName)}" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#1f2937;"><strong style="color:#0369a1;">${esc(cat)}</strong> ${esc(shortName)}${esc(qtyTag)}</span>
+              ${deltaBadge}
+            </div>`;
+          }).join('');
+          return `<div style="margin-top:5px;padding:5px 8px;border-radius:7px;background:#f8fafc;border:1px solid #e2e8f0;font-size:11px;display:flex;flex-direction:column;gap:2px;">${rowsHtml}</div>`;
+        })()
       : '';
 
     const statusLine = hasWarnings
@@ -3799,6 +3824,7 @@
         <span>${esc(modeLabel)}</span>
         ${order.income ? ` • <strong>฿${esc(order.income)}</strong>${priceBreakdown}` : ''}
       </div>
+      ${upgradeSummaryBlock}
       ${sellerNoteLine}
       ${outOfStockBlock}
       ${lowStockBlock}

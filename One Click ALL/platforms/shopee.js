@@ -229,6 +229,8 @@
 
   function extractShopeeIncome() {
     const pageText = document.body?.innerText || '';
+    const netMatch = pageText.match(/ยอดเงินสุทธิ[\s\S]{0,80}?[฿B]\s*(\d[\d,]*(?:\.\d{1,2})?)/i);
+    if (netMatch) return netMatch[1].replace(/\.00$/, '').trim();
     const match = pageText.match(/(?:รายรับจากคำสั่งซื้อ|Order\s*Income)[\s\S]{0,120}?[฿B]\s*(\d[\d,]*(?:\.\d{1,2})?)/i);
     return match ? match[1].replace(/\.00$/, '').trim() : '';
   }
@@ -638,13 +640,24 @@
       orderPayload.setName = presetCodeFromAdmeta;
     }
 
-    // อิงตามยอดรายรับสุทธิจาก Shopee เท่านั้น ห้ามนำ totalDelta จาก Admeta มาบวกเพิ่ม
-    const totalDelta = 0;
+    // แยกอัตโนมัติ:
+    // - ถ้าใน Shopee มีเฉพาะคอมเซ็ต (1 รายการ) และไม่ใช่โหมด DIY -> บวก totalDelta จาก SB ให้ (ลูกค้าโอนค่าอัปเกรด/ซื้อเพิ่มแยก)
+    // - ถ้าใน Shopee มีสินค้าอื่นจ่ายรวมมาในออเดอร์เดียวกันแล้ว (hasExtraPaidItems = true) -> ไม่บวกซ้ำ ใช้ยอดเงินสุทธิ Shopee ตรงๆ
+    const hasExtraPaidItems = Boolean(orderPayload.hasExtraPaidItems);
+    const shouldAddDelta = specMode !== 'diy' && hadOrderSetName && !hasExtraPaidItems;
+    const totalDelta = shouldAddDelta ? (Number(res.totalDelta) || 0) : 0;
     orderPayload.specMode = specMode;
     orderPayload.upgrades = upgrades;
     orderPayload.admetaStockAlerts = Array.isArray(res.stockAlerts) ? res.stockAlerts : [];
     orderPayload.upgradeTotalDelta = totalDelta;
     orderPayload.baseIncome = orderPayload.income;
+
+    if (shouldAddDelta && orderPayload.income && totalDelta !== 0) {
+      const baseNum = parseFloat(String(orderPayload.income).replace(/[^\d.-]/g, ''));
+      if (Number.isFinite(baseNum)) {
+        orderPayload.income = formatThaiAmount(baseNum + totalDelta);
+      }
+    }
 
     return { ok: true };
   }
