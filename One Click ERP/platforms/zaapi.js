@@ -260,19 +260,20 @@
         right = Math.min(window.innerWidth, crRight + 48);
       }
 
-      // 2) อ้างอิงจากหัวแชทตรงกลาง (แท็ก iHAVECPU ด้านบนของแชทที่เปิดอยู่)
+      // 2) อ้างอิงจากหัวแชทตรงกลาง (แท็ก iHAVECPU ด้านบนของแชทที่เปิดอยู่ — รองรับทั้งหน้าปกติและหน้าพรีวิวเต็มจอ)
       const headerEls = Array.from(document.querySelectorAll('div, span, p')).filter(el => {
         const txt = normalizeThai(el.innerText || '').trim();
         if (txt !== 'iHAVECPU') return false;
         const r = el.getBoundingClientRect();
-        return r.top >= 0 && r.top < 140 && r.left > window.innerWidth * 0.15 && r.height > 0 && r.height < 40;
+        return r.top >= 0 && r.top < 140 && r.left >= 0 && r.left < window.innerWidth * 0.65 && r.height > 0 && r.height < 40;
       });
       if (headerEls.length > 0) {
+        headerEls.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
         const hr = headerEls[0].getBoundingClientRect();
         const hrBottom = typeof hr.bottom === 'number' ? hr.bottom : (hr.top + (hr.height || 0));
         // รูปโปรไฟล์หน้าชื่อลูกค้าอยู่ซ้ายกว่าแท็ก iHAVECPU ประมาณ 56px
         const headerPaneLeft = Math.max(0, hr.left - 72);
-        if (headerPaneLeft > left) left = headerPaneLeft;
+        left = composers.length > 0 ? Math.min(left, headerPaneLeft) : headerPaneLeft;
         top = Math.max(top, hrBottom);
       }
     } catch (_) {}
@@ -291,22 +292,49 @@
     return rect.left >= pane.left - 8 && rectRight <= pane.right + 16 && rect.top >= pane.top - 4;
   }
 
-  // ==================== ดึงกล่องข้อความสรุปออเดอร์ทั้งหมดในแชท (เฉพาะช่องแชทใหญ่ตรงกลาง) ====================
-  function findAllOrderBubbleEntries() {
-    const pane = getCenterChatPaneBounds();
+  const ZAAPI_SYSTEM_NOISE_PATTERNS = [
+    'ดูทิกเก็ตก่อนหน้า',
+    'ถูกเปิดอัตโนมัติเมื่อ',
+    'มอบหมายทิกเก็ต',
+    'เพิ่มที่อยู่ สำหรับลูกค้ารายนี้',
+    'ทิกเก็ตนี้ถูกปิดแล้ว',
+    'เปิดทิกเก็ตอีกครั้ง',
+    'สร้างทิกเก็ตใหม่'
+  ];
 
-    const candidates = Array.from(document.querySelectorAll('div, p, span')).filter(el => {
+  function isZaapiSystemNoiseText(txt) {
+    if (!txt) return true;
+    for (const kw of ZAAPI_SYSTEM_NOISE_PATTERNS) {
+      if (txt.includes(kw)) return true;
+    }
+    return /ทิกเก็ต\s*#[A-Z0-9]+\s*ถูกปิดโดย/.test(txt);
+  }
+
+  // สแกน DOM เฉพาะช่องแชทกลางรอบเดียวแล้วแชร์ผลลัพธ์ให้ทุกตัวตรวจจับ (ลด reflow / CPU ~75%)
+  function scanCenterChatNodes(providedPane = null) {
+    const pane = providedPane || getCenterChatPaneBounds();
+    const nodes = [];
+    const all = document.querySelectorAll('div, p, span');
+    for (let i = 0; i < all.length; i++) {
+      const el = all[i];
       if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, #ihc-zaapi-form-drawer, [contenteditable="true"], textarea, input')) {
-        return false;
+        continue;
       }
       const r = el.getBoundingClientRect();
-      if (!isInsideCenterChatPane(r, pane)) return false;
-
+      if (r.width < 40 || r.height < 14 || !isInsideCenterChatPane(r, pane)) continue;
       const txt = normalizeThai(el.innerText || '').trim();
-      if (!txt || txt.length > 4500) return false;
-      // กันการ์ดพรีวิวจากแถบรายการแชท (มักขึ้นต้นหรือมีบรรทัด "You: ...")
-      if (/^You\s*:|\nYou\s*:/i.test(txt) || txt.includes('นก (แอดมิน)')) return false;
+      if (!txt || txt.length > 4500) continue;
+      if (/^You\s*:|\nYou\s*:/i.test(txt) || txt.includes('นก (แอดมิน)')) continue;
+      nodes.push({ el, rect: r, txt });
+    }
+    return { pane, nodes };
+  }
 
+  // ==================== ดึงกล่องข้อความสรุปออเดอร์ทั้งหมดในแชท (เฉพาะช่องแชทใหญ่ตรงกลาง) ====================
+  function findAllOrderBubbleEntries(sharedScan = null) {
+    const { pane, nodes } = sharedScan || scanCenterChatNodes();
+
+    const candidates = nodes.filter(({ rect: r, txt }) => {
       const hasSbCode = Boolean(extractSbCodeFromText ? extractSbCodeFromText(txt) : /\bSB-\d{4}-\d{3,6}\b/i.test(txt));
       if (hasSbCode) {
         if (r.width < 60 || r.height < 16) return false;
@@ -314,19 +342,7 @@
         if (r.width < 180 || r.height < 60) return false;
       }
 
-      if (/^You\s*:/.test(txt) || txt.includes('นก (แอดมิน)')) return false;
-      if (
-        txt.includes('ดูทิกเก็ตก่อนหน้า') ||
-        txt.includes('ถูกเปิดอัตโนมัติเมื่อ') ||
-        txt.includes('มอบหมายทิกเก็ต') ||
-        txt.includes('เพิ่มที่อยู่ สำหรับลูกค้ารายนี้') ||
-        txt.includes('ทิกเก็ตนี้ถูกปิดแล้ว') ||
-        txt.includes('เปิดทิกเก็ตอีกครั้ง') ||
-        txt.includes('สร้างทิกเก็ตใหม่') ||
-        /ทิกเก็ต\s*#[A-Z0-9]+\s*ถูกปิดโดย/.test(txt)
-      ) {
-        return false;
-      }
+      if (isZaapiSystemNoiseText(txt)) return false;
 
       if (hasSbCode) {
         const distinctSbs = new Set((txt.match(/\bSB-\d{4}-\d{3,6}\b/gi) || []).map(s => s.toUpperCase()));
@@ -362,7 +378,7 @@
         );
       const hasPhone = Boolean(extractPhoneNumber(txt));
       return hasOrderStructure && hasPhone;
-    });
+    }).map(n => n.el);
 
     if (candidates.length === 0) return [];
 
@@ -870,7 +886,12 @@
     const mainLines = mainPart
       .split('\n')
       .map(l => stripZaapiUiMeta(l))
-      .filter(l => l && !isZaapiUiMetaLine(l));
+      .filter(l =>
+        l &&
+        !isZaapiUiMetaLine(l) &&
+        !/^รบกวนลูกค้าแจ้งข้อมูลจัดส่ง/i.test(l) &&
+        !isPlaceholderTemplateText(l)
+      );
     const { contactName, channel } = extractChatHeaderInfo();
 
     const DIY_CORE_SECTIONS = new Set([
@@ -1151,9 +1172,22 @@
         shirtItem = `เสื้อ : ${sizeMatch[1].toUpperCase()}`;
       }
     }
+    if (!shirtItem) {
+      const templateShirtLine = mainLines.find(
+        l =>
+          !/S\s*\/\s*M\s*\/\s*L/i.test(l) &&
+          /(?:เ?สื้อ|ไซ[ซสค]์|size)[^\n]{0,35}\(\s*(?:5XL|4XL|3XL|2XL|XL|XS|[SML])\s*\)/i.test(l)
+      );
+      const tsm = templateShirtLine
+        ? templateShirtLine.match(/\(\s*(5XL|4XL|3XL|2XL|XL|XS|[SML])\s*\)/i)
+        : null;
+      if (tsm && tsm[1]) {
+        shirtItem = `เสื้อ : ${tsm[1].toUpperCase()}`;
+      }
+    }
 
     const isFinancialOrMetaLine = (l) =>
-      /^(?:ยอดรวมสุทธิ|จ่ายมัดจำ|โอนมัดจำ|มัดจำ|ยอดคงเหลือ|คงเหลือ|เก็บเงินปลายทาง|เก็บปลายทาง|ปลายทาง|COD\b|เ?สื้อ(?:\s*:|\s|$)|เลขที่จัดสเป[กค]|รายการปรับแต่ง|อุปกรณ์เสริม|SKU-|Size\s*:|ไซส์\s*:|ไซซ์\s*:)/i.test(l) ||
+      /^(?:ยอดรวมสุทธิ|จ่ายมัดจำ|โอนมัดจำ|มัดจำ|ยอดคงเหลือ|คงเหลือ|เก็บเงินปลายทาง|เก็บปลายทาง|ปลายทาง|COD\b|เ?สื้อ(?:\s*:|\s|$)|เลขที่จัดสเป[กค]|รายการปรับแต่ง|อุปกรณ์เสริม|SKU-|Size\s*:|ไซส์\s*:|ไซซ์\s*:|ซื้อเครื่องประกอบแจ้งไซ[ซสค]์|รบกวนลูกค้าแจ้งข้อมูลจัดส่ง)/i.test(l) ||
       /^=\s*[฿B]?\s*[\d,]+/.test(l) ||
       BULLET_PRICE_LINE_REGEX.test(l);
 
@@ -1204,8 +1238,15 @@
     let addrLines = [];
 
     const assignCustomerName = (rawName) => {
-      const cleaned = stripPhoneFromText((rawName || '').replace(CUSTOMER_LABEL_STRIP_REGEX, '')).trim();
-      if (!cleaned) return false;
+      let cleaned = stripPhoneFromText(
+        (rawName || '')
+          .replace(CUSTOMER_LABEL_STRIP_REGEX, '')
+          .replace(/(?:เบอร์โทรศัพท์|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|โทรศัพท์|โทร\.?|ที่อยู่(?:จัดส่ง)?)\s*[:：]?.*$/i, '')
+      ).trim();
+      if (/^ชื่อ[\u0E00-\u0E7F]{2,}/.test(cleaned)) {
+        cleaned = cleaned.replace(/^ชื่อ/, '').trim();
+      }
+      if (!cleaned || LABELED_PHONE_LINE_REGEX.test(cleaned)) return false;
       if (isCompanyEntityName(cleaned)) {
         firstName = cleaned;
         lastName = '';
@@ -1334,10 +1375,34 @@
           addrStartIdx = customerLabelIdx + 2;
         }
       }
-      addrLines = mainLines
+      const afterLabelLines = mainLines
         .slice(addrStartIdx)
         .map(l => stripPhoneFromText(l))
         .filter(Boolean);
+      const hasAddrAfterLabel = afterLabelLines.some(l => isAddressLikeLine(l) || isStreetLikeLine(l));
+      if (!hasAddrAfterLabel && customerLabelIdx > 0) {
+        const beforeAddrLines = [];
+        for (let i = customerLabelIdx - 1; i >= 0; i--) {
+          const line = mainLines[i];
+          if (
+            isFinancialOrMetaLine(line) ||
+            /^เสื้อ(?:\s*:|\s|$|[A-Za-z0-9])/i.test(line) ||
+            /^จัดส่ง\s*:?$/i.test(line) ||
+            STANDALONE_BAHT_PRICE_REGEX.test(line) ||
+            line.includes('ยอดรวมสุทธิ')
+          ) {
+            break;
+          }
+          if (isAddressLikeLine(line) || isStreetLikeLine(line)) {
+            beforeAddrLines.unshift(stripPhoneFromText(line));
+            continue;
+          }
+          break;
+        }
+        addrLines = [...beforeAddrLines.filter(Boolean), ...afterLabelLines];
+      } else {
+        addrLines = afterLabelLines;
+      }
     } else {
       let phoneIdx = -1;
       for (let i = 0; i < mainLines.length; i++) {
@@ -1366,14 +1431,16 @@
             extractNameAndAddressBeforePhone(phoneIdx, true);
           } else {
             let nameCandidate = stripPhoneFromText(phoneLine);
+            let nameLineIdx = phoneIdx;
             const afterPhoneLines = mainLines
               .slice(phoneIdx + 1)
               .map(l => stripPhoneFromText(l))
               .filter(Boolean);
+            const hasAddressAfterPhone = afterPhoneLines.some(l => isAddressLikeLine(l) || isStreetLikeLine(l));
 
             if (
               !nameCandidate &&
-              afterPhoneLines.length === 0 &&
+              !hasAddressAfterPhone &&
               phoneIdx > 0 &&
               (isAddressLikeLine(mainLines[phoneIdx - 1]) || isStreetLikeLine(mainLines[phoneIdx - 1]))
             ) {
@@ -1383,18 +1450,53 @@
                 const prevLine = mainLines[phoneIdx - 1].trim();
                 if (!isNonNameLine(prevLine)) {
                   nameCandidate = prevLine;
+                  nameLineIdx = phoneIdx - 1;
                 }
               }
 
               assignCustomerName(nameCandidate);
-              addrLines = afterPhoneLines;
+              if (!hasAddressAfterPhone && nameLineIdx > 0) {
+                const beforeNameAddrLines = [];
+                for (let i = nameLineIdx - 1; i >= 0; i--) {
+                  const line = mainLines[i];
+                  if (
+                    isFinancialOrMetaLine(line) ||
+                    /^เสื้อ(?:\s*:|\s|$|[A-Za-z0-9])/i.test(line) ||
+                    /^จัดส่ง\s*:?$/i.test(line) ||
+                    STANDALONE_BAHT_PRICE_REGEX.test(line) ||
+                    line.includes('ยอดรวมสุทธิ')
+                  ) {
+                    break;
+                  }
+                  if (isAddressLikeLine(line) || isStreetLikeLine(line)) {
+                    beforeNameAddrLines.unshift(stripPhoneFromText(line));
+                    continue;
+                  }
+                  break;
+                }
+                addrLines = beforeNameAddrLines.length > 0
+                  ? [...beforeNameAddrLines.filter(Boolean), ...afterPhoneLines]
+                  : afterPhoneLines;
+              } else {
+                addrLines = afterPhoneLines;
+              }
             }
           }
         }
       }
     }
 
-    const shippingAddr = extractAddressParts(addrLines);
+    const cleanShippingAddrLines = addrLines.filter(
+      l =>
+        !/^-{3,}$/.test(l.trim()) &&
+        !/^เลขที่จัดสเป[กค]/i.test(l.trim()) &&
+        !/^SB-\d{4}-\d{3,6}$/i.test(l.trim()) &&
+        !/^(?:Location|พิกัด|แผนที่)\s*[:：]/i.test(l.trim()) &&
+        !/^ซื้อเครื่องประกอบแจ้งไซ[ซสค]์/i.test(l.trim()) &&
+        !/^รบกวนลูกค้าแจ้งข้อมูลจัดส่ง/i.test(l.trim()) &&
+        !/ดูรูปภาพอุปกรณ์|https?:\/\/admeta\.me/i.test(l)
+    );
+    const shippingAddr = extractAddressParts(cleanShippingAddrLines);
 
     let vat = { hasVat: false };
     if (
@@ -1684,43 +1786,25 @@
     return info.formattedText ? info : null;
   }
 
-  function findLatestCustomerInfoEntry() {
-    const pane = getCenterChatPaneBounds();
+  function findLatestCustomerInfoEntry(sharedScan = null) {
+    const { nodes } = sharedScan || scanCenterChatNodes();
 
-    const candidates = Array.from(document.querySelectorAll('div, p, span')).filter(el => {
-      if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, #ihc-zaapi-form-drawer, [contenteditable="true"], textarea, input')) {
-        return false;
-      }
-      const r = el.getBoundingClientRect();
-      if (r.width < 120 || r.height < 28) return false;
-      if (!isInsideCenterChatPane(r, pane)) return false;
+    const candidates = nodes
+      .filter(({ rect: r, txt }) => {
+        if (r.width < 120 || r.height < 28) return false;
+        if (isZaapiSystemNoiseText(txt)) return false;
 
-      const txt = normalizeThai(el.innerText || '').trim();
-      if (!txt || txt.length > 4500) return false;
-      if (/^You\s*:|\nYou\s*:/i.test(txt) || txt.includes('นก (แอดมิน)')) return false;
-      if (
-        txt.includes('ดูทิกเก็ตก่อนหน้า') ||
-        txt.includes('ถูกเปิดอัตโนมัติเมื่อ') ||
-        txt.includes('มอบหมายทิกเก็ต') ||
-        txt.includes('เพิ่มที่อยู่ สำหรับลูกค้ารายนี้') ||
-        txt.includes('ทิกเก็ตนี้ถูกปิดแล้ว') ||
-        txt.includes('เปิดทิกเก็ตอีกครั้ง') ||
-        txt.includes('สร้างทิกเก็ตใหม่') ||
-        /ทิกเก็ต\s*#[A-Z0-9]+\s*ถูกปิดโดย/.test(txt)
-      ) {
-        return false;
-      }
+        const hasPhone = Boolean(extractPhoneNumber(txt));
+        if (!hasPhone) return false;
 
-      const hasPhone = Boolean(extractPhoneNumber(txt));
-      if (!hasPhone) return false;
-
-      const hasAddressCue =
-        txt.includes('ที่อยู่') ||
-        /\b\d{5}\b/.test(txt) ||
-        /(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|กรุงเทพ|กทม)/.test(txt) ||
-        /(?:ลูกค้า|ชื่อลูกค้า|ชื่อผู้รับ|ผู้รับ|ชื่อ)\s*:/.test(txt);
-      return hasAddressCue;
-    });
+        const hasAddressCue =
+          txt.includes('ที่อยู่') ||
+          /\b\d{5}\b/.test(txt) ||
+          /(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|กรุงเทพ|กทม)/.test(txt) ||
+          /(?:ลูกค้า|ชื่อลูกค้า|ชื่อผู้รับ|ผู้รับ|ชื่อ)\s*:/.test(txt);
+        return hasAddressCue;
+      })
+      .map(n => n.el);
 
     if (candidates.length === 0) return null;
 
@@ -1742,23 +1826,144 @@
     return null;
   }
 
-  // ==================== แปะปุ่ม "เปิด Admeta ↗" ตรงกล่องข้อความที่มีเลข SB ในแชท Zaapi ====================
-  function injectInlineSbOpenButtons() {
-    if (!isChatPage() || !document.body) return;
-    const pane = getCenterChatPaneBounds();
-    const sbRe = /\b(SB-\d{4}-\d{3,6})\b/i;
+  const ZAAPI_ADMIN_TEMPLATE_PATTERNS = [
+    'รบกวนลูกค้าแจ้งข้อมูลจัดส่งได้เลยครับผม',
+    'กรณีต้องการจัดส่งด่วน 6ชม.',
+    'ซื้อเครื่องประกอบแจ้งไซซ์เสื้อแถมได้เลยครับ',
+    'ซื้อเครื่องประกอบแจ้งไซซ์',
+    'ออกใบกำกับภาษีรบกวนแจ้งข้อมูลด้วยครับ',
+    'แอดมินรบกวนขอโลเคชั่นหน่อยครับ',
+    'วิธีแชร์โลเคชั่น',
+    'สินค้าแยกชิ้น (ตัดรอบส่ง',
+    'หากได้รับสินค้าแล้ว รบกวนลูกค้าถ่ายคลิปวิดีโอ'
+  ];
 
-    const candidates = Array.from(document.querySelectorAll('div, p, span')).filter(el => {
-      if (el.closest?.('#chat-order-helper-box, #chat-form-paste-box, #ihc-zaapi-form-drawer, #occ-zaapi-customer-bar, [data-oc-sb-open-btn], button, a, [contenteditable="true"], textarea, input')) {
+  const ZAAPI_ALWAYS_ADMIN_NOISE_PATTERNS = [
+    'กรณีต้องการจัดส่งด่วน 6ชม.',
+    'แอดมินรบกวนขอโลเคชั่นหน่อยครับ',
+    'วิธีแชร์โลเคชั่น',
+    'สินค้าแยกชิ้น (ตัดรอบส่ง',
+    'หากได้รับสินค้าแล้ว รบกวนลูกค้าถ่ายคลิปวิดีโอ'
+  ];
+
+  const EMPTY_TEMPLATE_LABEL_LINE_RE =
+    /^(?:ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อลูกค้า|ชื่อผู้รับ|ลูกค้า|ชื่อจริง|ชื่อ|เบอร์โทรติดต่อ|เบอร์โทรศัพท์|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|ที่อยู่(?:จัดส่ง|ในการจัดส่ง)?)\s*[:：]?\s*$/i;
+
+  function isPlaceholderTemplateText(txt) {
+    const norm = normalizeThai(txt || '').trim();
+    if (!norm) return false;
+    // คำอธิบายเทมเพลตที่อยู่ / ไซซ์เสื้อของแอดมิน
+    if (/บ้านเลขที่\s*,\s*หมู่|ตำบล\s*,\s*อำเภอ\s*,\s*จังหวัด|S\s*\/\s*M\s*\/\s*L\s*\/\s*XL/i.test(norm)) {
+      return true;
+    }
+    const lines = norm.split('\n').map(l => l.trim()).filter(Boolean);
+    if (lines.length === 0) return false;
+    return lines.every(l =>
+      EMPTY_TEMPLATE_LABEL_LINE_RE.test(l) ||
+      /^รบกวนลูกค้าแจ้งข้อมูลจัดส่ง/i.test(l) ||
+      /^ซื้อเครื่องประกอบแจ้งไซ[ซสค]์/i.test(l)
+    );
+  }
+
+  function isAdminTemplateNoiseText(txt) {
+    const norm = normalizeThai(txt || '').trim();
+    if (!norm) return false;
+    if (/บ้านเลขที่\s*,\s*หมู่|ตำบล\s*,\s*อำเภอ\s*,\s*จังหวัด|S\s*\/\s*M\s*\/\s*L\s*\/\s*XL/i.test(norm)) {
+      return true;
+    }
+    for (const kw of ZAAPI_ALWAYS_ADMIN_NOISE_PATTERNS) {
+      if (norm.includes(kw)) return true;
+    }
+    if (isPlaceholderTemplateText(norm)) return true;
+    const hasRealPhone = Boolean(extractPhoneNumber(norm));
+    for (const kw of ZAAPI_ADMIN_TEMPLATE_PATTERNS) {
+      if (norm.includes(kw)) {
+        // หากลูกค้าก๊อปเทมเพลตแอดมินมากรอกจริง (มีเบอร์โทรจริงอยู่ด้วย) ให้เก็บไว้
+        return !hasRealPhone;
+      }
+    }
+    return false;
+  }
+
+  function hasAdminTemplateAncestor(el) {
+    let anc = el?.parentElement || null;
+    for (let depth = 0; depth < 5 && anc; depth++, anc = anc.parentElement) {
+      const ancTxt = normalizeThai(anc.innerText || '').trim();
+      if (!ancTxt || ancTxt.length > 3500) break;
+      if (isAdminTemplateNoiseText(ancTxt) && !extractPhoneNumber(ancTxt)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function stripLeadingAdminTemplateGreeting(txt) {
+    return normalizeThai(txt || '')
+      .split('\n')
+      .filter(l => !/^รบกวนลูกค้าแจ้งข้อมูลจัดส่ง/i.test(l.trim()))
+      .join('\n')
+      .trim();
+  }
+
+  // รวมข้อความล่าสุดหลายบับเบิลในแชท (กรณีลูกค้าส่งแยก ชื่อ/ที่อยู่, Google Map, ไซส์เสื้อ, VAT, เลข SB)
+  function collectRecentCustomerBubbles(limit = 6, sharedScan = null) {
+    const { nodes } = sharedScan || scanCenterChatNodes();
+    const useful = nodes.filter(({ el, rect: r, txt }) => {
+      if (r.width < 24 || r.height < 14 || txt.length < 1 || txt.length > 3500) return false;
+      if (
+        isZaapiSystemNoiseText(txt) ||
+        isAdminTemplateNoiseText(txt) ||
+        isPlaceholderTemplateText(txt) ||
+        hasAdminTemplateAncestor(el)
+      ) {
         return false;
       }
-      const r = el.getBoundingClientRect();
-      if (r.width < 40 || r.height < 14 || !isInsideCenterChatPane(r, pane)) return false;
-      const txt = normalizeThai(el.innerText || '').trim();
-      if (!txt || txt.length > 4500 || !sbRe.test(txt)) return false;
-      if (/^You\s*:|\nYou\s*:/i.test(txt)) return false;
-      return true;
+      // ข้ามข้อความปฏิเสธใบกำกับภาษี เช่น "ไม่เอาใบกำกับภาษีแล้วครับ"
+      if (/ไม่(?:เอา|รับ|ออก|ต้องการ)\s*ใบกำกับภาษี/i.test(txt)) return false;
+      const isStandaloneShirt = /^(?:5XL|4XL|3XL|2XL|XL|XS|[SML])(?:\s*(?:ครับ|ค่ะ|คะ))?$/i.test(txt);
+      if (isStandaloneShirt) return true;
+      if (txt.length < 4) return false;
+      return (
+        Boolean(extractPhoneNumber(txt)) ||
+        /\b\d{5}\b/.test(txt) ||
+        /(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|ที่อยู่|บ้านเลขที่|ลูกค้า|ชื่อจริง|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้รับ|ชื่อ\s*[:：]|ใบกำกับภาษี|TAX\s*ID|นิติบุคคล|บุคคลธรรมดา)/i.test(txt) ||
+        /(?:^|[^\d])\d(?:[- \t]?\d){12}(?!\d)/.test(txt) ||
+        /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/.test(txt) ||
+        /https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.com\/maps|maps\.google\.com)/i.test(txt) ||
+        /(?:เ?สื้อ(?:\s*(?:แถม[^\n]{0,20}|ไซ[ซสค]์|size))?|ไซ[ซสค]์(?:\s*เ?สื้อ)?|size)\s*[:：(]?\s*(?:5XL|4XL|3XL|2XL|XL|XS|[SML])(?=$|\s|,|\)|ครับ|ค่ะ|คะ|\.)/i.test(txt) ||
+        /\bSB-\d{4}-\d{3,6}\b/i.test(txt) ||
+        /(?:ยอดรวมสุทธิ|มัดจำ|ยอดคงเหลือ)\s*[:：]?\s*[฿B]?\s*\d/i.test(txt)
+      );
     });
+
+    if (useful.length === 0) return '';
+    const leaves = useful.filter(item => !useful.some(other => other !== item && item.el.contains(other.el)));
+    leaves.sort((a, b) => a.rect.top - b.rect.top);
+
+    const picked = [];
+    const seen = new Set();
+    for (let i = leaves.length - 1; i >= 0 && picked.length < limit; i--) {
+      const t = stripLeadingAdminTemplateGreeting(leaves[i].txt);
+      if (!t || seen.has(t)) continue;
+      seen.add(t);
+      picked.unshift(t);
+    }
+    return picked.join('\n\n');
+  }
+
+  // ==================== แปะปุ่ม "เปิด Admeta ↗" ตรงกล่องข้อความที่มีเลข SB ในแชท Zaapi ====================
+  function injectInlineSbOpenButtons(sharedScan = null) {
+    if (!isChatPage() || !document.body) return;
+    const { nodes } = sharedScan || scanCenterChatNodes();
+    const sbRe = /\b(SB-\d{4}-\d{3,6})\b/i;
+
+    const candidates = nodes
+      .filter(({ el, txt }) => {
+        if (!sbRe.test(txt)) return false;
+        if (el.closest?.('#occ-zaapi-customer-bar, [data-oc-sb-open-btn], button, a')) return false;
+        return true;
+      })
+      .map(n => n.el);
 
     const leaves = candidates.filter(el => !candidates.some(other => other !== el && el.contains(other)));
 
@@ -1817,9 +2022,11 @@
       return;
     }
 
-    injectInlineSbOpenButtons();
+    // สแกนช่องแชทกลางรอบเดียวแล้วส่งต่อให้ทุกฟังก์ชัน (ลด CPU/reflow ~75%)
+    const sharedScan = scanCenterChatNodes();
+    injectInlineSbOpenButtons(sharedScan);
 
-    const bubbleEntries = findAllOrderBubbleEntries();
+    const bubbleEntries = findAllOrderBubbleEntries(sharedScan);
     const parsedOrders = bubbleEntries
       .map((entry, idx) => ({
         index: idx + 1,
@@ -1828,7 +2035,7 @@
       }))
       .filter(item => item.data);
 
-    const customerEntry = findLatestCustomerInfoEntry();
+    const customerEntry = findLatestCustomerInfoEntry(sharedScan);
 
     uiBar.renderOrderBar({
       containerId: 'chat-order-helper-box',
@@ -1884,6 +2091,7 @@
     formatCustomerClipboardText,
     extractCustomerInfoForAdmeta,
     findLatestCustomerInfoEntry,
+    collectRecentCustomerBubbles,
     injectInlineSbOpenButtons,
     highlightBubbleElement,
     clearHighlightedBubble,

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "One Click ERP",
-  "version": "3.5.0",
+  "version": "3.7.2",
   "description": "Copy ข้อมูลจากหน้าแชทลูกค้า ดึงสเปค SB จาก Admeta และวางลงฟอร์มข้อมูลลูกค้า + ฟอร์มใบสั่งซื้อ",
   "permissions": [
     "storage",
@@ -27,8 +27,18 @@
   "content_scripts": [
     {
       "matches": [
-        "http://*/*",
-        "https://*/*"
+        "https://*.zaapi.com/*",
+        "http://203.154.70.194/*",
+        "https://203.154.70.194/*",
+        "http://203.154.78.194/*",
+        "https://203.154.78.194/*",
+        "https://*.ihavecpu.com/*",
+        "https://*.ihavecpu.co.th/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "https://seller.shopee.co.th/*",
+        "https://sellercenter.lazada.co.th/*",
+        "https://seller-th.tiktok.com/*"
       ],
       "js": [
         "shared/utils.js",

@@ -139,7 +139,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.5.0, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.7.2, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -150,7 +150,7 @@ async function runTest(name, fn) {
       'platforms/zaapi_form_drawer.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.5.0');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.7.2');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -2316,11 +2316,14 @@ zzisekaiusagi@gmail.com
       vatType: 'juristic',
       vatCompanyName: 'บริษัท ไอ แฮฟ ซีพียู จำกัด',
       vatBranch: 'สำนักงานใหญ่',
-      vatTaxId: '0105560123456',
+      vatTaxId: '0105560123454',
       vatPhone: '0870307373',
       vatEmail: 'vat@ihavecpu.com',
       vatAddress: '69/3 ม.8 ต.บ้านพระ อ.เมืองปราจีนบุรี จ.ปราจีนบุรี 25230'
     };
+    assert.strictEqual(drawer.isValidThaiTaxId13('0105560123454'), true);
+    assert.strictEqual(drawer.isValidThaiTaxId13('0105560123456'), false);
+    assert.ok(drawer.buildMissingInfoReply(badErrs).includes('รบกวนขอข้อมูลเพิ่มเติม'));
     assert.strictEqual(drawer.validateFormState(goodState).length, 0);
 
     const formatted = drawer.formatShippingVatText(goodState);
@@ -2337,9 +2340,210 @@ zzisekaiusagi@gmail.com
     assert.strictEqual(parsed.shirtItem, 'เสื้อ: XL');
     assert.strictEqual(parsed.vat.hasVat, true);
     assert.strictEqual(parsed.vat.isJuristic, true);
-    assert.strictEqual(parsed.vat.taxId, '0105560123456');
+    assert.strictEqual(parsed.vat.taxId, '0105560123454');
     assert.strictEqual(parsed.vat.email, 'vat@ihavecpu.com');
     assert.strictEqual(parsed.vat.postalCode, '25230');
+  });
+
+  // 46. Zaapi Form Drawer supports collapsible SB/Order Summary + multi-bubble combined parsing
+  await runTest('46. zaapiFormDrawer formats SB/deposit/COD summary and parses combined multi-bubble customer text', () => {
+    const { IHC } = createBaseEnv();
+    const drawer = IHC.zaapiFormDrawer;
+
+    const multiBubbleRaw = [
+      'ชนาพร ไตรโชค 0870307373\n69/1 ม.8 ต.บ้านพระ อ.เมืองปราจีนบุรี จ.ปราจีนบุรี 25230',
+      'https://maps.app.goo.gl/xyz789',
+      'เสื้อ XL',
+      'ยอดรวมสุทธิ: ฿38,670\nมัดจำ: ฿3,000\nยอดคงเหลือ: ฿35,670\nSB-2612-11505'
+    ].join('\n\n');
+
+    const parsedForm = drawer.parseRawCustomerTextToForm(multiBubbleRaw);
+    assert.strictEqual(parsedForm.firstName, 'ชนาพร');
+    assert.strictEqual(parsedForm.phone, '0870307373');
+    assert.strictEqual(parsedForm.shirtSize, 'XL');
+    assert.strictEqual(parsedForm.mapUrl, 'https://maps.app.goo.gl/xyz789');
+    assert.strictEqual(parsedForm.hasOrderSummary, true);
+    assert.strictEqual(parsedForm.sbCode, 'SB-2612-11505');
+    assert.strictEqual(parsedForm.totalAmount, '38,670');
+    assert.strictEqual(parsedForm.depositAmount, '3,000');
+    assert.strictEqual(parsedForm.codAmount, '35,670');
+
+    const out = drawer.formatShippingVatText({
+      ...parsedForm,
+      extraNote: 'รับสินค้าที่สาขา นครนายก'
+    });
+    assert.ok(out.includes('ยอดรวมสุทธิ: ฿38,670'));
+    assert.ok(out.includes('มัดจำ: ฿3,000'));
+    assert.ok(out.includes('ยอดคงเหลือ: ฿35,670'));
+    assert.ok(out.includes('รับสินค้าที่สาขา นครนายก'));
+    assert.ok(out.includes('เลขที่จัดสเปก: SB-2612-11505'));
+
+    const roundTrip = IHC.zaapi.extractChatOrderData(out);
+    assert.strictEqual(roundTrip.sbCode, 'SB-2612-11505');
+    assert.strictEqual(roundTrip.totalAmount, '38,670');
+    assert.strictEqual(roundTrip.depositAmount, '3,000');
+    assert.strictEqual(roundTrip.codAmount, '35,670');
+    assert.strictEqual(roundTrip.postalCode, '25230');
+  });
+
+  // 47. Real Zaapi customer chat patterns: แขวง/เขต, เสื้อXL, เสื้อไซซ์Mค่ะ, ไซซ์ L ครับ, standalone XL, T.087-, ชื่อกิตติพัฒน์
+  await runTest('47. Real Zaapi customer patterns parse cleanly into Shipping/VAT drawer', () => {
+    const { IHC } = createBaseEnv();
+    const drawer = IHC.zaapiFormDrawer;
+
+    // Case A: แขวง/เขตบางซื่อ
+    const r1 = drawer.parseRawCustomerTextToForm('ธนากร วาณิชธนากุล\n0982862644\n860/361\nถ.กรุงเทพฯ - นนทบุรี แขวง/เขตบางซื่อ\nกทม 10800');
+    assert.strictEqual(r1.firstName, 'ธนากร');
+    assert.strictEqual(r1.lastName, 'วาณิชธนากุล');
+    assert.strictEqual(r1.phone, '0982862644');
+    assert.ok(r1.address.includes('บางซื่อ') && r1.address.includes('10800'));
+
+    // Case B: Fluke Wasd Wasd — phone AFTER address + "ไซซ์ L ครับ" + Google Maps link
+    const r2 = drawer.parseRawCustomerTextToForm('วิชิระ มาตราคำภา\n559/175 หมู่บ้านบริทาเนียสุวรรณภูมิ หมู่ 2 ถนนวัดบางบ่อ ต. บางบ่อ อ. บางบ่อ จ. สมุทรปราการ\n062-679-0720\nไซซ์ L ครับ\n\nhttps://maps.app.goo.gl/GdSLKquYvekQPEX3A?g_st=ic');
+    assert.strictEqual(r2.firstName, 'วิชิระ');
+    assert.strictEqual(r2.lastName, 'มาตราคำภา');
+    assert.ok(r2.address.includes('559/175'));
+    assert.strictEqual(r2.shirtSize, 'L');
+    assert.strictEqual(r2.phone, '0626790720');
+    assert.strictEqual(r2.mapUrl, 'https://maps.app.goo.gl/GdSLKquYvekQPEX3A?g_st=ic');
+
+    // Case C: T.087-030-7373 + เสื้อไซซ์Mค่ะ + separated VAT bubble
+    const r3 = drawer.parseRawCustomerTextToForm('ชนาพร ไตรโชค\n69/1 ม.8 ซ.ดงหัวโขด(สวนเงาะ)\nต.บ้านพระ อ.เมือง\nจ.ปราจีนบุรี 25230\nT.087-030-7373\n\nเสื้อไซซ์Mค่ะ\n\nชนาพร ไตรโชค\n69/3 หมู่8 ต.บ้านพระ อ.เมืองปราจีนบุรี จ.ปราจีนบุรี\n1100600466024\nzzisekaiusagi@gmail.com');
+    assert.strictEqual(r3.shirtSize, 'M');
+    assert.strictEqual(r3.phone, '0870307373');
+    assert.strictEqual(r3.hasVat, true);
+    assert.strictEqual(r3.vatTaxId, '1100600466024');
+    assert.strictEqual(r3.vatEmail, 'zzisekaiusagi@gmail.com');
+
+    // Case D: Address before "ชื่อกิตติพัฒน์ บุญประจวบ" + "เสื้อXL" + "ประเทศไทย"
+    const r4 = drawer.parseRawCustomerTextToForm('557/129 ซอย พหลโยธิน 56 แขวงสายไหม เขตสายไหม กรุงเทพมหานคร ประเทศไทย\nเดอะคิวบ์ พลัสพหลโยธิน 56 ห้องเลขที่ 557/129 ชั้นที่ 7 ตึก/อาคารB\nชื่อกิตติพัฒน์ บุญประจวบ\n0968966526\nเสื้อXL');
+    assert.strictEqual(r4.firstName, 'กิตติพัฒน์');
+    assert.strictEqual(r4.lastName, 'บุญประจวบ');
+    assert.strictEqual(r4.phone, '0968966526');
+    assert.strictEqual(r4.shirtSize, 'XL');
+    assert.ok(r4.address.includes('557/129') && r4.address.includes('สายไหม'), `Expected kittipat address with 557/129 & สายไหม, got "${r4.address}"`);
+    assert.ok(!r4.address.includes('ประเทศไทย'));
+
+    // Case E: "ขอไซซ์ L ครับ", "ไซส์เสื้อ : L", and "เสื้อไซค์ XL" + "ไม่เอาใบกำกับภาษีแล้วครับ"
+    assert.strictEqual(drawer.extractShirtSizeFromText('ขอไซซ์ L ครับ'), 'L');
+    assert.strictEqual(drawer.extractShirtSizeFromText('ไซส์เสื้อ : L'), 'L');
+    assert.strictEqual(drawer.extractShirtSizeFromText('เสื้อไซค์ XL'), 'XL');
+
+    const r5 = drawer.parseRawCustomerTextToForm('นาย ภัทรชัย บัวแสน\n7/2 หมู่5 ต.หนองละลอก อ.บ้านค่าย จ.ระยอง 21120\n0988588246\nเสื้อไซค์ XL\n\nไม่เอาใบกำกับภาษีแล้วครับ');
+    assert.strictEqual(r5.firstName, 'นาย ภัทรชัย');
+    assert.strictEqual(r5.lastName, 'บัวแสน');
+    assert.strictEqual(r5.phone, '0988588246');
+    assert.strictEqual(r5.shirtSize, 'XL');
+    assert.strictEqual(r5.hasVat, false);
+    assert.ok(r5.address.includes('7/2') && r5.address.includes('21120'));
+  });
+
+  // 48. Regression: Admin empty template child-span leak, Poohja0 customer-filled template, kittipat address-before-name, and per-chat draft key
+  await runTest('48. Rejects admin empty template child spans, parses Poohja0 & kittipat cleanly, and isolates draft keys by contactName', () => {
+    const adminTemplateFull = `รบกวนลูกค้าแจ้งข้อมูลจัดส่งได้เลยครับผม
+ชื่อ - สกุล :
+เบอร์โทรติดต่อ :
+ที่อยู่จัดส่ง (บ้านเลขที่, หมู่, ตำบล, อำเภอ, จังหวัด, รหัสไปรษณีย์)
+ซื้อเครื่องประกอบแจ้งไซซ์เสื้อแถมได้เลยครับ ( S / M / L / XL / 2XL / 3XL)`;
+
+    const poohjaFilled = `รบกวนลูกค้าแจ้งข้อมูลจัดส่งได้เลยครับผม
+
+ชื่อ - สกุล : ภัทรกร เตียวเจริญกิจ
+เบอร์โทรติดต่อ :0652634553,0800489794
+ที่อยู่จัดส่ง (25, หมู่21,ต. หนองมะค่าโมง, อ.ด่านช้าง, จ.สุพรรณบุรี, (72180)
+ซื้อเครื่องประกอบแจ้งไซซ์ เสื้อแถมได้เลยครับ ( XL )`;
+
+    function makeDomNode(text, top, parent = null) {
+      const node = {
+        innerText: text,
+        parentElement: parent,
+        children: [],
+        getBoundingClientRect: () => ({ left: 450, top, width: 320, height: 40, right: 770, bottom: top + 40 }),
+        contains(other) {
+          return other === node || node.children.some(c => c === other || c.contains(other));
+        }
+      };
+      if (parent) parent.children.push(node);
+      return node;
+    }
+
+    // 1) Admin empty template bubble + inner child spans MUST all be rejected by collectRecentCustomerBubbles
+    const adminBubble = makeDomNode(adminTemplateFull, 100, null);
+    const adminSpanName = makeDomNode('ชื่อ - สกุล :', 110, adminBubble);
+    const adminSpanPhone = makeDomNode('เบอร์โทรติดต่อ :', 125, adminBubble);
+    const adminSpanAddr = makeDomNode('ที่อยู่จัดส่ง (บ้านเลขที่, หมู่, ตำบล, อำเภอ, จังหวัด, รหัสไปรษณีย์)', 140, adminBubble);
+    const adminSpanShirt = makeDomNode('ซื้อเครื่องประกอบแจ้งไซซ์เสื้อแถมได้เลยครับ ( S / M / L / XL / 2XL / 3XL)', 160, adminBubble);
+    const adminChildWrap = makeDomNode('ชื่อ - สกุล :\nเบอร์โทรติดต่อ :\nที่อยู่จัดส่ง (บ้านเลขที่, หมู่, ตำบล, อำเภอ, จังหวัด, รหัสไปรษณีย์)', 110, adminBubble);
+
+    const envAdminOnly = createBaseEnv({
+      querySelectorAll: () => [adminBubble, adminChildWrap, adminSpanName, adminSpanPhone, adminSpanAddr, adminSpanShirt]
+    });
+    assert.strictEqual(envAdminOnly.IHC.zaapi.collectRecentCustomerBubbles(6), '');
+
+    // Empty admin template pasted directly must NOT produce เบอร์โทรติดต่อ as name or S as shirtSize
+    const emptyParsed = envAdminOnly.IHC.zaapiFormDrawer.parseRawCustomerTextToForm(adminTemplateFull);
+    assert.strictEqual(emptyParsed.firstName, '');
+    assert.strictEqual(emptyParsed.lastName, '');
+    assert.strictEqual(emptyParsed.phone, '');
+    assert.strictEqual(emptyParsed.address, '');
+    assert.strictEqual(emptyParsed.shirtSize, '');
+
+    // 2) Poohja0: customer copied admin template and filled it in -> KEPT, greeting stripped, parsed cleanly
+    const poohjaBubble = makeDomNode(poohjaFilled, 250, null);
+    const envPoohja = createBaseEnv({
+      querySelectorAll: () => [adminBubble, adminSpanName, adminSpanPhone, adminSpanAddr, adminSpanShirt, poohjaBubble]
+    });
+    const collectedPoohja = envPoohja.IHC.zaapi.collectRecentCustomerBubbles(6);
+    assert.ok(collectedPoohja.includes('ภัทรกร เตียวเจริญกิจ'), 'Customer-filled template must be kept');
+    assert.ok(!collectedPoohja.includes('รบกวนลูกค้าแจ้งข้อมูลจัดส่งได้เลยครับผม'), 'Leading admin greeting must be stripped');
+    assert.ok(!collectedPoohja.includes('บ้านเลขที่, หมู่'), 'Admin empty template must not leak');
+
+    const parsedPoohja = envPoohja.IHC.zaapiFormDrawer.parseRawCustomerTextToForm(collectedPoohja);
+    assert.strictEqual(parsedPoohja.firstName, 'ภัทรกร');
+    assert.strictEqual(parsedPoohja.lastName, 'เตียวเจริญกิจ');
+    assert.ok(!parsedPoohja.lastName.includes('เบอร์โทรติดต่อ'));
+    assert.strictEqual(parsedPoohja.phone, '0652634553');
+    assert.ok(parsedPoohja.address.includes('25') && parsedPoohja.address.includes('72180'), `Expected Poohja0 address with 25 & 72180, got "${parsedPoohja.address}"`);
+    assert.ok(!parsedPoohja.address.includes('(72180') && !parsedPoohja.address.startsWith('('), `Parentheses should be cleaned from address, got "${parsedPoohja.address}"`);
+    assert.strictEqual(parsedPoohja.shirtSize, 'XL');
+
+    // 3) kittipat: address lines BEFORE ชื่อกิตติพัฒน์ บุญประจวบ -> address must contain 557/129 & สายไหม (NOT empty)
+    const kittipatText = `557/129 ซอย พหลโยธิน 56 แขวงสายไหม เขตสายไหม กรุงเทพมหานคร ประเทศไทย
+เดอะคิวบ์ พลัสพหลโยธิน 56 ห้องเลขที่ 557/129 ชั้นที่ 7 ตึก/อาคารB
+ชื่อกิตติพัฒน์ บุญประจวบ
+0968966526
+เสื้อXL`;
+    const parsedKittipat = envPoohja.IHC.zaapiFormDrawer.parseRawCustomerTextToForm(kittipatText);
+    assert.strictEqual(parsedKittipat.firstName, 'กิตติพัฒน์');
+    assert.strictEqual(parsedKittipat.lastName, 'บุญประจวบ');
+    assert.strictEqual(parsedKittipat.phone, '0968966526');
+    assert.strictEqual(parsedKittipat.shirtSize, 'XL');
+    assert.ok(parsedKittipat.address.includes('557/129') && parsedKittipat.address.includes('สายไหม'), `Expected kittipat address with 557/129 & สายไหม, got "${parsedKittipat.address}"`);
+
+    // 4) getDraftStorageKey includes contactName so previewed chats never collide
+    const makeHeaderNodes = (name) => {
+      const pageTag = {
+        innerText: 'iHAVECPU',
+        getBoundingClientRect: () => ({ left: 400, top: 40, width: 80, height: 20, right: 480, bottom: 60 }),
+        querySelectorAll: () => []
+      };
+      const headerParent = {
+        innerText: `${name}\niHAVECPU`,
+        parentElement: null,
+        getBoundingClientRect: () => ({ left: 380, top: 10, width: 200, height: 60, right: 580, bottom: 70 }),
+        querySelectorAll: () => []
+      };
+      pageTag.parentElement = headerParent;
+      return [headerParent, pageTag];
+    };
+
+    const envChatA = createBaseEnv({ querySelectorAll: () => makeHeaderNodes('Poohja0') });
+    const keyA = envChatA.IHC.zaapiFormDrawer.getDraftStorageKey();
+    const envChatB = createBaseEnv({ querySelectorAll: () => makeHeaderNodes('kittipat') });
+    const keyB = envChatB.IHC.zaapiFormDrawer.getDraftStorageKey();
+    assert.ok(keyA.includes('Poohja0'), `Expected draft key A to include Poohja0, got "${keyA}"`);
+    assert.ok(keyB.includes('kittipat'), `Expected draft key B to include kittipat, got "${keyB}"`);
+    assert.notStrictEqual(keyA, keyB);
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

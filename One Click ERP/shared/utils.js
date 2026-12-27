@@ -2,7 +2,7 @@
 (function () {
   const IHC = (window.IHC_EXT = window.IHC_EXT || {});
 
-  const EXT_VERSION = 'v3.5.0';
+  const EXT_VERSION = 'v3.7.2';
   const STORAGE_KEYS = {
     LATEST_CHAT_ORDER: 'latestChatOrder',
     PENDING_AUTO_PASTE: 'pendingChatAutoPaste',
@@ -161,8 +161,10 @@
   function stripPhoneFromText(text) {
     return normalizeThai(text || '')
       .replace(PHONE_LABEL_STRIP_REGEX, ' ')
+      .replace(/\bT\.\s*(?=0\d)/gi, ' ')
       .replace(PHONE_REGEX_GLOBAL, (full, p1) => full.slice(0, full.length - p1.length) + ' ')
-      .replace(/^(?:เบอร์โทรศัพท์|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|Phone)\s*:?\s*$/i, '')
+      .replace(/^(?:เบอร์โทรศัพท์|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|T\.|Phone)\s*[:：]?\s*$/i, '')
+      .replace(/^[,;/\s\-–—]+$/, '')
       .replace(/\s{2,}/g, ' ')
       .trim();
   }
@@ -194,11 +196,24 @@
   function extractAddressParts(addrLines) {
     const cleanLines = (addrLines || [])
       .map(l => normalizeThai(l).trim())
-      .filter(l => !/^(?:เสื้อ|Size|ไซส์|ไซซ์)(?:\s*:|\s|$|[A-Za-z0-9])/i.test(l))
+      .filter(l => !/^(?:เ?สื้อ|Size|ไซส์|ไซซ์)(?:\s*:|\s|$|[A-Za-z0-9])/i.test(l))
+      .filter(l => !/^(?:5XL|4XL|3XL|2XL|XL|XS|[SML])(?:\s*(?:ครับ|ค่ะ|คะ))?$/i.test(l))
+      .filter(l => !/รบกวนลูกค้าแจ้งข้อมูลจัดส่ง/i.test(l))
+      .filter(l => !/ซื้อเครื่องประกอบแจ้งไซ[ซสค]์/i.test(l))
+      .filter(l => !/บ้านเลขที่\s*,\s*หมู่/i.test(l) && !/S\s*\/\s*M\s*\/\s*L\s*\/\s*XL/i.test(l))
       .filter(l => !/^\*{2}/.test(l) && !/^-+$/.test(l))
       .filter(l => !/^เลขที่จัดสเป[กค]/i.test(l) && !/^ดูรูปภาพ/i.test(l) && !/^https?:\/\//i.test(l))
       .filter(l => !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(l))
-      .map(l => l.replace(/^ที่อยู่(?:ในการจัดส่ง)?\s*:?\s*/i, '').replace(/^จัดส่ง\s+/i, '').trim())
+      .map(l =>
+        l
+          .replace(/^ที่อยู่(?:ในการจัดส่ง|จัดส่ง)?\s*[:：]?\s*/i, '')
+          .replace(/^จัดส่ง\s+/i, '')
+          .replace(/แขวง\s*\/\s*เขต\s*([^\s,]+)/g, 'แขวง$1 เขต$1')
+          .replace(/ต\.\s*\/\s*อ\.\s*([^\s,]+)/g, 'ต.$1 อ.$1')
+          .replace(/\(\s*(\d{5})\s*\)?/g, '$1')
+          .replace(/\s*ประเทศไทย\s*/g, ' ')
+          .trim()
+      )
       .filter(Boolean);
 
     const fullAddr = cleanLines.join(' ').replace(/\s{2,}/g, ' ').trim();
@@ -238,6 +253,27 @@
     }
     if (cutIndex >= 0) {
       streetAddress = fullAddr.slice(0, cutIndex).replace(/,\s*$/, '').trim();
+    }
+    // ตัดวงเล็บเปิดเกินที่หัวที่อยู่ เช่น "(25, หมู่21" จากลูกค้าพิมพ์ในเทมเพลต "ที่อยู่จัดส่ง (25, ..."
+    if (streetAddress.startsWith('(')) {
+      const openCount = (streetAddress.match(/\(/g) || []).length;
+      const closeCount = (streetAddress.match(/\)/g) || []).length;
+      if (openCount > closeCount) {
+        streetAddress = streetAddress.replace(/^\(\s*/, '').trim();
+      }
+    }
+    // กรณีบรรทัดถัดจากบรรทัดที่มีแขวง/เขต/จังหวัด เป็นรายละเอียดคอนโด/ห้อง/ชั้น/อาคาร ให้เก็บต่อท้ายที่อยู่ด้วย
+    if (cleanLines.length >= 2 && cutIndex >= 0) {
+      const adminLineRe = /(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|กรุงเทพ|กทม|\b\d{5}\b)/;
+      const firstAdminIdx = cleanLines.findIndex(l => adminLineRe.test(l));
+      if (firstAdminIdx !== -1 && firstAdminIdx < cleanLines.length - 1) {
+        const trailingDetails = cleanLines
+          .slice(firstAdminIdx + 1)
+          .filter(l => !adminLineRe.test(l) && /(?:ห้อง|ชั้น|ตึก|อาคาร|คอนโด|หมู่บ้าน|ซอย|ถนน|เลขที่)/i.test(l));
+        if (trailingDetails.length > 0) {
+          streetAddress = [streetAddress, ...trailingDetails].filter(Boolean).join(' ').replace(/\s{2,}/g, ' ').trim();
+        }
+      }
     }
     // กรณี กทม. ที่ไม่ใส่คำว่า แขวง/เขต แต่ลงท้ายซ้ำ 2 คำ เช่น "ดินแดง ดินแดง" ก่อน "กรุงเทพมหานคร"
     if (!tambon && !amphoe && province === 'กรุงเทพมหานคร') {

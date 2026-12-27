@@ -585,15 +585,47 @@
       return candidates[0];
     };
 
-    zipInput.scrollIntoView({ behavior: 'instant', block: 'center' });
-    triggerRealClick(zipInput);
-    zipInput.focus();
-    if (typeof FocusEvent !== 'undefined') {
-      zipInput.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-    }
-    setNativeInputValue(zipInput, zipcode, 'instant');
-    zipInput.dispatchEvent(new Event('focus', { bubbles: true }));
-    zipInput.dispatchEvent(new KeyboardEvent('keydown', { key: zipcode.slice(-1), bubbles: true }));
+    const dispatchOptionClick = (el) => {
+      if (!el) return;
+      const r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+      const cx = Math.round(r.left + r.width / 2);
+      const cy = Math.round(r.top + r.height / 2);
+      const mouseInit = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, buttons: 1, which: 1, clientX: cx, clientY: cy };
+      try { el.dispatchEvent(new PointerEvent('pointerdown', { ...mouseInit, pointerId: 1, isPrimary: true })); } catch (_) {}
+      try { el.dispatchEvent(new MouseEvent('mousedown', mouseInit)); } catch (_) {}
+      try { el.dispatchEvent(new PointerEvent('pointerup', { ...mouseInit, buttons: 0, pointerId: 1, isPrimary: true })); } catch (_) {}
+      try { el.dispatchEvent(new MouseEvent('mouseup', { ...mouseInit, buttons: 0 })); } catch (_) {}
+      try { el.dispatchEvent(new MouseEvent('click', { ...mouseInit, buttons: 0 })); } catch (_) {}
+      if (typeof el.click === 'function') {
+        try { el.click(); } catch (_) {}
+      }
+    };
+
+    const typeZipAndOpenDropdown = () => {
+      zipInput.scrollIntoView({ behavior: 'instant', block: 'center' });
+      dispatchOptionClick(zipInput);
+      zipInput.focus();
+      if (typeof FocusEvent !== 'undefined') {
+        zipInput.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      }
+      const proto = window.HTMLInputElement.prototype;
+      const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      if (nativeSetter) nativeSetter.call(zipInput, zipcode);
+      else zipInput.value = zipcode;
+      try {
+        const tracker = zipInput._valueTracker;
+        if (tracker && typeof tracker.setValue === 'function') tracker.setValue('');
+      } catch (_) {}
+      try {
+        zipInput.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, data: zipcode, inputType: 'insertText' }));
+      } catch (_) {
+        zipInput.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      zipInput.dispatchEvent(new KeyboardEvent('keydown', { key: zipcode.slice(-1), bubbles: true }));
+      zipInput.dispatchEvent(new KeyboardEvent('keyup', { key: zipcode.slice(-1), bubbles: true }));
+    };
+
+    typeZipAndOpenDropdown();
 
     const hasAnyVisibleZipOption = () => {
       const zipRect = zipInput.getBoundingClientRect();
@@ -610,38 +642,75 @@
     let sawVisibleZipOptions = false;
     let visibleMismatchPolls = 0;
 
-    for (let attempt = 0; attempt < 24; attempt++) {
+    for (let attempt = 0; attempt < 26; attempt++) {
       await delay(150);
+
+      // ถ้าผ่านไป 3 หรือ 8 รอบแล้ว Dropdown ยังไม่เด้งขึ้นมา ให้คลิกเปิดช่องและยิง input ซ้ำอีกครั้ง
+      if ((attempt === 3 || attempt === 8) && !hasAnyVisibleZipOption()) {
+        typeZipAndOpenDropdown();
+        await delay(180);
+      }
+
       const allowDistrictFallback = attempt >= 10 || !subdistrict;
-      const allowZipOnlyFallback = attempt >= 16 || (!subdistrict && !district && !province);
+      const allowZipOnlyFallback = attempt >= 18 || (!subdistrict && !district && !province);
       const targetOption = findBestOption(allowDistrictFallback, allowZipOnlyFallback);
       if (targetOption) {
-        if (typeof targetOption.scrollIntoView === 'function') {
-          targetOption.scrollIntoView({ behavior: 'instant', block: 'nearest' });
-        }
-        await delay(100);
-        triggerRealClick(targetOption);
-        await delay(250);
+        const clickable =
+          targetOption.closest?.('[role="option"], li, button, a, [class*="option"], [class*="item"]') ||
+          targetOption;
+        const primaryTarget = (clickable !== zipInput && !clickable.contains?.(zipInput)) ? clickable : targetOption;
 
-        if (targetOption.isConnected) {
-          const stillVisible = targetOption.getBoundingClientRect().height > 0;
-          const parentRow = targetOption.parentElement;
-          if (stillVisible && parentRow && !OC.isOwnHelperElement(parentRow) && parentRow.children.length <= 3) {
-            triggerRealClick(parentRow);
-            await delay(220);
+        if (typeof primaryTarget.scrollIntoView === 'function') {
+          primaryTarget.scrollIntoView({ behavior: 'instant', block: 'nearest' });
+        }
+        await delay(80);
+        dispatchOptionClick(primaryTarget);
+        await delay(260);
+
+        const isStillOpen = () => Boolean(
+          primaryTarget.isConnected &&
+          primaryTarget.getBoundingClientRect().height > 0 &&
+          hasAnyVisibleZipOption()
+        );
+
+        if (isStillOpen() && targetOption !== primaryTarget && targetOption.isConnected) {
+          dispatchOptionClick(targetOption);
+          await delay(220);
+        }
+        if (isStillOpen()) {
+          const parentRow = primaryTarget.parentElement;
+          if (parentRow && !OC.isOwnHelperElement(parentRow) && !parentRow.contains?.(zipInput)) {
+            const pr = parentRow.getBoundingClientRect();
+            if (pr.height >= 16 && pr.height <= 95) {
+              dispatchOptionClick(parentRow);
+              await delay(220);
+            }
           }
         }
-        return { matched: true, mismatch: false };
+        if (isStillOpen()) {
+          try {
+            zipInput.focus();
+            zipInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }));
+            await delay(80);
+            zipInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+            await delay(220);
+          } catch (_) {}
+        }
+
+        if (!isStillOpen()) {
+          console.info('[OneClick Zip] selected:', normalizeThai(primaryTarget.innerText || targetOption.innerText || ''));
+          return { matched: true, mismatch: false };
+        }
       }
 
       if (attempt >= 3 && hasAnyVisibleZipOption()) {
         sawVisibleZipOptions = true;
         visibleMismatchPolls += 1;
-        // ตัวเลือกของรหัส ปณ. ขึ้นมาครบแล้วแต่ไม่ตรงกับตำบล/อำเภอ -> หยุดรอเร็วขึ้นและแจ้งเตือนให้แอดมินตรวจ
         if (visibleMismatchPolls >= 5) break;
       }
     }
 
+    console.warn('[OneClick Zip] failed to select option:', { zipcode, subdistrict, district, province, sawVisibleZipOptions });
     return { matched: false, mismatch: sawVisibleZipOptions };
   }
 
