@@ -12,6 +12,7 @@
   const DEFAULT_ERP_SETTINGS = {
     admetaLiveFocus: false,
     autoReturnAfterSave: false,
+    enableAdmetaPasteBtn: true,
     enableShippingForm: true,
     enableBubbleHoverPill: true
   };
@@ -51,6 +52,7 @@
   const btnClearCompleted = document.getElementById('btnClearCompleted');
   const optAdmetaLiveFocus = document.getElementById('optAdmetaLiveFocus');
   const optAutoReturnAfterSave = document.getElementById('optAutoReturnAfterSave');
+  const optEnableAdmetaPasteBtn = document.getElementById('optEnableAdmetaPasteBtn');
   const optEnableShippingForm = document.getElementById('optEnableShippingForm');
   const optEnableBubbleHoverPill = document.getElementById('optEnableBubbleHoverPill');
 
@@ -208,6 +210,11 @@
         ? Boolean(saved.autoReturnAfterSave)
         : DEFAULT_ERP_SETTINGS.autoReturnAfterSave;
     }
+    if (optEnableAdmetaPasteBtn) {
+      optEnableAdmetaPasteBtn.checked = saved.enableAdmetaPasteBtn !== undefined
+        ? Boolean(saved.enableAdmetaPasteBtn)
+        : DEFAULT_ERP_SETTINGS.enableAdmetaPasteBtn;
+    }
     if (optEnableShippingForm) {
       optEnableShippingForm.checked = saved.enableShippingForm !== undefined
         ? Boolean(saved.enableShippingForm)
@@ -227,6 +234,7 @@
       [settingsKey]: {
         admetaLiveFocus: Boolean(optAdmetaLiveFocus?.checked),
         autoReturnAfterSave: Boolean(optAutoReturnAfterSave?.checked),
+        enableAdmetaPasteBtn: optEnableAdmetaPasteBtn ? Boolean(optEnableAdmetaPasteBtn.checked) : true,
         enableShippingForm: optEnableShippingForm ? Boolean(optEnableShippingForm.checked) : true,
         enableBubbleHoverPill: optEnableBubbleHoverPill ? Boolean(optEnableBubbleHoverPill.checked) : true
       }
@@ -235,6 +243,7 @@
 
   if (optAdmetaLiveFocus) optAdmetaLiveFocus.addEventListener('change', saveSettings);
   if (optAutoReturnAfterSave) optAutoReturnAfterSave.addEventListener('change', saveSettings);
+  if (optEnableAdmetaPasteBtn) optEnableAdmetaPasteBtn.addEventListener('change', saveSettings);
   if (optEnableShippingForm) optEnableShippingForm.addEventListener('change', saveSettings);
   if (optEnableBubbleHoverPill) optEnableBubbleHoverPill.addEventListener('change', saveSettings);
 

@@ -22,6 +22,7 @@
   let highlightedBubbleEl = null;
   let highlightedPrevStyles = null;
   const zaapiUiSettings = {
+    enableAdmetaPasteBtn: true,
     enableShippingForm: true,
     enableBubbleHoverPill: true
   };
@@ -29,6 +30,7 @@
 
   function applyZaapiUiSettings(rawSettings) {
     const s = rawSettings && typeof rawSettings === 'object' ? rawSettings : {};
+    zaapiUiSettings.enableAdmetaPasteBtn = s.enableAdmetaPasteBtn !== undefined ? Boolean(s.enableAdmetaPasteBtn) : true;
     zaapiUiSettings.enableShippingForm = s.enableShippingForm !== undefined ? Boolean(s.enableShippingForm) : true;
     zaapiUiSettings.enableBubbleHoverPill = s.enableBubbleHoverPill !== undefined ? Boolean(s.enableBubbleHoverPill) : true;
     if (!zaapiUiSettings.enableShippingForm) {
@@ -2300,10 +2302,12 @@
       onPickOrder: async (item) => {
         await uiBar.dispatchOrderToForm(item?.data || null, true);
       },
-      onCopyCustomer: async () => {
-        const fresh = findLatestCustomerInfoEntry();
-        await uiBar.copyCustomerInfoForAdmeta(fresh?.info || customerEntry?.info || null);
-      },
+      onCopyCustomer: zaapiUiSettings.enableAdmetaPasteBtn
+        ? async () => {
+            const fresh = findLatestCustomerInfoEntry();
+            await uiBar.copyCustomerInfoForAdmeta(fresh?.info || customerEntry?.info || null);
+          }
+        : null,
       onOpenShippingForm: zaapiUiSettings.enableShippingForm
         ? () => {
             IHC.zaapiFormDrawer?.toggleDrawer();
