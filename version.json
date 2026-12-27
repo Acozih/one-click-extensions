@@ -1,11 +1,12 @@
 {
   "updatedAt": "2026-12-27",
-  "summary": "อัปเดต One Click ERP (แก้เทมเพลตแอดมินหลุด, แยกข้อมูลลูกค้าก๊อปเทมเพลต/ที่อยู่ก่อนชื่อ และแยก Draft รายแชท), One Click Seller, One Click VAT SHP และ One Click Admeta",
+  "summary": "อัปเดตระบบแจ้งเตือนเวอร์ชันใหม่ป้ายแดง NEW ครบทุกโปรเจค + อัปเกรด One Click ERP ฟอร์มจัดส่ง/VAT (Apple Clean + ฐานข้อมูลที่อยู่ไทย 7,436 ตำบล + Zero-Click Auto-Pull)",
   "versions": {
-    "One Click ERP": "3.7.2",
-    "One Click ALL": "3.3.5",
-    "One Click Seller": "1.7.1",
-    "One Click Admeta": "1.1.1",
-    "One Click VAT SHP": "1.2.1"
+    "One Click ERP": "3.16.2",
+    "One Click ALL": "3.3.6",
+    "One Click Seller": "1.7.3",
+    "One Click Admeta": "1.1.2",
+    "One Click VAT SHP": "1.2.2",
+    "One Click iTec": "1.1.0"
   }
 }

@@ -1,11 +1,162 @@
 // ==================== หน้าต่างลอย (ย้าย/ย่อได้) ฟอร์มข้อมูลจัดส่ง & ใบกำกับภาษีบน Zaapi ====================
 (function () {
   const IHC = (window.IHC_EXT = window.IHC_EXT || {});
-  const { normalizeThai, extractPhoneNumber, escapeHtml } = IHC;
+  const {
+    normalizeThai,
+    extractPhoneNumber,
+    extractAllPhoneNumbers,
+    extractEmailAddress,
+    isCompanyEntityName,
+    splitThaiPersonName,
+    escapeHtml
+  } = IHC;
 
   const DRAWER_ID = 'ihc-zaapi-form-drawer';
   const POS_STORAGE_KEY = 'ihc_zaapi_form_pos_v1';
+  const AUTOPULL_STORAGE_KEY = 'ihc_zaapi_autopull_v1';
   const SHIRT_SIZES = ['ไม่รับ', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
+
+  function loadAutoPullPref() {
+    try {
+      const v = localStorage.getItem(AUTOPULL_STORAGE_KEY);
+      if (v === '0' || v === 'false') return false;
+    } catch (_) {}
+    return true;
+  }
+
+  function saveAutoPullPref(enabled) {
+    try {
+      localStorage.setItem(AUTOPULL_STORAGE_KEY, enabled ? '1' : '0');
+    } catch (_) {}
+  }
+
+  function isVatAddressDifferent(state) {
+    if (!state || !state.hasVat) return false;
+    const normAddr = (v) =>
+      normalizeThaiDigits(normalizeThai(v || ''))
+        .replace(/(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|เลขที่|บ้านเลขที่|หมู่ที่|หมู่|ม\.)/g, '')
+        .replace(/[\s,.-]+/g, '')
+        .toLowerCase();
+    const a = normAddr(state.address);
+    const b = normAddr(state.vatAddress);
+    if (!a || !b) return false;
+    return a !== b;
+  }
+
+  function buildCustomerConfirmText(state) {
+    const s = state || {};
+    const trim = (v) => normalizeThai(String(v || '')).replace(/\s+/g, ' ').trim();
+    const lines = ['รบกวนคุณลูกค้าตรวจสอบความถูกต้องของข้อมูลจัดส่งครับ'];
+    const fullName = [trim(s.firstName), trim(s.lastName)].filter(Boolean).join(' ');
+    if (fullName) lines.push(`ชื่อผู้รับ: ${fullName}`);
+    const phones = parsePhoneList(s.phone).join(', ');
+    if (phones) lines.push(`เบอร์โทร: ${phones}`);
+    const addr = trim(s.address);
+    if (addr) lines.push(`ที่อยู่จัดส่ง: ${addr}`);
+    const mapUrl = trim(s.mapUrl);
+    if (mapUrl) lines.push(`พิกัด: ${mapUrl}`);
+    const shirt = trim(s.shirtSize);
+    if (shirt && shirt !== 'ไม่รับ') lines.push(`ไซส์เสื้อแถม: ${shirt}`);
+    if (s.hasVat) {
+      lines.push('');
+      lines.push('ข้อมูลใบกำกับภาษี:');
+      if (s.vatType === 'juristic') {
+        const comp = trim(s.vatCompanyName);
+        const br = trim(s.vatBranch);
+        if (comp) lines.push(`บริษัท: ${comp}${br ? ` (${br.replace(/^\(|\)$/g, '')})` : ''}`);
+      } else {
+        const vn = [trim(s.vatFirstName), trim(s.vatLastName)].filter(Boolean).join(' ');
+        const br = trim(s.vatBranch);
+        if (vn) lines.push(`ชื่อผู้ขอใบกำกับภาษี: ${vn}${br ? ` (${br.replace(/^\(|\)$/g, '')})` : ''}`);
+      }
+      const tax = String(s.vatTaxId || '').replace(/\D/g, '');
+      if (tax) lines.push(`เลขประจำตัวผู้เสียภาษี: ${tax}`);
+      const vAddr = trim(s.vatAddress);
+      if (vAddr) lines.push(`ที่อยู่ VAT: ${vAddr}`);
+      const vPhones = parsePhoneList(s.vatPhone).join(', ');
+      if (vPhones) lines.push(`เบอร์โทร VAT: ${vPhones}`);
+      const vEmail = trim(s.vatEmail);
+      if (vEmail) lines.push(`อีเมลรับเอกสาร: ${vEmail}`);
+    }
+    lines.push('');
+    lines.push('หากข้อมูลถูกต้องทั้งหมด รบกวนแจ้งยืนยันได้เลยนะครับ ขอบคุณครับ');
+    return lines.join('\n');
+  }
+
+  // แผนที่รหัสไปรษณีย์ 2 หลักแรกของทั้ง 77 จังหวัดในประเทศไทย (สำหรับตรวจความตรงกันของ ปณ. กับจังหวัด)
+  const THAI_PROVINCE_ZIP_PREFIX = {
+    'กรุงเทพมหานคร': ['10'], 'กรุงเทพ': ['10'], 'กทม': ['10'],
+    'สมุทรปราการ': ['10'], 'นนทบุรี': ['11'], 'ปทุมธานี': ['12'],
+    'พระนครศรีอยุธยา': ['13'], 'อยุธยา': ['13'], 'อ่างทอง': ['14'],
+    'ลพบุรี': ['15'], 'สิงห์บุรี': ['16'], 'ชัยนาท': ['17'], 'สระบุรี': ['18'],
+    'ชลบุรี': ['20'], 'ระยอง': ['21'], 'จันทบุรี': ['22'], 'ตราด': ['23'],
+    'ฉะเชิงเทรา': ['24'], 'ปราจีนบุรี': ['25'], 'นครนายก': ['26'], 'สระแก้ว': ['27'],
+    'นครราชสีมา': ['30'], 'โคราช': ['30'], 'บุรีรัมย์': ['31'], 'สุรินทร์': ['32'],
+    'ศรีสะเกษ': ['33'], 'อุบลราชธานี': ['34'], 'ยโสธร': ['35'], 'ชัยภูมิ': ['36'],
+    'อำนาจเจริญ': ['37'], 'บึงกาฬ': ['38'], 'หนองบัวลำภู': ['39'],
+    'ขอนแก่น': ['40'], 'อุดรธานี': ['41'], 'เลย': ['42'], 'หนองคาย': ['43'],
+    'มหาสารคาม': ['44'], 'ร้อยเอ็ด': ['45'], 'กาฬสินธุ์': ['46'], 'สกลนคร': ['47'],
+    'นครพนม': ['48'], 'มุกดาหาร': ['49'],
+    'เชียงใหม่': ['50'], 'ลำพูน': ['51'], 'ลำปาง': ['52'], 'อุตรดิตถ์': ['53'],
+    'แพร่': ['54'], 'น่าน': ['55'], 'พะเยา': ['56'], 'เชียงราย': ['57'], 'แม่ฮ่องสอน': ['58'],
+    'นครสวรรค์': ['60'], 'อุทัยธานี': ['61'], 'กำแพงเพชร': ['62'], 'ตาก': ['63'],
+    'สุโขทัย': ['64'], 'พิษณุโลก': ['65'], 'พิจิตร': ['66'], 'เพชรบูรณ์': ['67'],
+    'ราชบุรี': ['70'], 'กาญจนบุรี': ['71'], 'สุพรรณบุรี': ['72'], 'นครปฐม': ['73'],
+    'สมุทรสาคร': ['74'], 'สมุทรสงคราม': ['75'], 'เพชรบุรี': ['76'], 'ประจวบคีรีขันธ์': ['77'],
+    'นครศรีธรรมราช': ['80'], 'กระบี่': ['81'], 'พังงา': ['82'], 'ภูเก็ต': ['83'],
+    'สุราษฎร์ธานี': ['84'], 'ระนอง': ['85'], 'ชุมพร': ['86'],
+    'สงขลา': ['90'], 'สตูล': ['91'], 'ตรัง': ['92'], 'พัทลุง': ['93'],
+    'ปัตตานี': ['94'], 'ยะลา': ['95'], 'นราธิวาส': ['96']
+  };
+
+  function sanitizeSpecialChars(str, isName = false) {
+    let s = normalizeThai(str || '')
+      .replace(/[\u200B-\u200D\uFEFF]/g, '')
+      .replace(/[|*~^•▪▫●○→←⇒⇐…<>]+/g, ' ')
+      .replace(/\(\s*\)|\[\s*\]|\{\s*\}/g, ' ');
+    if (isName) {
+      s = s.replace(/[#!$%+=\\`]+/g, ' ').replace(/^[\s\-–—.,:;\/]+|[\s\-–—,:;\/]+$/g, '');
+    } else {
+      s = s.replace(/[!$%+=\\`]+/g, ' ').replace(/^[\s\-–—,:;]+|[\s\-–—,:;]+$/g, '');
+    }
+    return s.replace(/\s{2,}/g, ' ').trim();
+  }
+
+  function normalizeThaiDigits(str) {
+    return String(str || '')
+      .replace(/[๐-๙]/g, ch => String(ch.charCodeAt(0) - 0x0e50))
+      .replace(/[０-９]/g, ch => String(ch.charCodeAt(0) - 0xff10));
+  }
+
+  function hasHouseNumberInAddress(address) {
+    const clean = normalizeThaiDigits(normalizeThai(address || ''))
+      .replace(/(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.)\s*[^\s,]+/g, ' ')
+      .replace(/\b\d{5}\b/g, ' ')
+      .trim();
+    if (!clean) return false;
+    return /(?:^|[\s,/.-])(?:\d{1,5}(?:\/\d{1,4})?)(?=[\s,/.-]|[\u0E00-\u0E7F]|$)|(?:เลขที่|บ้านเลขที่|ห้อง|ตึก|อาคาร|ชั้น)\s*[A-Za-z0-9]/.test(clean);
+  }
+
+  function checkPostalCodeProvinceMatch(address) {
+    const clean = normalizeThaiDigits(normalizeThai(address || ''));
+    const zipMatch = clean.match(/\b(\d{5})\b/);
+    if (!zipMatch) return null;
+    const zip = zipMatch[1];
+    const prefix = zip.slice(0, 2);
+    // ตรวจหาชื่อจังหวัดในที่อยู่ (เรียงจากชื่อยาวไปสั้นเพื่อไม่จับคำซ้อน)
+    const provinces = Object.keys(THAI_PROVINCE_ZIP_PREFIX).sort((a, b) => b.length - a.length);
+    for (const prov of provinces) {
+      const re = new RegExp(`(?:จังหวัด|จ\\.|^|\\s|,)${prov}(?:\\.?)(?=\\s|,|\\d|$)`);
+      if (re.test(clean)) {
+        const expected = THAI_PROVINCE_ZIP_PREFIX[prov];
+        if (!expected.includes(prefix)) {
+          return { zip, province: prov, expectedPrefix: expected.join('/') };
+        }
+        return null;
+      }
+    }
+    return null;
+  }
 
   function extractGoogleMapsUrl(text) {
     const m = String(text || '').match(
@@ -91,11 +242,11 @@
       .trim();
     if (!clean) return '';
     const parenLabeled = clean.match(
-      /(?:เ?สื้อ(?:\s*(?:แถม(?:ได้เลย(?:ครับ|ค่ะ|คะ)?)?|ไซ[ซสค]์|size))?|ไซ[ซสค]์(?:\s*เ?สื้อ)?|size)[^\n]{0,35}?\(\s*(5XL|4XL|3XL|2XL|XL|XS|[SML])\s*\)/i
+      /(?:เ?สื้อ(?:\s*(?:แถม(?:ได้เลย(?:ครับ|ค่ะ|คะ)?)?|ไซ[ซสคต]์|size))?|ไซ[ซสคต]์(?:\s*เ?สื้อ)?|size)[^\n]{0,35}?\(\s*(5XL|4XL|3XL|2XL|XL|XS|[SML])\s*\)/i
     );
     if (parenLabeled && parenLabeled[1]) return parenLabeled[1].toUpperCase();
     const labeled = clean.match(
-      /(?:เ?สื้อ(?:\s*(?:ไซ[ซสค]์|size))?|ไซ[ซสค]์(?:\s*เ?สื้อ)?|size)\s*[:：]?\s*(5XL|4XL|3XL|2XL|XL|XS|[SML])(?=$|\s|,|\)|ครับ|ค่ะ|คะ|\.)/i
+      /(?:เ?สื้อ(?:\s*(?:ไซ[ซสคต]์|size))?|ไซ[ซสคต]์(?:\s*เ?สื้อ)?|size)\s*[:：]?\s*(5XL|4XL|3XL|2XL|XL|XS|[SML])(?=$|\s|,|\)|ครับ|ค่ะ|คะ|\.)/i
     );
     if (labeled && labeled[1]) return labeled[1].toUpperCase();
     const standaloneLine = clean
@@ -109,14 +260,49 @@
     return '';
   }
 
+  function cleanBranchLabel(branch) {
+    const b = normalizeThai(branch || '').trim();
+    if (!b) return '';
+    return b.replace(/^\(\s*([^()]+)\s*\)$/, '$1').trim();
+  }
+
+  function detectDeliveryNoteFromText(text) {
+    const clean = normalizeThai(text || '')
+      .split('\n')
+      .filter(l =>
+        !/กรณีต้องการจัดส่งด่วน\s*6\s*ชม/i.test(l) &&
+        !/กรณี\s*รับสินค้าเองที่หน้าร้าน/i.test(l) &&
+        !/หากมารับเอง/i.test(l)
+      )
+      .join('\n');
+    const notes = [];
+    const pickupMatch = clean.match(/(?:รับสินค้า(?:เอง)?ที่สาขา|รับที่สาขา|รับหน้าร้าน(?:สาขา)?)\s*[:：]?\s*([^\n,]{1,40})/i);
+    if (pickupMatch) {
+      const branchTxt = pickupMatch[1].replace(/(?:ครับ|ค่ะ|คะ|ได้เลย).*$/i, '').trim();
+      notes.push(branchTxt ? `รับสินค้าที่สาขา ${branchTxt}` : 'รับสินค้าที่หน้าร้าน');
+    } else if (/รับหน้าร้าน|รับที่ร้าน|รับเองที่หน้าร้าน/i.test(clean)) {
+      notes.push('รับสินค้าที่หน้าร้าน');
+    }
+    if (/(?:จัด)?ส่งด่วน\s*6\s*ชม\.?/i.test(clean)) {
+      notes.push('จัดส่งด่วน 6 ชม.');
+    }
+    return notes.join(' / ');
+  }
+
   function parseRawCustomerTextToForm(rawText) {
-    const clean = normalizeThai(rawText || '').trim();
+    const clean = normalizeThaiDigits(normalizeThai(rawText || '')).trim();
     if (!clean) return null;
 
     const mapUrl = extractGoogleMapsUrl(clean);
     const withoutMap = stripGoogleMapsUrl(clean)
       .split('\n')
+      .map(l =>
+        l
+          .replace(/^[-–—•·∙●○▪▫*]\s*(?=(?:ลูกค้า|ชื่อลูกค้า|ชื่อจริง|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้รับ|ผู้รับ|ชื่อ\s*[:：]|ที่อยู่(?:ในการจัดส่ง|จัดส่ง)?|เบอร์โทรศัพท์|เบอร์โทรติดต่อ|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|T\.|Phone|เ?สื้อ|ไซ[ซสคต]์|Size))/i, '')
+          .replace(/^จัดส่ง(?=(?:บริษัท|บจก\.?|บมจ\.?|หจก\.?|ห้างหุ้นส่วน|ร้าน))/i, '')
+      )
       .filter(l =>
+        !/^(?:ครับ|ค่ะ|คะ|นะครับ|นะคะ|จ้า|ขอบคุณครับ|ขอบคุณค่ะ|ขอบคุณมากครับ|ขอบคุณมากค่ะ|ครับผม)$/i.test(l.trim()) &&
         !/ไม่(?:เอา|รับ|ออก|ต้องการ)\s*ใบกำกับภาษี/i.test(l) &&
         !/^รบกวนลูกค้าแจ้งข้อมูลจัดส่ง/i.test(l.trim()) &&
         !/บ้านเลขที่\s*,\s*หมู่|ตำบล\s*,\s*อำเภอ\s*,\s*จังหวัด|S\s*\/\s*M\s*\/\s*L\s*\/\s*XL/i.test(l)
@@ -128,11 +314,27 @@
     const parsed = IHC.zaapi?.extractChatOrderData ? IHC.zaapi.extractChatOrderData(withoutMap) : null;
 
     const shirtSize = extractShirtSizeFromText(clean);
+    const stripFaxNumbers = (t) => String(t || '').replace(/(?:แฟ็กซ์|แฟกซ์|Fax\.?)\s*[:：]?\s*0[\d-\s]{7,12}/gi, ' ');
+    const allPhones = typeof extractAllPhoneNumbers === 'function' ? extractAllPhoneNumbers(stripFaxNumbers(clean)) : [];
+    const vatSplitSections = withoutMap.split(
+      /\n\s*(?![^\n]*ไม่(?:เอา|รับ|ออก|ต้องการ))(?:ที่อยู่ออกใบกำกับภาษี|ที่อยู่ใบกำกับภาษี|ข้อมูลออกใบกำกับภาษี|ข้อมูลใบกำกับภาษี|ขอออกใบกำกับภาษี|ขอใบกำกับภาษี|ออกใบกำกับภาษี|ใบกำกับภาษีเต็มรูปแบบ|(?:ส่วน)?(?:บิล)?ใบกำกับภาษี[^\n:：]{0,60}|VAT|TAX\s*INVOICE)(?:\s*[:：]?\s*\n|\s*[:：]\s*)/i
+    );
+    const shipSectionText = vatSplitSections[0] || withoutMap;
+    const vatSectionText = vatSplitSections.length > 1 ? vatSplitSections.slice(1).join('\n') : '';
+    const hasSeparateVatSection = Boolean(vatSectionText.trim());
+    const shipPhones = typeof extractAllPhoneNumbers === 'function' ? extractAllPhoneNumbers(stripFaxNumbers(shipSectionText)) : [];
+    const vatSectionPhones = vatSectionText && typeof extractAllPhoneNumbers === 'function'
+      ? extractAllPhoneNumbers(stripFaxNumbers(vatSectionText))
+      : [];
+    const fallbackEmail = typeof extractEmailAddress === 'function'
+      ? extractEmailAddress(hasSeparateVatSection ? vatSectionText : clean)
+      : '';
 
-    let firstName = parsed?.firstName || '';
+    let firstName = (parsed?.firstName || '').replace(/^จัดส่ง(?=(?:บริษัท|บจก\.?|บมจ\.?|หจก\.?|ห้างหุ้นส่วน))/i, '').trim();
     let lastName = parsed?.lastName || '';
+    const shipScanText = hasSeparateVatSection ? shipSectionText : withoutMap;
     if (!firstName) {
-      const nameLine = withoutMap
+      const nameLine = shipScanText
         .split('\n')
         .map(l => l.trim())
         .find(l => /^(?:ชื่อจริง|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อ)\s*[:：]?\s*\S+/i.test(l));
@@ -147,10 +349,53 @@
         lastName = parts.slice(1).join(' ');
       }
     }
+    if (!firstName) {
+      const compLine = shipScanText
+        .split('\n')
+        .map(l => l.trim())
+        .find(l => isCompanyEntityName && isCompanyEntityName(l));
+      if (compLine) {
+        firstName = compLine.replace(/\(\s*สำนักงานใหญ่\s*\)|สำนักงานใหญ่|\(\s*สาขา[^)]*\)/gi, '').replace(/\s{2,}/g, ' ').trim();
+        lastName = '';
+      }
+    }
     if (/^ชื่อ[\u0E00-\u0E7F]{2,}/.test(firstName)) {
       firstName = firstName.replace(/^ชื่อ/, '').trim();
     }
-    const phone = parsed?.phone || extractPhoneNumber(withoutMap) || '';
+
+    // หากลูกค้าพิมพ์แก้ชื่อพร้อมเบอร์เดิมในบับเบิล/บรรทัดใหม่ทีหลัง (เช่น "สุวีณา 0899680429" -> "สุวีรา 0899680429") ให้ยึดอันล่าสุด
+    const mobilePhone = shipPhones.find(p => /^0[689]\d{8}$/.test(p))
+      || (!hasSeparateVatSection ? allPhones.find(p => /^0[689]\d{8}$/.test(p)) : '')
+      || '';
+    const primaryPhone = parsed?.phone
+      || mobilePhone
+      || extractPhoneNumber(shipScanText)
+      || (hasSeparateVatSection ? shipPhones[0] : allPhones[0])
+      || '';
+    const phone = shipPhones.length > 1
+      ? shipPhones.join(', ')
+      : (allPhones.length > 1 && !hasSeparateVatSection ? allPhones.join(', ') : primaryPhone);
+    if (primaryPhone) {
+      const nameWithSamePhoneLines = shipScanText
+        .split('\n')
+        .map(l => l.trim())
+        .filter(l => {
+          if (!l || /^(?:ลูกค้า|ที่อยู่|โทร|เบอร์|ยอด|มัดจำ|เสื้อ|เลขประจำตัว)/i.test(l)) return false;
+          const lp = extractPhoneNumber(l);
+          if (lp !== primaryPhone) return false;
+          const stripped = (IHC.stripPhoneFromText ? IHC.stripPhoneFromText(l) : l.replace(primaryPhone, '')).trim();
+          return stripped && stripped.length <= 45 && !/\d/.test(stripped) && !(isCompanyEntityName && isCompanyEntityName(stripped));
+        });
+      if (nameWithSamePhoneLines.length >= 2) {
+        const latestLine = nameWithSamePhoneLines[nameWithSamePhoneLines.length - 1];
+        const latestName = (IHC.stripPhoneFromText ? IHC.stripPhoneFromText(latestLine) : latestLine.replace(primaryPhone, '')).trim();
+        if (latestName && splitThaiPersonName) {
+          const sp = splitThaiPersonName(latestName);
+          firstName = sp.firstName || latestName;
+          lastName = sp.lastName || '';
+        }
+      }
+    }
 
     const addrParts = [
       parsed?.address || '',
@@ -159,7 +404,42 @@
       parsed?.province ? `จ.${parsed.province}` : '',
       parsed?.postalCode || ''
     ].filter(Boolean);
-    const address = addrParts.join(' ').replace(/\s{2,}/g, ' ').trim();
+    let address = addrParts.join(' ').replace(/\s{2,}/g, ' ').trim();
+
+    // กรณีที่อยู่กับเบอร์โทรอยู่คนละบับเบิล หรือถูกคั่นด้วยเลขประจำตัวผู้เสียภาษี ทำให้ extractChatOrderData ยังไม่ได้ดึงที่อยู่หลัก
+    if (!address && IHC.extractAddressParts) {
+      const candidateAddrLines = shipScanText
+        .split('\n')
+        .map(l => (IHC.stripPhoneFromText ? IHC.stripPhoneFromText(l) : l).trim())
+        .filter(l =>
+          l &&
+          !/^(?:เลขประจำตัวผู้เสียภาษี|หมายเลขประจำตัวผู้เสียภาษี|หมายเลขผู้เสียภาษี|เลขผู้เสียภาษี|เลขที่เสียภาษี|TAX\s*ID)/i.test(l) &&
+          !(isCompanyEntityName && isCompanyEntityName(l)) &&
+          /(?:เลขที่|หมู่ที่|หมู่\s*\d|ม\.\d|ซอย|ซ\.|ถนน|ถ\.|ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|กรุงเทพ|กทม|\b\d{5}\b)/.test(l)
+        );
+      if (candidateAddrLines.length > 0) {
+        const fbAddr = IHC.extractAddressParts(candidateAddrLines);
+        const fbParts = [
+          fbAddr?.address || '',
+          fbAddr?.tambon ? `ต.${fbAddr.tambon}` : '',
+          fbAddr?.amphoe ? `อ.${fbAddr.amphoe}` : '',
+          fbAddr?.province ? `จ.${fbAddr.province}` : '',
+          fbAddr?.postalCode || ''
+        ].filter(Boolean);
+        address = fbParts.join(' ').replace(/\s{2,}/g, ' ').trim();
+      }
+    }
+
+    const deliveryNote = detectDeliveryNoteFromText(hasSeparateVatSection ? shipSectionText : clean);
+    const isPickupAddr = /รับสินค้า(?:เอง)?ที่สาขา|รับที่สาขา|รับที่ร้าน|รับหน้าร้าน/i.test(`${address} ${deliveryNote}`);
+    if (!address && /รับสินค้าที่สาขา|รับสินค้าที่หน้าร้าน/.test(deliveryNote)) {
+      address = deliveryNote.split(' / ')[0];
+    } else if (address && !isPickupAddr && IHC.thaiAddressDb?.enrichAddressString) {
+      const enrichedShip = IHC.thaiAddressDb.enrichAddressString(address);
+      if (enrichedShip?.changed && enrichedShip.enriched) {
+        address = enrichedShip.enriched;
+      }
+    }
 
     const vat = parsed?.vat && parsed.vat.hasVat ? parsed.vat : null;
     const vatAddrParts = vat
@@ -173,39 +453,107 @@
       : [];
 
     const taxDigits = String(vat?.taxId || '').replace(/\D/g, '');
-    const isJur = Boolean(vat?.isJuristic || /^0\d{12}$/.test(taxDigits));
+    const isJur = Boolean(
+      vat?.isJuristic ||
+      /^0\d{12}$/.test(taxDigits) ||
+      (!hasSeparateVatSection && isCompanyEntityName && isCompanyEntityName(firstName))
+    );
 
-    const sbMatch = clean.match(/\b(SB-\d{4}-\d{3,6})\b/i);
-    const sbCode = parsed?.sbCode || (sbMatch ? sbMatch[1].toUpperCase() : '');
-    const totalAmount = parsed?.totalAmount || '';
-    const depositAmount = parsed?.depositAmount || '';
-    const codAmount = parsed?.codAmount && parsed.codAmount !== '0' ? parsed.codAmount : '';
-    const hasOrderSummary = Boolean(sbCode || totalAmount || depositAmount || codAmount);
+    // เคสส่งในนามบริษัท + เลขประจำตัวผู้เสียภาษีในกล่องเดียว (ไม่มีหัวข้อ "ใบกำกับภาษี:" แยก)
+    let vatCompanyName = (vat?.companyName || '').replace(/^จัดส่ง(?=(?:บริษัท|บจก\.?|บมจ\.?|หจก\.?|ห้างหุ้นส่วน))/i, '').trim();
+    let vatBranch = cleanBranchLabel(vat?.branch || '');
+    if (vat && isJur && !vatCompanyName && !hasSeparateVatSection && isCompanyEntityName && isCompanyEntityName(firstName)) {
+      vatCompanyName = firstName.replace(/\(\s*สำนักงานใหญ่\s*\)|สำนักงานใหญ่|\(\s*สาขา[^)]*\)/gi, '').replace(/\s{2,}/g, ' ').trim();
+    }
+    if (vat && !vatBranch) {
+      const branchSource = hasSeparateVatSection ? vatSectionText : clean;
+      const bm = branchSource.match(/(\(\s*สำนักงานใหญ่\s*\)|สำนักงานใหญ่|\(\s*สาขา[^)]*\)|สาขา(?:ที่)?\s*[0-9A-Za-z\u0E00-\u0E7F]+)/i);
+      vatBranch = bm ? cleanBranchLabel(bm[1]) : (isJur ? 'สำนักงานใหญ่' : '');
+    }
+    let vatAddress = vatAddrParts.join(' ').replace(/\s{2,}/g, ' ').trim();
+    if (vat && !vatAddress && !hasSeparateVatSection && address) {
+      vatAddress = address;
+    } else if (vatAddress && IHC.thaiAddressDb?.enrichAddressString) {
+      const enrichedVat = IHC.thaiAddressDb.enrichAddressString(vatAddress);
+      if (enrichedVat?.changed && enrichedVat.enriched) {
+        vatAddress = enrichedVat.enriched;
+      }
+    }
+    if (!address && !hasSeparateVatSection && vatAddress) {
+      address = vatAddress;
+    }
+    if (!firstName && !hasSeparateVatSection && vatCompanyName) {
+      firstName = vatCompanyName;
+      lastName = '';
+    }
+    const vatPhone = hasSeparateVatSection
+      ? (vatSectionPhones.length > 0 ? vatSectionPhones.join(', ') : (vat?.phone || ''))
+      : (vat?.phone || phone || '');
+    const vatEmail = vat?.email || fallbackEmail || '';
+
+    // ตัดชื่อบริษัทออกจากช่องที่อยู่จัดส่งถ้าซ้ำกับ firstName
+    if (firstName && isCompanyEntityName && isCompanyEntityName(firstName)) {
+      const cleanedCompany = firstName.replace(/\(\s*สำนักงานใหญ่\s*\)|สำนักงานใหญ่|\(\s*สาขา[^)]*\)/gi, '').replace(/\s{2,}/g, ' ').trim();
+      firstName = cleanedCompany;
+      lastName = '';
+    }
+
+    const singleNameMode = Boolean(
+      (isCompanyEntityName && isCompanyEntityName(firstName)) ||
+      (firstName && !lastName && /รับสินค้าที่สาขา|รับสินค้าที่หน้าร้าน/.test(deliveryNote))
+    );
+
+    const detectedPhones = hasSeparateVatSection ? shipPhones : allPhones;
+    const detectedVatPhones = hasSeparateVatSection ? vatSectionPhones : allPhones;
 
     return {
       shirtSize,
-      firstName,
-      lastName,
+      singleNameMode,
+      detectedPhones,
+      detectedVatPhones,
+      firstName: sanitizeSpecialChars(firstName, true),
+      lastName: sanitizeSpecialChars(lastName, true),
       phone,
-      address,
+      address: sanitizeSpecialChars(address, false),
       mapUrl,
-      hasOrderSummary,
-      sbCode,
-      totalAmount,
-      depositAmount,
-      codAmount,
-      extraNote: '',
       hasVat: Boolean(vat),
       vatType: isJur ? 'juristic' : 'individual',
-      vatFirstName: vat?.firstName || '',
-      vatLastName: vat?.lastName || '',
-      vatCompanyName: vat?.companyName || '',
-      vatBranch: vat?.branch || '',
+      vatFirstName: sanitizeSpecialChars(vat?.firstName || (!hasSeparateVatSection && !isJur ? firstName : ''), true),
+      vatLastName: sanitizeSpecialChars(vat?.lastName || (!hasSeparateVatSection && !isJur ? lastName : ''), true),
+      vatCompanyName: sanitizeSpecialChars(vatCompanyName, false),
+      vatBranch: sanitizeSpecialChars(vatBranch || (isJur ? 'สำนักงานใหญ่' : ''), false),
       vatTaxId: taxDigits || vat?.taxId || '',
-      vatPhone: vat?.phone || '',
-      vatEmail: vat?.email || '',
-      vatAddress: vatAddrParts.join(' ').replace(/\s{2,}/g, ' ').trim()
+      vatPhone,
+      vatEmail,
+      vatAddress: sanitizeSpecialChars(vatAddress, false)
     };
+  }
+
+  // แยกและจัดรูปแบบเบอร์โทรศัพท์หลายเบอร์ (รองรับคั่นด้วย , / หรือเว้นวรรค)
+  function parsePhoneList(raw) {
+    const clean = normalizeThaiDigits(normalizeThai(raw || '')).trim();
+    if (!clean) return [];
+    const tokens = clean.split(/[,;/\n]+/).map(s => s.trim()).filter(Boolean);
+    const out = [];
+    const seen = new Set();
+    for (const tok of tokens) {
+      const found = typeof extractAllPhoneNumbers === 'function' ? extractAllPhoneNumbers(tok) : [];
+      if (found.length > 0) {
+        for (const p of found) {
+          if (!seen.has(p)) {
+            seen.add(p);
+            out.push(p);
+          }
+        }
+      } else {
+        const d = tok.replace(/\D/g, '');
+        if (d && !seen.has(d)) {
+          seen.add(d);
+          out.push(d);
+        }
+      }
+    }
+    return out;
   }
 
   function validateFormState(state) {
@@ -216,21 +564,47 @@
 
     const firstName = trim(s.firstName);
     const lastName = trim(s.lastName);
-    const phoneDigits = digits(s.phone);
+    const phoneList = parsePhoneList(s.phone);
     const address = trim(s.address);
     const mapUrl = trim(s.mapUrl);
+    const isSingleName = Boolean(s.singleNameMode || (isCompanyEntityName && isCompanyEntityName(firstName)));
+    const isPickup = /รับสินค้า(?:เอง)?ที่สาขา|รับที่สาขา|รับที่ร้าน|รับหน้าร้าน/i.test(address);
 
-    if (!firstName) errors.push({ field: 'firstName', label: 'ชื่อผู้รับ', reason: 'ยังไม่ได้กรอกชื่อผู้รับ' });
-    if (!lastName) errors.push({ field: 'lastName', label: 'นามสกุลผู้รับ', reason: 'ยังไม่ได้กรอกนามสกุลผู้รับ' });
-    if (!phoneDigits) {
+    if (!firstName) errors.push({ field: 'firstName', label: isSingleName ? 'ชื่อบริษัท / ผู้รับ' : 'ชื่อผู้รับ', reason: 'ยังไม่ได้กรอกชื่อผู้รับ' });
+    if (!isSingleName && !lastName) errors.push({ field: 'lastName', label: 'นามสกุลผู้รับ', reason: 'ยังไม่ได้กรอกนามสกุลผู้รับ' });
+    if (phoneList.length === 0) {
       errors.push({ field: 'phone', label: 'เบอร์โทรศัพท์', reason: 'ยังไม่ได้กรอกเบอร์โทรศัพท์' });
-    } else if (!/^0\d{8,9}$/.test(phoneDigits)) {
-      errors.push({ field: 'phone', label: 'เบอร์โทรศัพท์', reason: 'เบอร์โทรต้องมี 9–10 หลักขึ้นต้นด้วย 0' });
+    } else {
+      const badPhone = phoneList.find(p => !/^0\d{8,9}$/.test(p));
+      if (badPhone) {
+        errors.push({ field: 'phone', label: 'เบอร์โทรศัพท์', reason: `เบอร์ "${badPhone}" ต้องมี 9–10 หลักขึ้นต้นด้วย 0` });
+      }
     }
     if (!address) {
       errors.push({ field: 'address', label: 'ที่อยู่จัดส่ง', reason: 'ยังไม่ได้กรอกที่อยู่จัดส่ง' });
-    } else if (!/\b\d{5}\b/.test(address) && !/รับสินค้าที่สาขา|รับที่ร้าน|รับหน้าร้าน/i.test(address)) {
-      errors.push({ field: 'address', label: 'รหัสไปรษณีย์จัดส่ง', reason: 'ไม่พบรหัสไปรษณีย์ 5 หลักในที่อยู่จัดส่ง' });
+    } else if (!isPickup) {
+      const shipZipMatch = address.match(/\b(\d{5})\b/);
+      if (!shipZipMatch) {
+        errors.push({ field: 'address', label: 'รหัสไปรษณีย์จัดส่ง', reason: 'ไม่พบรหัสไปรษณีย์ 5 หลักในที่อยู่จัดส่ง' });
+      } else if (IHC.thaiAddressDb?.isValidPostalCode && !IHC.thaiAddressDb.isValidPostalCode(shipZipMatch[1])) {
+        errors.push({
+          field: 'address',
+          label: 'รหัสไปรษณีย์ไม่ถูกต้อง',
+          reason: `ไม่พบรหัสไปรษณีย์ ${shipZipMatch[1]} ในระบบไปรษณีย์ไทย`
+        });
+      } else {
+        const zipMismatch = checkPostalCodeProvinceMatch(address);
+        if (zipMismatch) {
+          errors.push({
+            field: 'address',
+            label: 'รหัสไปรษณีย์ไม่ตรงจังหวัด',
+            reason: `ปณ. ${zipMismatch.zip} ไม่ตรงกับจังหวัด${zipMismatch.province} (ปกติขึ้นต้นด้วย ${zipMismatch.expectedPrefix})`
+          });
+        }
+      }
+      if (!hasHouseNumberInAddress(address)) {
+        errors.push({ field: 'address', label: 'บ้านเลขที่', reason: 'ไม่พบบ้านเลขที่ / เลขที่ห้องในที่อยู่จัดส่ง' });
+      }
     }
     if (mapUrl && !/^https?:\/\//i.test(mapUrl)) {
       errors.push({ field: 'mapUrl', label: 'Location Google Map', reason: 'ลิงก์แผนที่ควรขึ้นต้นด้วย https://' });
@@ -239,7 +613,7 @@
     if (s.hasVat) {
       const isJuristic = s.vatType === 'juristic';
       const vatTaxDigits = digits(s.vatTaxId);
-      const vatPhoneDigits = digits(s.vatPhone);
+      const vatPhoneList = parsePhoneList(s.vatPhone);
       const vatEmail = trim(s.vatEmail);
       const vatAddress = trim(s.vatAddress);
 
@@ -267,10 +641,11 @@
         errors.push({ field: 'vatTaxId', label: 'เลขประจำตัวผู้เสียภาษี', reason: 'เลข 13 หลักไม่ผ่านสูตร Checksum (อาจพิมพ์ผิดหลัก กรุณาเช็กกับลูกค้า)' });
       }
 
-      if (!vatPhoneDigits) {
-        errors.push({ field: 'vatPhone', label: 'เบอร์โทร (VAT)', reason: 'ยังไม่ได้กรอกเบอร์โทรในใบกำกับภาษี' });
-      } else if (!/^0\d{8,9}$/.test(vatPhoneDigits)) {
-        errors.push({ field: 'vatPhone', label: 'เบอร์โทร (VAT)', reason: 'เบอร์โทร VAT ต้องมี 9–10 หลักขึ้นต้นด้วย 0' });
+      if (vatPhoneList.length > 0) {
+        const badVatPhone = vatPhoneList.find(p => !/^0\d{8,9}$/.test(p));
+        if (badVatPhone) {
+          errors.push({ field: 'vatPhone', label: 'เบอร์โทร (VAT)', reason: `เบอร์ VAT "${badVatPhone}" ต้องมี 9–10 หลักขึ้นต้นด้วย 0` });
+        }
       }
 
       if (!vatEmail) {
@@ -283,6 +658,15 @@
         errors.push({ field: 'vatAddress', label: 'ที่อยู่ (VAT)', reason: 'ยังไม่ได้กรอกที่อยู่ใบกำกับภาษี' });
       } else if (!/\b\d{5}\b/.test(vatAddress)) {
         errors.push({ field: 'vatAddress', label: 'รหัสไปรษณีย์ (VAT)', reason: 'ไม่พบรหัสไปรษณีย์ 5 หลักในที่อยู่ใบกำกับภาษี' });
+      } else {
+        const vatZipMismatch = checkPostalCodeProvinceMatch(vatAddress);
+        if (vatZipMismatch) {
+          errors.push({
+            field: 'vatAddress',
+            label: 'รหัสไปรษณีย์ VAT ไม่ตรงจังหวัด',
+            reason: `ปณ. ${vatZipMismatch.zip} ไม่ตรงกับจังหวัด${vatZipMismatch.province} (ปกติขึ้นต้นด้วย ${vatZipMismatch.expectedPrefix})`
+          });
+        }
       }
     }
 
@@ -293,37 +677,8 @@
     const s = state || {};
     const trim = (v) => normalizeThai(String(v || '')).replace(/\s+/g, ' ').trim();
     const digits = (v) => String(v || '').replace(/\D/g, '');
-    const fmtBaht = (v) => {
-      const n = parseFloat(String(v || '').replace(/[^\d.]/g, ''));
-      if (!Number.isFinite(n) || n <= 0) return '';
-      return Math.round(n).toLocaleString('en-US');
-    };
 
     const lines = [];
-
-    if (s.hasOrderSummary) {
-      const totalFmt = fmtBaht(s.totalAmount);
-      const depFmt = fmtBaht(s.depositAmount);
-      const codFmt = fmtBaht(s.codAmount);
-      const orderLines = [];
-      if (totalFmt) {
-        const isPaidFull = depFmt && depFmt === totalFmt && !codFmt;
-        orderLines.push(`ยอดรวมสุทธิ: ฿${totalFmt}${isPaidFull ? ' *ชำระแล้ว*' : ''}`);
-      }
-      if (depFmt && (!totalFmt || depFmt !== totalFmt || codFmt)) {
-        orderLines.push(`มัดจำ: ฿${depFmt}`);
-      }
-      if (codFmt) {
-        orderLines.push(`ยอดคงเหลือ: ฿${codFmt}`);
-      }
-      const extraNote = trim(s.extraNote);
-      if (extraNote) {
-        orderLines.push(extraNote);
-      }
-      if (orderLines.length > 0) {
-        lines.push(...orderLines, '');
-      }
-    }
 
     const shirt = trim(s.shirtSize);
     if (shirt && shirt !== 'ไม่รับ') {
@@ -331,7 +686,7 @@
     }
 
     const fullName = [trim(s.firstName), trim(s.lastName)].filter(Boolean).join(' ');
-    const phone = digits(s.phone);
+    const phone = parsePhoneList(s.phone).join(', ');
     if (fullName || phone) {
       lines.push(`ลูกค้า: ${[fullName, phone].filter(Boolean).join(' ')}`);
     }
@@ -358,7 +713,9 @@
         }
       } else {
         const vatName = [trim(s.vatFirstName), trim(s.vatLastName)].filter(Boolean).join(' ');
-        if (vatName) vatLines.push(vatName);
+        const branch = trim(s.vatBranch);
+        const branchFmt = branch ? (branch.startsWith('(') ? branch : `(${branch})`) : '';
+        if (vatName) vatLines.push([vatName, branchFmt].filter(Boolean).join(' '));
       }
 
       const taxId = digits(s.vatTaxId);
@@ -367,7 +724,7 @@
       const vatAddr = trim(s.vatAddress);
       if (vatAddr) vatLines.push(`ที่อยู่: ${vatAddr}`);
 
-      const vatPhone = digits(s.vatPhone);
+      const vatPhone = parsePhoneList(s.vatPhone).join(', ');
       if (vatPhone) vatLines.push(`เบอร์โทร: ${vatPhone}`);
 
       const vatEmail = trim(s.vatEmail);
@@ -377,15 +734,6 @@
         if (lines.length > 0 && lines[lines.length - 1] !== '') lines.push('');
         lines.push('ใบกำกับภาษี:');
         lines.push(...vatLines);
-      }
-    }
-
-    if (s.hasOrderSummary) {
-      const sbClean = trim(s.sbCode).toUpperCase();
-      if (sbClean) {
-        if (lines.length > 0 && lines[lines.length - 1] !== '') lines.push('');
-        lines.push('-------------------');
-        lines.push(`เลขที่จัดสเปก: ${sbClean}`);
       }
     }
 
@@ -445,25 +793,33 @@
     return true;
   }
 
-  async function copyToClipboard(text) {
+  async function copyToClipboard(text, targetDoc = null) {
+    const doc = targetDoc || document;
+    const win = doc.defaultView || window;
+    try {
+      if (win.navigator?.clipboard && typeof win.navigator.clipboard.writeText === 'function') {
+        await win.navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const ta = doc.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none;left:-9999px;top:0;';
+      doc.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = doc.execCommand('copy');
+      ta.remove();
+      if (ok) return true;
+    } catch (_) {}
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         await navigator.clipboard.writeText(text);
         return true;
       }
     } catch (_) {}
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand('copy');
-      ta.remove();
-      return ok;
-    } catch (_) {
-      return false;
-    }
+    return false;
   }
 
   function removeDrawer() {
@@ -482,41 +838,98 @@
     openDrawer();
   }
 
-  function ensureLineSeedFontLoaded() {
-    if (!document.head || document.getElementById('ihc-line-seed-font')) return;
-    try {
-      const link = document.createElement('link');
-      link.id = 'ihc-line-seed-font';
-      link.rel = 'stylesheet';
-      link.href = 'https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/LINESeedSansTH/LINESeedSansTH.css';
-      document.head.appendChild(link);
-    } catch (_) {}
+  function ensureAppleCleanStyles() {
+    if (!document.head) return;
+    if (!document.getElementById('ihc-line-seed-font')) {
+      try {
+        const link = document.createElement('link');
+        link.id = 'ihc-line-seed-font';
+        link.rel = 'stylesheet';
+        link.href = 'https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/LINESeedSansTH/LINESeedSansTH.css';
+        document.head.appendChild(link);
+      } catch (_) {}
+    }
+    if (!document.getElementById('ihc-zaapi-apple-style')) {
+      try {
+        const st = document.createElement('style');
+        st.id = 'ihc-zaapi-apple-style';
+        st.textContent = `
+          #${DRAWER_ID} {
+            font-family: 'LINE Seed Sans TH', -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif !important;
+            -webkit-font-smoothing: antialiased;
+            transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+          }
+          #${DRAWER_ID} input, #${DRAWER_ID} textarea, #${DRAWER_ID} button, #${DRAWER_ID} pre {
+            font-family: inherit !important;
+          }
+          #${DRAWER_ID} input:focus, #${DRAWER_ID} textarea:focus {
+            border-color: #0071e3 !important;
+            background: rgba(255, 255, 255, 0.96) !important;
+            box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.18) !important;
+          }
+          #${DRAWER_ID} .ihc-acard {
+            background: rgba(255, 255, 255, 0.78);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.90);
+            border-radius: 16px;
+            padding: 11px 12px;
+            box-shadow:
+              0 10px 26px -6px rgba(15, 23, 42, 0.08),
+              0 2px 6px rgba(15, 23, 42, 0.04),
+              inset 0 1px 0 rgba(255, 255, 255, 0.95);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            transition: box-shadow 0.18s ease, transform 0.18s ease;
+          }
+          #${DRAWER_ID} .ihc-acard:hover {
+            box-shadow:
+              0 14px 32px -6px rgba(15, 23, 42, 0.11),
+              0 3px 8px rgba(15, 23, 42, 0.05),
+              inset 0 1px 0 #ffffff;
+          }
+          #${DRAWER_ID} .ihc-abtn {
+            transition: transform 0.14s ease, box-shadow 0.15s ease, filter 0.15s ease;
+          }
+          #${DRAWER_ID} .ihc-abtn:hover { filter: brightness(1.03); }
+          #${DRAWER_ID} .ihc-abtn:active { transform: scale(0.98); }
+          #${DRAWER_ID}.is-island {
+            background: rgba(17, 17, 19, 0.90) !important;
+            backdrop-filter: blur(26px) saturate(180%) !important;
+            -webkit-backdrop-filter: blur(26px) saturate(180%) !important;
+            border: 1px solid rgba(255, 255, 255, 0.16) !important;
+            border-radius: 999px !important;
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+            color: #ffffff !important;
+          }
+        `;
+        document.head.appendChild(st);
+      } catch (_) {}
+    }
   }
 
   function openDrawer() {
     removeDrawer();
     if (!document.body) return;
-    ensureLineSeedFontLoaded();
+    ensureAppleCleanStyles();
 
     const defaultState = {
       shirtSize: 'ไม่รับ',
+      singleNameMode: false,
+      detectedPhones: [],
+      detectedVatPhones: [],
       firstName: '',
       lastName: '',
       phone: '',
       address: '',
       mapUrl: '',
-      hasOrderSummary: false,
-      sbCode: '',
-      totalAmount: '',
-      depositAmount: '',
-      codAmount: '',
-      extraNote: '',
       hasVat: false,
       vatType: 'individual',
       vatFirstName: '',
       vatLastName: '',
       vatCompanyName: '',
-      vatBranch: 'สำนักงานใหญ่',
+      vatBranch: '',
       vatTaxId: '',
       vatPhone: '',
       vatEmail: '',
@@ -524,6 +937,9 @@
     };
     const draft = loadDraft();
     const state = { ...defaultState, ...(draft || {}) };
+    if (!Array.isArray(state.detectedPhones)) state.detectedPhones = [];
+    if (!Array.isArray(state.detectedVatPhones)) state.detectedVatPhones = [];
+    let currentDraftKey = getDraftStorageKey();
     let isMinimized = false;
     let isManualRawOpen = false;
 
@@ -533,7 +949,7 @@
       if (p && Number.isFinite(p.left) && Number.isFinite(p.top)) savedPos = p;
     } catch (_) {}
 
-    const panelW = Math.min(416, Math.max(336, window.innerWidth - 24));
+    const panelW = Math.min(374, Math.max(308, window.innerWidth - 24));
     const initLeft = savedPos
       ? Math.max(8, Math.min(window.innerWidth - panelW - 8, savedPos.left))
       : Math.max(8, window.innerWidth - panelW - 14);
@@ -551,157 +967,190 @@
       width: ${panelW}px;
       max-height: calc(100vh - 70px);
       z-index: 2147483645;
-      background: rgba(255, 255, 255, 0.70);
-      backdrop-filter: blur(22px) saturate(170%);
-      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      background: linear-gradient(180deg, rgba(247, 249, 252, 0.78) 0%, rgba(238, 241, 247, 0.74) 100%);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
       border: 1.5px solid rgba(255, 255, 255, 0.88);
-      border-radius: 18px;
-      box-shadow: 0 24px 52px rgba(31, 38, 135, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      border-radius: 22px;
+      box-shadow:
+        0 30px 64px -12px rgba(15, 23, 42, 0.22),
+        0 10px 24px -8px rgba(15, 23, 42, 0.10),
+        0 0 0 1px rgba(0, 0, 0, 0.06),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      font-family: 'LINE Seed Sans TH', 'LINE Seed Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif;
-      font-size: 12.5px;
-      color: #0f172a;
+      font-family: 'LINE Seed Sans TH', -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      font-size: 11.5px;
+      color: #1d1d1f;
       box-sizing: border-box;
     `;
 
-    const inputStyle = 'width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid rgba(148,163,184,0.38);border-radius:10px;font-size:12.5px;font-family:inherit;color:#0f172a;background:rgba(255,255,255,0.80);outline:none;transition:border-color 0.15s,background 0.15s;';
-    const labelStyle = 'display:block;font-size:11.5px;font-weight:700;color:#334155;margin-bottom:4px;';
-    const cardStyle = 'background:rgba(255,255,255,0.66);border:1px solid rgba(255,255,255,0.85);border-radius:14px;padding:12px;box-shadow:0 4px 14px rgba(31,38,135,0.05);display:flex;flex-direction:column;gap:9px;';
-    const secHeadStyle = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:6px;border-bottom:1px solid rgba(148,163,184,0.22);';
-    const secTitleStyle = 'font-weight:800;font-size:12.5px;color:#0f172a;display:flex;align-items:center;gap:6px;';
-    const secNumStyle = 'display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:7px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;font-size:11px;font-weight:800;';
+    const inputStyle = 'width:100%;box-sizing:border-box;padding:7px 10px;border:1px solid rgba(0,0,0,0.07);border-radius:10px;font-size:11.5px;color:#1d1d1f;background:rgba(245,246,248,0.82);box-shadow:inset 0 1px 2px rgba(0,0,0,0.04);outline:none;transition:border-color 0.15s,background 0.15s,box-shadow 0.15s;';
+    const labelStyle = 'display:block;font-size:10.5px;font-weight:700;color:#6e6e73;margin-bottom:4px;';
+    const secHeadStyle = 'display:flex;align-items:center;justify-content:space-between;gap:6px;padding-bottom:5px;border-bottom:1px solid rgba(0,0,0,0.06);';
+    const secTitleStyle = 'font-weight:800;font-size:11.5px;color:#6e6e73;letter-spacing:0.01em;';
 
     drawer.innerHTML = `
-      <!-- Header (Frosted Glass) -->
-      <div id="ihc-drw-header" title="ลากแถบนี้เพื่อย้ายตำแหน่งหน้าต่าง" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;background:linear-gradient(135deg,rgba(255,255,255,0.74),rgba(241,245,249,0.52));border-bottom:1px solid rgba(255,255,255,0.76);color:#0f172a;cursor:move;user-select:none;">
-        <div style="min-width:0;display:flex;align-items:center;gap:8px;">
+      <!-- Dynamic Island Mini-Pill (แสดงเฉพาะตอนย่อหน้าต่าง) -->
+      <div id="ihc-drw-island" title="ลากเพื่อย้าย • คลิกเพื่อขยายหน้าต่างฟอร์ม" style="display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px 8px 14px;cursor:move;user-select:none;min-height:48px;">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+          <span id="ihc-island-dot" style="width:9px;height:9px;border-radius:50%;background:#86868b;flex-shrink:0;"></span>
           <div style="min-width:0;">
-            <div style="font-weight:800;font-size:13.5px;letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">ฟอร์มข้อมูลจัดส่ง &amp; ใบกำกับภาษี</div>
-            <div id="ihc-drw-sub" style="font-size:10.5px;color:#475569;">ลากเพื่อย้าย • กด — เพื่อย่อ</div>
+            <div id="ihc-island-name" style="font-size:12.5px;font-weight:800;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">ฟอร์มจัดส่ง/VAT</div>
+            <div id="ihc-island-meta" style="font-size:10.5px;color:#a1a1aa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">พร้อมกรอก</div>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-          <span id="ihc-drw-badge" style="padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:800;background:rgba(16,185,129,0.16);color:#047857;border:1px solid rgba(16,185,129,0.35);white-space:nowrap;">พร้อมกรอก</span>
-          <button type="button" id="ihc-drw-min" title="ย่อ / ขยาย" style="border:1px solid rgba(255,255,255,0.85);background:rgba(255,255,255,0.68);color:#1e293b;width:26px;height:26px;border-radius:8px;font-size:14px;font-weight:800;cursor:pointer;line-height:1;">—</button>
-          <button type="button" id="ihc-drw-close" title="ปิดหน้าต่าง" style="border:1px solid rgba(255,255,255,0.85);background:rgba(255,255,255,0.68);color:#1e293b;width:26px;height:26px;border-radius:8px;font-size:16px;cursor:pointer;line-height:1;">×</button>
+          <button type="button" id="ihc-island-action" class="ihc-abtn" style="border:none;border-radius:999px;padding:5px 11px;background:linear-gradient(180deg,#0a84ff 0%,#0071e3 100%);color:#ffffff;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 3px 10px rgba(0,113,227,0.35);">วางทันที</button>
+          <button type="button" id="ihc-island-expand" title="ขยายหน้าต่าง" style="border:none;background:rgba(255,255,255,0.14);color:#ffffff;width:26px;height:26px;border-radius:999px;font-size:14px;font-weight:700;cursor:pointer;line-height:1;">+</button>
+        </div>
+      </div>
+
+      <!-- Header (Apple Liquid Depth Glass) -->
+      <div id="ihc-drw-header" title="ลากแถบนี้เพื่อย้ายตำแหน่งหน้าต่าง" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 17px 12px;background:rgba(255,255,255,0.68);border-bottom:1px solid rgba(255,255,255,0.75);color:#1d1d1f;cursor:move;user-select:none;">
+        <div style="min-width:0;">
+          <div style="font-weight:800;font-size:15px;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">ข้อมูลจัดส่ง &amp; ใบกำกับภาษี</div>
+          <div id="ihc-drw-sub" style="font-size:11px;color:#6e6e73;margin-top:1px;">ลากเพื่อย้าย • กด — เพื่อย่อเป็นแคปซูล</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <div id="ihc-drw-ring" title="ความครบถ้วนของข้อมูล" style="width:30px;height:30px;border-radius:50%;background:conic-gradient(#d1d5db 0% 100%);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <div id="ihc-drw-ring-txt" style="width:22px;height:22px;border-radius:50%;background:#ffffff;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#6e6e73;">0%</div>
+          </div>
+          <span id="ihc-drw-badge" style="padding:4px 9px;border-radius:999px;font-size:10.5px;font-weight:700;background:rgba(245,245,247,0.9);color:#6e6e73;white-space:nowrap;">พร้อมกรอก</span>
+          <button type="button" id="ihc-drw-popout" title="แยกหน้าต่างลอยออกนอกเบราว์เซอร์ (ย้ายไปจออื่น / ลอยทับทุกโปรแกรม)" style="border:none;background:rgba(255,255,255,0.85);color:#0071e3;width:27px;height:27px;border-radius:999px;font-size:13px;font-weight:700;cursor:pointer;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,0.08);">↗</button>
+          <button type="button" id="ihc-drw-min" title="ย่อเป็น Dynamic Island" style="border:none;background:rgba(255,255,255,0.85);color:#6e6e73;width:27px;height:27px;border-radius:999px;font-size:14px;font-weight:700;cursor:pointer;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,0.08);">—</button>
+          <button type="button" id="ihc-drw-close" title="ปิดหน้าต่าง" style="border:none;background:rgba(255,255,255,0.85);color:#6e6e73;width:27px;height:27px;border-radius:999px;font-size:16px;cursor:pointer;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,0.08);">×</button>
         </div>
       </div>
 
       <!-- Body -->
-      <div id="ihc-drw-body" style="flex:1;overflow-y:auto;padding:11px 12px;display:flex;flex-direction:column;gap:10px;">
-        <!-- ส่วนที่ 1: ดึงข้อมูลจากแชท -->
-        <div style="${cardStyle}background:rgba(255,255,255,0.74);border-color:rgba(255,255,255,0.92);gap:7px;">
+      <div id="ihc-drw-body" style="flex:1;overflow-y:auto;padding:13px 15px;display:flex;flex-direction:column;gap:11px;">
+        <!-- แถบโหมดจิ้มเลือกข้อความในแชท (แสดงเฉพาะตอนเปิดโหมด) -->
+        <div id="ihc-drw-pick-bar" style="display:none;background:#e8f3ff;border:1px solid rgba(0,113,227,0.35);border-radius:14px;padding:10px 12px;flex-direction:column;gap:8px;box-shadow:0 4px 12px rgba(0,113,227,0.12);">
+          <div style="font-size:12px;font-weight:700;color:#005bb5;">👆 คลิกเลือกกล่องข้อความในแชท (เลือกได้หลายกล่อง)</div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <span style="${secTitleStyle}color:#1e293b;"><span style="${secNumStyle}">1</span>ดึงข้อมูลจากแชท</span>
-            <button type="button" id="ihc-drw-toggle-raw" style="border:none;background:transparent;color:#2563eb;font-size:11px;font-weight:700;cursor:pointer;text-decoration:underline;padding:0;font-family:inherit;">วางข้อความเอง ▾</button>
+            <span id="ihc-drw-pick-count" style="font-size:11.5px;font-weight:700;color:#1d1d1f;">เลือกแล้ว 0 กล่อง</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="ihc-drw-pick-apply" class="ihc-abtn" style="border:none;background:#0071e3;color:#ffffff;padding:5px 12px;border-radius:999px;font-size:11.5px;font-weight:700;cursor:pointer;">ดึงที่เลือก</button>
+              <button type="button" id="ihc-drw-pick-cancel" class="ihc-abtn" style="border:none;background:#ffffff;color:#6e6e73;padding:5px 11px;border-radius:999px;font-size:11.5px;font-weight:700;cursor:pointer;">ยกเลิก</button>
+            </div>
           </div>
-          <button type="button" id="ihc-drw-pull-chat" style="width:100%;border:none;background:linear-gradient(135deg,#2563eb,#6366f1);color:#ffffff;padding:8px 12px;border-radius:10px;font-size:12.5px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(59,130,246,0.30);">
-            ดึงข้อมูลลูกค้าจากแชทอัตโนมัติ
-          </button>
-          <div id="ihc-drw-raw-wrap" style="display:none;flex-direction:column;gap:6px;padding-top:4px;border-top:1px dashed rgba(148,163,184,0.35);">
+        </div>
+
+        <!-- ส่วนที่ 1: ดึงข้อมูลจากแชท -->
+        <div class="ihc-acard" style="gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span style="${secTitleStyle}">ดึงข้อมูลจากแชท</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" id="ihc-drw-autopull-toggle" title="เปิด/ปิด การดึงข้อมูลอัตโนมัติทันทีเมื่อเปิดหรือสลับแชท" style="border:none;background:rgba(52,199,89,0.14);color:#1d7a36;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">⚡ ดึงออโต้: เปิด</button>
+              <button type="button" id="ihc-drw-toggle-raw" style="border:none;background:transparent;color:#0071e3;font-size:11.5px;font-weight:700;cursor:pointer;padding:0;">วางข้อความเอง</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1.45fr 1fr;gap:7px;">
+            <button type="button" id="ihc-drw-pull-chat" class="ihc-abtn" style="border:none;background:#0071e3;color:#ffffff;padding:10px 12px;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 3px 12px rgba(0,113,227,0.28);">
+              ดึงข้อมูลอัตโนมัติ
+            </button>
+            <button type="button" id="ihc-drw-pick-chat" class="ihc-abtn" title="คลิกเลือกกล่องข้อความในแชทด้วยตัวเอง" style="border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:10px 10px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;">
+              จิ้มเลือกจากแชท
+            </button>
+          </div>
+          <div id="ihc-drw-raw-wrap" style="display:none;flex-direction:column;gap:7px;padding-top:6px;border-top:1px solid rgba(0,0,0,0.06);">
             <textarea id="ihc-drw-raw" rows="3" placeholder="วางข้อความดิบที่ลูกค้าส่งมา แล้วกด แยกข้อมูลใส่ฟอร์ม..." style="${inputStyle}resize:vertical;min-height:54px;"></textarea>
-            <button type="button" id="ihc-drw-parse-btn" style="align-self:flex-end;border:1px solid rgba(59,130,246,0.45);background:rgba(255,255,255,0.85);color:#2563eb;padding:5px 12px;border-radius:8px;font-size:11.5px;font-weight:800;font-family:inherit;cursor:pointer;">แยกข้อมูลใส่ฟอร์ม</button>
+            <button type="button" id="ihc-drw-parse-btn" class="ihc-abtn" style="align-self:flex-end;border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:6px 14px;border-radius:999px;font-size:11.5px;font-weight:700;cursor:pointer;">แยกข้อมูลใส่ฟอร์ม</button>
           </div>
         </div>
 
         <!-- กล่องแจ้งเตือนข้อมูลไม่ครบ -->
-        <div id="ihc-drw-warn" style="display:none;background:rgba(254,242,242,0.86);border:1.5px solid rgba(239,68,68,0.65);border-radius:12px;padding:10px 11px;color:#991b1b;font-size:11.5px;line-height:1.55;"></div>
+        <div id="ihc-drw-warn" style="display:none;background:#fff5f5;border:1px solid rgba(255,59,48,0.32);border-radius:14px;padding:11px 13px;color:#b91c1c;font-size:11.5px;line-height:1.55;box-shadow:0 4px 12px rgba(255,59,48,0.08);"></div>
 
         <!-- ส่วนที่ 2: ข้อมูลจัดส่ง -->
-        <div style="${cardStyle}">
+        <div class="ihc-acard">
           <div style="${secHeadStyle}">
-            <span style="${secTitleStyle}"><span style="${secNumStyle}">2</span>ข้อมูลจัดส่ง</span>
-            <span style="font-size:11px;color:#64748b;">* จำเป็น</span>
+            <span style="${secTitleStyle}">ข้อมูลจัดส่ง</span>
+            <div style="display:flex;align-items:center;gap:5px;">
+              <button type="button" id="ihc-drw-pull-ship-only" title="ดึงเฉพาะข้อมูลจัดส่งจากแชท (ไม่ทับส่วน VAT)" style="border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">ดึงจัดส่ง</button>
+              <button type="button" id="ihc-drw-single-name-btn" title="เปิดเมื่อส่งในนามบริษัทหรือผู้รับมีแค่ชื่อเดียว (ไม่บังคับนามสกุล)" style="border:none;background:#f5f5f7;color:#6e6e73;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">ชื่อบริษัท / ชื่อเดียว</button>
+            </div>
           </div>
 
           <div>
             <label style="${labelStyle}">ไซส์เสื้อแถม</label>
             <div id="ihc-drw-shirt-pills" style="display:flex;flex-wrap:wrap;gap:5px;">
-              ${SHIRT_SIZES.map(sz => `<button type="button" data-shirt="${sz}" style="padding:4px 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.35);background:rgba(255,255,255,0.72);color:#334155;font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer;transition:all 0.12s;">${sz}</button>`).join('')}
+              ${SHIRT_SIZES.map(sz => `<button type="button" data-shirt="${sz}" style="padding:5px 11px;border-radius:999px;border:none;background:#f5f5f7;color:#1d1d1f;font-size:11.5px;font-weight:700;cursor:pointer;transition:all 0.14s;">${sz}</button>`).join('')}
             </div>
           </div>
 
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
             <div>
-              <label style="${labelStyle}">ชื่อ *</label>
+              <label id="ihc-lbl-firstName" style="${labelStyle}">ชื่อ *</label>
               <input id="ihc-f-firstName" type="text" placeholder="ชื่อจริง" style="${inputStyle}">
             </div>
             <div>
-              <label style="${labelStyle}">นามสกุล *</label>
+              <label id="ihc-lbl-lastName" style="${labelStyle}">นามสกุล *</label>
               <input id="ihc-f-lastName" type="text" placeholder="นามสกุล" style="${inputStyle}">
             </div>
           </div>
 
           <div>
-            <label style="${labelStyle}">เบอร์โทรศัพท์ *</label>
-            <input id="ihc-f-phone" type="text" placeholder="08xxxxxxxx" style="${inputStyle}">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
+              <label style="font-size:11px;font-weight:700;color:#6e6e73;margin:0;">เบอร์โทรศัพท์ *</label>
+              <button type="button" data-qcopy="phone" style="border:none;background:transparent;color:#0071e3;font-size:10.5px;font-weight:700;cursor:pointer;padding:0;">คัดลอก</button>
+            </div>
+            <input id="ihc-f-phone" type="text" placeholder="08xxxxxxxx (หลายเบอร์คั่นด้วย ,)" style="${inputStyle}">
+            <div id="ihc-ship-phone-chips" style="display:none;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px;"></div>
           </div>
 
           <div>
-            <label style="${labelStyle}">ที่อยู่จัดส่ง (รวม ตำบล อำเภอ จังหวัด ปณ. 5 หลัก) *</label>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;gap:6px;">
+              <label style="font-size:11px;font-weight:700;color:#6e6e73;margin:0;">ที่อยู่จัดส่ง (รวม ตำบล อำเภอ จังหวัด ปณ. 5 หลัก) *</label>
+              <div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">
+                <button type="button" data-addr-search-toggle="address" title="ค้นหาตำบล/อำเภอ/จังหวัด/ปณ. จาก 7,436 ตำบล" style="border:none;background:transparent;color:#6e6e73;font-size:10.5px;font-weight:700;cursor:pointer;padding:0;">🔍 ค้นหา</button>
+                <button type="button" data-enrich="address" title="เติม ต./อ./จ./ปณ. อัตโนมัติจากฐานข้อมูล 7,436 ตำบล" style="border:none;background:transparent;color:#1d7a36;font-size:10.5px;font-weight:700;cursor:pointer;padding:0;">เติม ต./อ./จ.</button>
+                <button type="button" data-qcopy="address" style="border:none;background:transparent;color:#0071e3;font-size:10.5px;font-weight:700;cursor:pointer;padding:0;">คัดลอก</button>
+              </div>
+            </div>
+            <div id="ihc-addr-search-wrap-address" style="display:none;flex-direction:column;gap:4px;margin-bottom:6px;">
+              <input id="ihc-addr-search-input-address" type="text" placeholder="พิมพ์ชื่อตำบล / อำเภอ / ปณ. เช่น บางรัก หรือ 1054..." style="${inputStyle}background:#ffffff;border-color:rgba(0,113,227,0.35);">
+              <div id="ihc-addr-search-list-address" style="display:none;flex-direction:column;background:#ffffff;border:1px solid rgba(0,0,0,0.08);border-radius:12px;overflow:hidden;box-shadow:0 8px 20px rgba(0,0,0,0.08);max-height:175px;overflow-y:auto;"></div>
+            </div>
             <textarea id="ihc-f-address" rows="3" placeholder="บ้านเลขที่ หมู่ ซอย ถนน ต.xxx อ.xxx จ.xxx 10xxx" style="${inputStyle}resize:vertical;"></textarea>
+            <div id="ihc-ship-addr-suggest" style="display:none;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px;"></div>
           </div>
 
           <div>
-            <label style="${labelStyle}">Location Google Map <span style="font-weight:500;color:#64748b;">(ไม่บังคับ)</span></label>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
+              <label style="font-size:11px;font-weight:700;color:#6e6e73;margin:0;">Location Google Map <span style="font-weight:400;color:#86868b;">(ไม่บังคับ)</span></label>
+              <button type="button" id="ihc-drw-open-map" style="display:none;border:none;background:transparent;color:#0071e3;font-size:10.5px;font-weight:700;cursor:pointer;padding:0;">เปิด Map ↗</button>
+            </div>
             <input id="ihc-f-mapUrl" type="text" placeholder="https://maps.app.goo.gl/..." style="${inputStyle}">
           </div>
         </div>
 
-        <!-- ส่วนที่ 3: ตัวเลือกเพิ่มเติม (พับเก็บไว้ให้สะอาดตา) -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <button type="button" id="ihc-drw-add-order-btn" style="padding:8px 10px;border-radius:11px;border:1.5px dashed rgba(99,102,241,0.45);background:rgba(255,255,255,0.58);color:#3730a3;font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer;">+ เลข SB / ยอดเงิน</button>
-          <button type="button" id="ihc-drw-add-vat-btn" style="padding:8px 10px;border-radius:11px;border:1.5px dashed rgba(99,102,241,0.45);background:rgba(255,255,255,0.58);color:#3730a3;font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer;">+ ใบกำกับภาษี (VAT)</button>
-        </div>
-
-        <!-- การ์ดเสริม: เลข SB & ยอดเงิน -->
-        <div id="ihc-drw-order-card" style="display:none;${cardStyle}background:rgba(255,255,255,0.74);border-color:rgba(255,255,255,0.92);">
-          <div style="${secHeadStyle}">
-            <span style="${secTitleStyle}color:#1e293b;"><span style="${secNumStyle}">SB</span>เลขจัดสเปก &amp; ยอดเงิน</span>
-            <div style="display:flex;gap:5px;">
-              <button type="button" id="ihc-ord-paid-full" style="border:1px solid rgba(16,185,129,0.4);background:rgba(209,250,229,0.75);color:#047857;padding:2px 8px;border-radius:7px;font-size:11px;font-weight:700;font-family:inherit;cursor:pointer;">ชำระเต็ม</button>
-              <button type="button" id="ihc-drw-hide-order-btn" style="border:1px solid rgba(248,113,113,0.45);background:rgba(254,242,242,0.8);color:#b91c1c;padding:2px 8px;border-radius:7px;font-size:11px;font-weight:700;font-family:inherit;cursor:pointer;">ซ่อน</button>
-            </div>
-          </div>
-          <div>
-            <label style="${labelStyle}">เลขที่จัดสเปก (SB-...)</label>
-            <input id="ihc-f-sbCode" type="text" placeholder="SB-2612-xxxxx" style="${inputStyle}">
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
-            <div>
-              <label style="${labelStyle}">ยอดรวม (฿)</label>
-              <input id="ihc-f-totalAmount" type="text" placeholder="38,670" style="${inputStyle}">
-            </div>
-            <div>
-              <label style="${labelStyle}">มัดจำ (฿)</label>
-              <input id="ihc-f-depositAmount" type="text" placeholder="3,000" style="${inputStyle}">
-            </div>
-            <div>
-              <label style="${labelStyle}">คงเหลือ (฿)</label>
-              <input id="ihc-f-codAmount" type="text" placeholder="0" style="${inputStyle}">
-            </div>
-          </div>
-          <div>
-            <label style="${labelStyle}">หมายเหตุเพิ่มเติม</label>
-            <input id="ihc-f-extraNote" type="text" placeholder="เช่น รับสินค้าที่สาขา นครนายก / รับ 28/12/69" style="${inputStyle}">
-          </div>
+        <!-- ส่วนที่ 3: ตัวเลือกเพิ่มเติม -->
+        <div>
+          <button type="button" id="ihc-drw-add-vat-btn" class="ihc-abtn" style="width:100%;padding:10px 10px;border-radius:14px;border:1px solid rgba(0,0,0,0.06);background:#ffffff;color:#0071e3;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.04);">+ ใบกำกับภาษี (VAT)</button>
         </div>
 
         <!-- การ์ดเสริม: ใบกำกับภาษี (แสดงเฉพาะเมื่อมีข้อมูล VAT หรือกดเปิด) -->
-        <div id="ihc-drw-vat-card" style="display:none;${cardStyle}background:rgba(255,255,255,0.74);border-color:rgba(255,255,255,0.92);">
+        <div id="ihc-drw-vat-card" class="ihc-acard" style="display:none;">
           <div style="${secHeadStyle}">
-            <span style="${secTitleStyle}color:#1e293b;"><span style="${secNumStyle}">V</span>ใบกำกับภาษี (VAT)</span>
-            <button type="button" id="ihc-drw-hide-vat-btn" style="border:1px solid rgba(248,113,113,0.45);background:rgba(254,242,242,0.8);color:#b91c1c;padding:2px 8px;border-radius:7px;font-size:11px;font-weight:700;font-family:inherit;cursor:pointer;">ไม่มี VAT (ซ่อน)</button>
+            <div style="display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap;">
+              <span style="${secTitleStyle}">ใบกำกับภาษี (VAT)</span>
+              <span id="ihc-vat-diff-badge" style="display:none;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;background:rgba(0,113,227,0.12);color:#0071e3;white-space:nowrap;">ที่อยู่ VAT แยกจากจัดส่ง</span>
+            </div>
+            <button type="button" id="ihc-drw-hide-vat-btn" style="border:none;background:#f5f5f7;color:#6e6e73;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;">ไม่มี VAT</button>
           </div>
 
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <div style="display:flex;background:rgba(148,163,184,0.16);padding:2px;border-radius:9px;gap:2px;">
-              <button type="button" id="ihc-vat-type-ind" style="padding:4px 10px;border-radius:7px;border:none;background:#2563eb;color:#fff;font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer;">บุคคลธรรมดา</button>
-              <button type="button" id="ihc-vat-type-jur" style="padding:4px 10px;border-radius:7px;border:none;background:transparent;color:#475569;font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer;">นิติบุคคล</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <div style="display:flex;background:#f5f5f7;padding:3px;border-radius:999px;gap:2px;">
+              <button type="button" id="ihc-vat-type-ind" style="padding:4px 12px;border-radius:999px;border:none;background:#1d1d1f;color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;">บุคคลธรรมดา</button>
+              <button type="button" id="ihc-vat-type-jur" style="padding:4px 12px;border-radius:999px;border:none;background:transparent;color:#6e6e73;font-size:11.5px;font-weight:700;cursor:pointer;">นิติบุคคล</button>
             </div>
-            <button type="button" id="ihc-vat-copy-ship" style="border:1px solid rgba(148,163,184,0.38);background:rgba(255,255,255,0.8);color:#2563eb;padding:4px 9px;border-radius:8px;font-size:11px;font-weight:700;font-family:inherit;cursor:pointer;">ก๊อปจากจัดส่ง</button>
+            <div style="display:flex;align-items:center;gap:5px;">
+              <button type="button" id="ihc-drw-pull-vat-only" title="ดึงเฉพาะข้อมูลใบกำกับภาษีจากแชท (ไม่ทับส่วนจัดส่ง)" style="border:none;background:rgba(52,199,89,0.14);color:#1d7a36;padding:5px 9px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">ดึง VAT</button>
+              <button type="button" id="ihc-vat-copy-ship" style="border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:5px 9px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">ก๊อปจากจัดส่ง</button>
+            </div>
           </div>
 
           <div id="ihc-vat-ind-fields" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -720,25 +1169,31 @@
               <label style="${labelStyle}">ชื่อบริษัท / นิติบุคคล *</label>
               <input id="ihc-f-vatCompanyName" type="text" placeholder="บริษัท ... จำกัด" style="${inputStyle}">
             </div>
-            <div>
-              <label style="${labelStyle}">สำนักงานใหญ่ / สาขา *</label>
-              <div style="display:flex;gap:6px;">
-                <input id="ihc-f-vatBranch" type="text" value="สำนักงานใหญ่" placeholder="สำนักงานใหญ่ หรือ สาขา 00001" style="${inputStyle}">
-                <button type="button" id="ihc-vat-hq-btn" style="flex-shrink:0;border:1px solid rgba(148,163,184,0.38);background:rgba(255,255,255,0.8);color:#334155;padding:0 10px;border-radius:8px;font-size:11px;font-weight:700;font-family:inherit;cursor:pointer;">สนง.ใหญ่</button>
-              </div>
+          </div>
+
+          <div>
+            <label id="ihc-lbl-vatBranch" style="${labelStyle}">สำนักงานใหญ่ / สาขา <span style="font-weight:400;color:#86868b;">(เช่น สำนักงานใหญ่, สาขา 002, สาขา 2)</span></label>
+            <div style="display:flex;gap:5px;">
+              <input id="ihc-f-vatBranch" type="text" placeholder="สำนักงานใหญ่ หรือ สาขา 002 / สาขา 2" style="${inputStyle}">
+              <button type="button" id="ihc-vat-hq-btn" style="flex-shrink:0;border:none;background:#f5f5f7;color:#1d1d1f;padding:0 9px;border-radius:10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">สนง.ใหญ่</button>
+              <button type="button" id="ihc-vat-br-btn" title="กรอกเลขสาขา เช่น สาขา 002 หรือ สาขา 2" style="flex-shrink:0;border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:0 9px;border-radius:10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">+ สาขา</button>
             </div>
           </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end;">
             <div>
-              <label style="${labelStyle}">เลขผู้เสียภาษี 13 หลัก * <span id="ihc-tax-chk" style="font-weight:700;"></span></label>
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;gap:4px;">
+                <label style="font-size:11px;font-weight:700;color:#6e6e73;margin:0;white-space:nowrap;">เลขผู้เสียภาษี * <span id="ihc-tax-chk" style="font-weight:700;"></span></label>
+                <button type="button" data-qcopy="vatTaxId" style="border:none;background:transparent;color:#0071e3;font-size:10.5px;font-weight:700;cursor:pointer;padding:0;flex-shrink:0;">คัดลอก</button>
+              </div>
               <input id="ihc-f-vatTaxId" type="text" maxlength="17" placeholder="13 หลัก" style="${inputStyle}">
             </div>
             <div>
-              <label style="${labelStyle}">เบอร์โทร (VAT) *</label>
-              <input id="ihc-f-vatPhone" type="text" placeholder="08xxxxxxxx" style="${inputStyle}">
+              <label style="${labelStyle}">เบอร์โทร (VAT) <span style="font-weight:400;color:#86868b;">(ไม่บังคับ)</span></label>
+              <input id="ihc-f-vatPhone" type="text" placeholder="08xxxxxxxx (ไม่บังคับ)" style="${inputStyle}">
             </div>
           </div>
+          <div id="ihc-vat-phone-chips" style="display:none;flex-wrap:wrap;align-items:center;gap:5px;margin-top:-3px;"></div>
 
           <div>
             <label style="${labelStyle}">อีเมล (VAT) *</label>
@@ -746,28 +1201,42 @@
           </div>
 
           <div>
-            <label style="${labelStyle}">ที่อยู่ใบกำกับภาษี (รวม ปณ. 5 หลัก) *</label>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;gap:6px;">
+              <label style="font-size:11px;font-weight:700;color:#6e6e73;margin:0;">ที่อยู่ใบกำกับภาษี (รวม ปณ. 5 หลัก) *</label>
+              <div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">
+                <button type="button" data-addr-search-toggle="vatAddress" title="ค้นหาตำบล/อำเภอ/จังหวัด/ปณ. จาก 7,436 ตำบล" style="border:none;background:transparent;color:#6e6e73;font-size:10.5px;font-weight:700;cursor:pointer;padding:0;">🔍 ค้นหา</button>
+                <button type="button" data-enrich="vatAddress" title="เติม ต./อ./จ./ปณ. อัตโนมัติจากฐานข้อมูล 7,436 ตำบล" style="border:none;background:transparent;color:#1d7a36;font-size:10.5px;font-weight:700;cursor:pointer;padding:0;">เติม ต./อ./จ.</button>
+              </div>
+            </div>
+            <div id="ihc-addr-search-wrap-vatAddress" style="display:none;flex-direction:column;gap:4px;margin-bottom:6px;">
+              <input id="ihc-addr-search-input-vatAddress" type="text" placeholder="พิมพ์ชื่อตำบล / อำเภอ / ปณ. เช่น บางรัก หรือ 1054..." style="${inputStyle}background:#ffffff;border-color:rgba(0,113,227,0.35);">
+              <div id="ihc-addr-search-list-vatAddress" style="display:none;flex-direction:column;background:#ffffff;border:1px solid rgba(0,0,0,0.08);border-radius:12px;overflow:hidden;box-shadow:0 8px 20px rgba(0,0,0,0.08);max-height:175px;overflow-y:auto;"></div>
+            </div>
             <textarea id="ihc-f-vatAddress" rows="3" placeholder="ที่อยู่ตามใบกำกับภาษี..." style="${inputStyle}resize:vertical;"></textarea>
+            <div id="ihc-vat-addr-suggest" style="display:none;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px;"></div>
           </div>
         </div>
 
         <!-- พรีวิวข้อความที่จะวาง -->
-        <div style="background:rgba(255,255,255,0.68);border:1px solid rgba(255,255,255,0.88);border-radius:14px;padding:10px 12px;">
-          <div style="font-size:11px;font-weight:800;color:#475569;margin-bottom:5px;letter-spacing:0.02em;">ตัวอย่างข้อความผลลัพธ์</div>
-          <pre id="ihc-drw-preview" style="margin:0;white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:11.5px;color:#0f172a;line-height:1.5;min-height:32px;">(กรอกหรือดึงข้อมูลด้านบน)</pre>
+        <div class="ihc-acard" style="gap:5px;padding:11px 13px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <div style="font-size:11px;font-weight:700;color:#86868b;">ตัวอย่างข้อความผลลัพธ์</div>
+            <button type="button" id="ihc-drw-send-confirm" title="สร้างข้อความสุภาพส่งให้ลูกค้าทวนยืนยันข้อมูล" style="border:none;background:rgba(52,199,89,0.14);color:#1d7a36;padding:3px 10px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">ส่งทวนยืนยันลูกค้า</button>
+          </div>
+          <pre id="ihc-drw-preview" style="margin:0;white-space:pre-wrap;word-break:break-word;font-size:11.5px;color:#1d1d1f;line-height:1.5;min-height:30px;">(กรอกหรือดึงข้อมูลด้านบน)</pre>
         </div>
       </div>
 
-      <!-- Footer (Frosted Glass) -->
-      <div id="ihc-drw-footer" style="padding:10px 12px;border-top:1px solid rgba(255,255,255,0.82);background:rgba(255,255,255,0.68);display:flex;flex-direction:column;gap:7px;">
-        <div id="ihc-drw-toast" style="display:none;font-size:11.5px;font-weight:700;text-align:center;padding:5px 8px;border-radius:8px;"></div>
-        <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:6px;">
-          <button type="button" id="ihc-drw-insert" style="border:none;background:linear-gradient(135deg,#2563eb,#6366f1);color:#ffffff;padding:8px 10px;border-radius:10px;font-size:12.5px;font-weight:800;font-family:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(59,130,246,0.30);">วางลงช่องแชท Zaapi</button>
-          <button type="button" id="ihc-drw-copy" style="border:none;background:rgba(15,23,42,0.88);color:#ffffff;padding:8px 10px;border-radius:10px;font-size:12.5px;font-weight:700;font-family:inherit;cursor:pointer;">คัดลอกข้อความ</button>
+      <!-- Footer (Apple Liquid Depth Glass) -->
+      <div id="ihc-drw-footer" style="padding:12px 15px 14px;border-top:1px solid rgba(255,255,255,0.75);background:rgba(255,255,255,0.72);display:flex;flex-direction:column;gap:8px;">
+        <div id="ihc-drw-toast" style="display:none;font-size:11.5px;font-weight:700;text-align:center;padding:5px 10px;border-radius:999px;"></div>
+        <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:8px;">
+          <button type="button" id="ihc-drw-insert" class="ihc-abtn" style="border:none;background:linear-gradient(180deg,#0a84ff 0%,#0071e3 100%);color:#ffffff;padding:9px 12px;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 6px 16px rgba(0,113,227,0.32),inset 0 1px 0 rgba(255,255,255,0.28);">วางลงช่องแชท Zaapi</button>
+          <button type="button" id="ihc-drw-copy" class="ihc-abtn" style="border:none;background:linear-gradient(180deg,#2c2c2e 0%,#1d1d1f 100%);color:#ffffff;padding:9px 12px;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 5px 14px rgba(0,0,0,0.22),inset 0 1px 0 rgba(255,255,255,0.14);">คัดลอกข้อความ</button>
         </div>
-        <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:6px;">
-          <button type="button" id="ihc-drw-admeta" style="border:1px solid rgba(147,197,253,0.75);background:rgba(239,246,255,0.78);color:#1d4ed8;padding:6px 10px;border-radius:9px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;">ส่งวางหน้า Admeta</button>
-          <button type="button" id="ihc-drw-clear" style="border:1px solid rgba(148,163,184,0.38);background:rgba(255,255,255,0.66);color:#475569;padding:6px 10px;border-radius:9px;font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;">ล้างข้อมูลทั้งหมด</button>
+        <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:8px;">
+          <button type="button" id="ihc-drw-admeta" class="ihc-abtn" style="border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:7px 10px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;">ส่งวางหน้า Admeta</button>
+          <button type="button" id="ihc-drw-clear" class="ihc-abtn" style="border:none;background:rgba(245,245,247,0.9);color:#6e6e73;padding:7px 10px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;">ล้างข้อมูล</button>
         </div>
       </div>
     `;
@@ -777,18 +1246,24 @@
     const $d = (sel) => drawer.querySelector(sel);
     const fieldIds = [
       'firstName', 'lastName', 'phone', 'address', 'mapUrl',
-      'sbCode', 'totalAmount', 'depositAmount', 'codAmount', 'extraNote',
       'vatFirstName', 'vatLastName', 'vatCompanyName', 'vatBranch', 'vatTaxId', 'vatPhone', 'vatEmail', 'vatAddress'
     ];
 
-    // ระบบลากย้ายหน้าต่าง
+    // ระบบลากย้ายหน้าต่าง (รองรับทั้งแถบหัวปกติและ Dynamic Island Mini-Pill)
     const headerEl = $d('#ihc-drw-header');
+    const islandEl = $d('#ihc-drw-island');
     let dragging = false;
+    let dragMoved = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
     let dragOffX = 0;
     let dragOffY = 0;
     const onMouseDown = (e) => {
       if (e.target.closest('button')) return;
       dragging = true;
+      dragMoved = false;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
       const r = drawer.getBoundingClientRect();
       dragOffX = e.clientX - r.left;
       dragOffY = e.clientY - r.top;
@@ -796,6 +1271,7 @@
     };
     const onMouseMove = (e) => {
       if (!dragging) return;
+      if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 4) dragMoved = true;
       const maxLeft = Math.max(8, window.innerWidth - drawer.offsetWidth - 8);
       const maxTop = Math.max(8, window.innerHeight - 54);
       const nextLeft = Math.max(8, Math.min(maxLeft, e.clientX - dragOffX));
@@ -812,22 +1288,123 @@
       } catch (_) {}
     };
     headerEl.addEventListener('mousedown', onMouseDown);
+    islandEl.addEventListener('mousedown', onMouseDown);
     document.addEventListener('mousemove', onMouseMove);
     document.addEventListener('mouseup', onMouseUp);
     drawer.__ihcDragCleanup = () => {
       headerEl.removeEventListener('mousedown', onMouseDown);
+      islandEl.removeEventListener('mousedown', onMouseDown);
       document.removeEventListener('mousemove', onMouseMove);
       document.removeEventListener('mouseup', onMouseUp);
     };
 
-    // ย่อ / ขยายหน้าต่าง
-    $d('#ihc-drw-min').onclick = () => {
-      isMinimized = !isMinimized;
+    // แยกหน้าต่างลอยออกนอกเบราว์เซอร์ (Document Picture-in-Picture — ย้ายไปจออื่น / ลอยทับทุกหน้าต่างได้)
+    let pipWindow = null;
+    const savedInlineStyle = drawer.style.cssText;
+
+    const dockBackFromPopout = () => {
+      if (!pipWindow) return;
+      const w = pipWindow;
+      pipWindow = null;
+      try {
+        drawer.style.cssText = savedInlineStyle;
+        if (document.body && drawer.parentNode !== document.body) {
+          document.body.appendChild(drawer);
+        }
+        const popBtn = $d('#ihc-drw-popout');
+        if (popBtn) {
+          popBtn.textContent = '↗';
+          popBtn.title = 'แยกหน้าต่างลอยออกนอกเบราว์เซอร์ (ย้ายไปจออื่น / ลอยทับทุกโปรแกรม)';
+        }
+        const minBtn = $d('#ihc-drw-min');
+        if (minBtn) minBtn.style.display = 'inline-block';
+      } catch (_) {}
+      try {
+        if (!w.closed) w.close();
+      } catch (_) {}
+    };
+
+    const popoutBtn = $d('#ihc-drw-popout');
+    if (popoutBtn) {
+      if (!window.documentPictureInPicture || typeof window.documentPictureInPicture.requestWindow !== 'function') {
+        popoutBtn.style.display = 'none';
+      } else {
+        popoutBtn.onclick = async () => {
+          if (pipWindow) {
+            dockBackFromPopout();
+            return;
+          }
+          try {
+            if (isMinimized) setMinimized(false);
+            const w = await window.documentPictureInPicture.requestWindow({
+              width: panelW + 8,
+              height: Math.min(760, Math.max(580, window.innerHeight - 60))
+            });
+            pipWindow = w;
+            w.document.title = 'ฟอร์มจัดส่ง & ใบกำกับภาษี';
+            w.document.body.style.cssText = 'margin:0;padding:0;overflow:hidden;background:#f5f5f7;';
+
+            const fontLink = document.getElementById('ihc-line-seed-font');
+            if (fontLink) w.document.head.appendChild(fontLink.cloneNode(true));
+            const styleTag = document.getElementById('ihc-zaapi-apple-style');
+            if (styleTag) w.document.head.appendChild(styleTag.cloneNode(true));
+
+            drawer.style.position = 'static';
+            drawer.style.top = '0';
+            drawer.style.left = '0';
+            drawer.style.width = '100%';
+            drawer.style.height = '100vh';
+            drawer.style.maxHeight = '100vh';
+            drawer.style.borderRadius = '0';
+            drawer.style.boxShadow = 'none';
+            w.document.body.appendChild(drawer);
+
+            popoutBtn.textContent = '↙';
+            popoutBtn.title = 'ดึงหน้าต่างกลับเข้าหน้า Zaapi';
+            const minBtn = $d('#ihc-drw-min');
+            if (minBtn) minBtn.style.display = 'none';
+
+            w.addEventListener('pagehide', () => {
+              if (pipWindow === w) dockBackFromPopout();
+            }, { once: true });
+          } catch (err) {
+            showDrawerToast('เบราว์เซอร์ไม่อนุญาตให้แยกหน้าต่างในโหมดนี้', true);
+          }
+        };
+      }
+    }
+
+    // ย่อเป็น Dynamic Island Mini-Pill / ขยายกลับเป็นหน้าต่างเต็ม
+    const setMinimized = (nextMin) => {
+      isMinimized = Boolean(nextMin);
+      drawer.classList.toggle('is-island', isMinimized);
+      islandEl.style.display = isMinimized ? 'flex' : 'none';
+      headerEl.style.display = isMinimized ? 'none' : 'flex';
       $d('#ihc-drw-body').style.display = isMinimized ? 'none' : 'flex';
       $d('#ihc-drw-footer').style.display = isMinimized ? 'none' : 'flex';
-      $d('#ihc-drw-sub').style.display = isMinimized ? 'none' : 'block';
-      $d('#ihc-drw-min').textContent = isMinimized ? '+' : '—';
-      drawer.style.width = isMinimized ? '290px' : `${panelW}px`;
+      drawer.style.width = isMinimized ? '316px' : `${panelW}px`;
+      // กันหน้าต่างล้นขอบขวาเมื่อขยายกลับ
+      if (!isMinimized) {
+        const r = drawer.getBoundingClientRect();
+        const maxLeft = Math.max(8, window.innerWidth - panelW - 8);
+        if (r.left > maxLeft) drawer.style.left = `${maxLeft}px`;
+      }
+    };
+    $d('#ihc-drw-min').onclick = () => setMinimized(true);
+    $d('#ihc-island-expand').onclick = () => setMinimized(false);
+    islandEl.addEventListener('click', (e) => {
+      if (dragMoved || e.target.closest('button')) return;
+      setMinimized(false);
+    });
+    $d('#ihc-island-action').onclick = (e) => {
+      e.stopPropagation();
+      const errs = validateFormState(state);
+      if (errs.length > 0) {
+        setMinimized(false);
+        updatePreview(true);
+        return;
+      }
+      executeAction('insert', false);
     };
 
     // เปิด/พับช่องวางข้อความเอง
@@ -850,26 +1427,79 @@
 
     const updateHeaderStatusBadge = () => {
       const badge = $d('#ihc-drw-badge');
-      if (!badge) return;
+      const ring = $d('#ihc-drw-ring');
+      const ringTxt = $d('#ihc-drw-ring-txt');
+      const islandDot = $d('#ihc-island-dot');
+      const islandName = $d('#ihc-island-name');
+      const islandMeta = $d('#ihc-island-meta');
+      const islandAct = $d('#ihc-island-action');
+
       const hasAny = Boolean(state.firstName || state.phone || state.address);
+      const errs = hasAny ? validateFormState(state) : [];
+      const totalChecks = state.hasVat ? 8 : 4;
+      const pct = !hasAny ? 0 : Math.max(10, Math.round(((totalChecks - Math.min(errs.length, totalChecks)) / totalChecks) * 100));
+
+      const fullName = [state.firstName, state.lastName].filter(Boolean).join(' ').trim();
+      const chatName = normalizeThai(IHC.zaapi?.extractChatHeaderInfo?.()?.contactName || '').trim();
+      if (islandName) islandName.textContent = fullName || chatName || 'ฟอร์มจัดส่ง/VAT';
+
       if (!hasAny) {
-        badge.style.background = 'rgba(148,163,184,0.18)';
-        badge.style.color = '#334155';
-        badge.style.borderColor = 'rgba(148,163,184,0.35)';
-        badge.textContent = 'พร้อมกรอก';
+        if (badge) {
+          badge.style.background = 'rgba(245,245,247,0.9)';
+          badge.style.color = '#6e6e73';
+          badge.textContent = 'พร้อมกรอก';
+        }
+        if (ring) ring.style.background = 'conic-gradient(#d1d5db 0% 100%)';
+        if (ringTxt) { ringTxt.textContent = '0%'; ringTxt.style.color = '#6e6e73'; }
+        if (islandDot) { islandDot.style.background = '#86868b'; islandDot.style.boxShadow = 'none'; }
+        if (islandMeta) { islandMeta.textContent = 'ยังไม่มีข้อมูล • คลิกเพื่อเปิด'; islandMeta.style.color = '#a1a1aa'; }
+        if (islandAct) {
+          islandAct.textContent = 'เปิดฟอร์ม';
+          islandAct.style.background = 'rgba(255,255,255,0.16)';
+        }
         return;
       }
-      const errs = validateFormState(state);
+
       if (errs.length === 0) {
-        badge.style.background = 'rgba(16,185,129,0.18)';
-        badge.style.color = '#047857';
-        badge.style.borderColor = 'rgba(16,185,129,0.38)';
-        badge.textContent = 'ครบพร้อมวาง ✓';
+        if (badge) {
+          badge.style.background = 'rgba(52,199,89,0.16)';
+          badge.style.color = '#1d7a36';
+          badge.textContent = 'ครบพร้อมวาง ✓';
+        }
+        if (ring) ring.style.background = 'conic-gradient(#22c55e 0% 100%)';
+        if (ringTxt) { ringTxt.textContent = '100%'; ringTxt.style.color = '#15803d'; }
+        if (islandDot) { islandDot.style.background = '#34c759'; islandDot.style.boxShadow = '0 0 10px #34c759'; }
+        const extras = [];
+        if (state.shirtSize && state.shirtSize !== 'ไม่รับ') extras.push(`เสื้อ ${state.shirtSize}`);
+        const pCount = parsePhoneList(state.phone).length;
+        if (pCount > 1) extras.push(`${pCount} เบอร์`);
+        if (state.hasVat) extras.push('มี VAT');
+        if (islandMeta) {
+          islandMeta.textContent = `ครบ 100%${extras.length ? ' • ' + extras.join(' • ') : ''}`;
+          islandMeta.style.color = '#86efac';
+        }
+        if (islandAct) {
+          islandAct.textContent = 'วางทันที';
+          islandAct.style.background = 'linear-gradient(180deg,#0a84ff 0%,#0071e3 100%)';
+        }
       } else {
-        badge.style.background = 'rgba(245,158,11,0.18)';
-        badge.style.color = '#b45309';
-        badge.style.borderColor = 'rgba(245,158,11,0.38)';
-        badge.textContent = `ขาด ${errs.length} จุด`;
+        if (badge) {
+          badge.style.background = 'rgba(255,59,48,0.14)';
+          badge.style.color = '#b91c1c';
+          badge.textContent = `ขาด/ผิด ${errs.length} จุด`;
+        }
+        if (ring) ring.style.background = `conic-gradient(#f59e0b 0% ${pct}%, #e5e7eb ${pct}% 100%)`;
+        if (ringTxt) { ringTxt.textContent = `${pct}%`; ringTxt.style.color = '#b45309'; }
+        if (islandDot) { islandDot.style.background = '#ff9500'; islandDot.style.boxShadow = '0 0 10px #ff9500'; }
+        const firstLabels = errs.slice(0, 2).map(e => e.label).join(', ');
+        if (islandMeta) {
+          islandMeta.textContent = `⚠️ ขาด/ผิด ${errs.length} จุด: ${firstLabels}`;
+          islandMeta.style.color = '#fcd34d';
+        }
+        if (islandAct) {
+          islandAct.textContent = 'ดูจุดที่ขาด';
+          islandAct.style.background = 'linear-gradient(180deg,#ff9f0a 0%,#d97706 100%)';
+        }
       }
     };
 
@@ -906,25 +1536,129 @@
         const el = $d(`#ihc-f-${key}`);
         if (el) el.value = state[key] || '';
       }
-      $d('#ihc-drw-add-order-btn').style.display = state.hasOrderSummary ? 'none' : 'block';
-      $d('#ihc-drw-order-card').style.display = state.hasOrderSummary ? 'flex' : 'none';
       $d('#ihc-drw-add-vat-btn').style.display = state.hasVat ? 'none' : 'block';
       $d('#ihc-drw-vat-card').style.display = state.hasVat ? 'flex' : 'none';
+
+      const openMapBtn = $d('#ihc-drw-open-map');
+      if (openMapBtn) {
+        openMapBtn.style.display = /^https?:\/\//i.test(String(state.mapUrl || '').trim()) ? 'inline-block' : 'none';
+      }
+      const vatDiffBadge = $d('#ihc-vat-diff-badge');
+      if (vatDiffBadge) {
+        vatDiffBadge.style.display = isVatAddressDifferent(state) ? 'inline-block' : 'none';
+      }
 
       const isJur = state.vatType === 'juristic';
       $d('#ihc-vat-ind-fields').style.display = isJur ? 'none' : 'grid';
       $d('#ihc-vat-jur-fields').style.display = isJur ? 'flex' : 'none';
-      $d('#ihc-vat-type-ind').style.background = isJur ? 'transparent' : '#2563eb';
-      $d('#ihc-vat-type-ind').style.color = isJur ? '#475569' : '#ffffff';
-      $d('#ihc-vat-type-jur').style.background = isJur ? '#2563eb' : 'transparent';
-      $d('#ihc-vat-type-jur').style.color = isJur ? '#ffffff' : '#475569';
+      $d('#ihc-vat-type-ind').style.background = isJur ? 'transparent' : '#1d1d1f';
+      $d('#ihc-vat-type-ind').style.color = isJur ? '#6e6e73' : '#ffffff';
+      $d('#ihc-vat-type-jur').style.background = isJur ? '#1d1d1f' : 'transparent';
+      $d('#ihc-vat-type-jur').style.color = isJur ? '#ffffff' : '#6e6e73';
 
       drawer.querySelectorAll('button[data-shirt]').forEach(btn => {
         const active = btn.dataset.shirt === state.shirtSize;
-        btn.style.background = active ? '#2563eb' : 'rgba(255,255,255,0.72)';
-        btn.style.color = active ? '#ffffff' : '#334155';
-        btn.style.borderColor = active ? '#1d4ed8' : 'rgba(148,163,184,0.35)';
+        btn.style.background = active ? '#1d1d1f' : '#f5f5f7';
+        btn.style.color = active ? '#ffffff' : '#1d1d1f';
       });
+
+      // ปุ่มสลับโหมด "ชื่อบริษัท / ชื่อเดียว"
+      const singleBtn = $d('#ihc-drw-single-name-btn');
+      if (singleBtn) {
+        const activeSingle = Boolean(state.singleNameMode);
+        singleBtn.style.background = activeSingle ? '#1d1d1f' : '#f5f5f7';
+        singleBtn.style.color = activeSingle ? '#ffffff' : '#6e6e73';
+        const lblFirst = $d('#ihc-lbl-firstName');
+        const lblLast = $d('#ihc-lbl-lastName');
+        if (lblFirst) lblFirst.textContent = activeSingle ? 'ชื่อบริษัท / ผู้ติดต่อ *' : 'ชื่อ *';
+        if (lblLast) lblLast.textContent = activeSingle ? 'นามสกุล (ไม่บังคับ)' : 'นามสกุล *';
+      }
+
+      // ชิปเลือกเบอร์โทรเมื่อลูกค้าส่งมาหลายเบอร์ (คลิกเพื่อเพิ่ม/เอาออกได้มากกว่า 1 เบอร์ แยกส่วนจัดส่งกับ VAT)
+      const renderPhoneChips = (containerSel, targetKey, listKey) => {
+        const box = $d(containerSel);
+        if (!box) return;
+        const phones = Array.isArray(state[listKey]) ? state[listKey] : [];
+        if (phones.length <= 1) {
+          box.style.display = 'none';
+          box.innerHTML = '';
+          return;
+        }
+        box.style.display = 'flex';
+        const selectedList = parsePhoneList(state[targetKey]);
+        const selectedSet = new Set(selectedList);
+        box.innerHTML =
+          `<span style="font-size:10.5px;color:#86868b;font-weight:700;">พบ ${phones.length} เบอร์ (เลือกได้หลายเบอร์):</span>` +
+          phones.map(p => {
+            const active = selectedSet.has(p);
+            return `<button type="button" data-pick-phone="${p}" style="border:none;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;background:${active ? '#0071e3' : '#f5f5f7'};color:${active ? '#ffffff' : '#1d1d1f'};">${active ? '✓ ' : '+ '}${p}</button>`;
+          }).join('');
+        box.querySelectorAll('button[data-pick-phone]').forEach(btn => {
+          btn.onclick = () => {
+            const p = btn.dataset.pickPhone;
+            const cur = parsePhoneList(state[targetKey]);
+            let next;
+            if (cur.includes(p)) {
+              next = cur.length > 1 ? cur.filter(x => x !== p) : cur;
+            } else {
+              next = [...cur, p];
+            }
+            state[targetKey] = next.join(', ');
+            syncDomFromState();
+            updatePreview(false);
+          };
+        });
+      };
+      renderPhoneChips('#ihc-ship-phone-chips', 'phone', 'detectedPhones');
+      renderPhoneChips('#ihc-vat-phone-chips', 'vatPhone', 'detectedVatPhones');
+
+      // ชิปแนะนำตำบล/แขวงจากฐานข้อมูล 7,436 ตำบล (แสดงเมื่อพิมพ์ ปณ. 5 หลักหรือชื่อตำบลที่ยังไม่ครบ)
+      const renderAddrSuggest = (containerSel, targetKey) => {
+        const box = $d(containerSel);
+        if (!box || !IHC.thaiAddressDb?.enrichAddressString) return;
+        const val = String(state[targetKey] || '').trim();
+        if (!val) {
+          box.style.display = 'none';
+          box.innerHTML = '';
+          return;
+        }
+        const res = IHC.thaiAddressDb.enrichAddressString(val);
+        const cands = Array.isArray(res?.candidates) ? res.candidates : [];
+        const hasExactTambon = Boolean(res?.matched?.tambon) && val.includes(res.matched.tambon);
+        if (cands.length === 0 || (hasExactTambon && !res.changed)) {
+          box.style.display = 'none';
+          box.innerHTML = '';
+          return;
+        }
+        const showList = cands.slice(0, 8);
+        box.style.display = 'flex';
+        box.innerHTML =
+          `<span style="font-size:10.5px;color:#86868b;font-weight:700;">เลือกตำบล:</span>` +
+          showList.map((c, idx) => {
+            const label = c.province === 'กรุงเทพมหานคร' ? `แขวง${c.tambon}` : `ต.${c.tambon}`;
+            return `<button type="button" data-pick-addr="${idx}" title="${label} ${c.amphoe} ${c.province} ${c.postalCode}" style="border:none;padding:3px 8px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;background:#f5f5f7;color:#1d1d1f;">${escapeHtml(label)}</button>`;
+          }).join('');
+        box.querySelectorAll('button[data-pick-addr]').forEach(btn => {
+          btn.onclick = () => {
+            const picked = showList[Number(btn.dataset.pickAddr)];
+            if (!picked) return;
+            const street = IHC.thaiAddressDb.stripAdminTail(state[targetKey] || '', picked);
+            state[targetKey] = IHC.thaiAddressDb.formatEnrichedAddress(street, picked);
+            syncDomFromState();
+            updatePreview(false);
+            showDrawerToast(`✓ เติมที่อยู่ครบ: ${picked.tambon} ${picked.amphoe} ${picked.province} ${picked.postalCode}`);
+          };
+        });
+      };
+      renderAddrSuggest('#ihc-ship-addr-suggest', 'address');
+      renderAddrSuggest('#ihc-vat-addr-suggest', 'vatAddress');
+
+      // อัปเดตชื่อแชทบนหัวหน้าต่าง
+      const subEl = $d('#ihc-drw-sub');
+      if (subEl && !isMinimized) {
+        const activeName = normalizeThai(IHC.zaapi?.extractChatHeaderInfo?.()?.contactName || '').trim();
+        subEl.textContent = activeName ? `แชท: ${activeName} • ลากเพื่อย้าย` : 'ลากเพื่อย้าย • กด — เพื่อย่อ';
+      }
 
       updateTaxChecksumBadge();
       updateHeaderStatusBadge();
@@ -934,8 +1668,8 @@
       for (const key of fieldIds) {
         const el = $d(`#ihc-f-${key}`);
         if (el) {
-          el.style.borderColor = 'rgba(148,163,184,0.38)';
-          el.style.background = 'rgba(255,255,255,0.80)';
+          el.style.borderColor = 'rgba(0,0,0,0.06)';
+          el.style.background = '#f5f5f7';
         }
       }
     };
@@ -976,7 +1710,7 @@
               if (ok) {
                 showDrawerToast('✓ วางข้อความขอข้อมูลที่ขาดลงช่องแชท Zaapi แล้ว');
               } else {
-                await copyToClipboard(replyTxt);
+                await copyToClipboard(replyTxt, drawer.ownerDocument);
                 showDrawerToast('คัดลอกข้อความขอข้อมูลที่ขาดแล้ว (กด Ctrl+V)');
               }
             };
@@ -1012,7 +1746,7 @@
         if (inserted) {
           showDrawerToast('✓ วางลงช่องแชท Zaapi เรียบร้อยแล้ว');
         } else {
-          await copyToClipboard(text);
+          await copyToClipboard(text, drawer.ownerDocument);
           showDrawerToast('ไม่พบช่องพิมพ์ (หน้าพรีวิว) — คัดลอกลงคลิปบอร์ดให้แทนแล้ว', true);
         }
       } else if (mode === 'admeta') {
@@ -1028,11 +1762,11 @@
           await IHC.uiBar.copyCustomerInfoForAdmeta(info);
           showDrawerToast('✓ ส่งข้อมูลลูกค้าไปวางหน้า Admeta แล้ว');
         } else {
-          await copyToClipboard(text);
+          await copyToClipboard(text, drawer.ownerDocument);
           showDrawerToast('คัดลอกข้อมูลลูกค้าแล้ว');
         }
       } else {
-        const copied = await copyToClipboard(text);
+        const copied = await copyToClipboard(text, drawer.ownerDocument);
         showDrawerToast(copied ? '✓ คัดลอกข้อความลงคลิปบอร์ดแล้ว' : 'คัดลอกไม่สำเร็จ', !copied);
       }
     };
@@ -1045,36 +1779,6 @@
         updatePreview(false);
       };
     });
-
-    $d('#ihc-drw-add-order-btn').onclick = () => {
-      state.hasOrderSummary = true;
-      syncDomFromState();
-      updatePreview(false);
-    };
-    $d('#ihc-drw-hide-order-btn').onclick = () => {
-      state.hasOrderSummary = false;
-      syncDomFromState();
-      updatePreview(false);
-    };
-    $d('#ihc-ord-paid-full').onclick = () => {
-      syncStateFromDom();
-      if (state.totalAmount) {
-        state.depositAmount = state.totalAmount;
-        state.codAmount = '';
-        syncDomFromState();
-        updatePreview(false);
-      }
-    };
-    const recalcCod = () => {
-      const t = parseFloat(String($d('#ihc-f-totalAmount')?.value || '').replace(/[^\d.]/g, ''));
-      const d = parseFloat(String($d('#ihc-f-depositAmount')?.value || '').replace(/[^\d.]/g, ''));
-      if (Number.isFinite(t) && t > 0 && Number.isFinite(d) && d >= 0 && t >= d) {
-        const diff = Math.round(t - d);
-        $d('#ihc-f-codAmount').value = diff > 0 ? diff.toLocaleString('en-US') : '';
-      }
-    };
-    $d('#ihc-f-totalAmount')?.addEventListener('input', recalcCod);
-    $d('#ihc-f-depositAmount')?.addEventListener('input', recalcCod);
 
     $d('#ihc-drw-add-vat-btn').onclick = () => {
       state.hasVat = true;
@@ -1090,11 +1794,13 @@
 
     $d('#ihc-vat-type-ind').onclick = () => {
       state.vatType = 'individual';
+      if (state.vatBranch === 'สำนักงานใหญ่') state.vatBranch = '';
       syncDomFromState();
       updatePreview(false);
     };
     $d('#ihc-vat-type-jur').onclick = () => {
       state.vatType = 'juristic';
+      if (!state.vatBranch) state.vatBranch = 'สำนักงานใหญ่';
       syncDomFromState();
       updatePreview(false);
     };
@@ -1102,6 +1808,16 @@
       state.vatBranch = 'สำนักงานใหญ่';
       syncDomFromState();
       updatePreview(false);
+    };
+    $d('#ihc-vat-br-btn').onclick = () => {
+      const el = $d('#ihc-f-vatBranch');
+      state.vatBranch = 'สาขา ';
+      syncDomFromState();
+      updatePreview(false);
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
     };
     $d('#ihc-vat-copy-ship').onclick = () => {
       syncStateFromDom();
@@ -1144,18 +1860,18 @@
         return;
       }
       if (parsed.shirtSize) state.shirtSize = parsed.shirtSize;
+      if (parsed.singleNameMode) state.singleNameMode = true;
+      if (Array.isArray(parsed.detectedPhones) && parsed.detectedPhones.length > 0) {
+        state.detectedPhones = parsed.detectedPhones;
+      }
+      if (Array.isArray(parsed.detectedVatPhones) && parsed.detectedVatPhones.length > 0) {
+        state.detectedVatPhones = parsed.detectedVatPhones;
+      }
       if (parsed.firstName) state.firstName = parsed.firstName;
       if (parsed.lastName) state.lastName = parsed.lastName;
       if (parsed.phone) state.phone = parsed.phone;
       if (parsed.address) state.address = parsed.address;
       if (parsed.mapUrl) state.mapUrl = parsed.mapUrl;
-      if (parsed.hasOrderSummary) {
-        state.hasOrderSummary = true;
-        if (parsed.sbCode) state.sbCode = parsed.sbCode;
-        if (parsed.totalAmount) state.totalAmount = parsed.totalAmount;
-        if (parsed.depositAmount) state.depositAmount = parsed.depositAmount;
-        if (parsed.codAmount) state.codAmount = parsed.codAmount;
-      }
       if (parsed.hasVat) {
         state.hasVat = true;
         state.vatType = parsed.vatType;
@@ -1176,32 +1892,471 @@
       );
     };
 
-    $d('#ihc-drw-parse-btn').onclick = () => {
-      applyParsedData($d('#ihc-drw-raw').value);
+    // ปุ่มสลับโหมด "ชื่อบริษัท / ชื่อเดียว"
+    $d('#ihc-drw-single-name-btn').onclick = () => {
+      state.singleNameMode = !state.singleNameMode;
+      syncDomFromState();
+      updatePreview(false);
     };
 
-    $d('#ihc-drw-pull-chat').onclick = () => {
+    // โหมดจิ้มเลือกข้อความในแชท (Click-to-Pick Bubble)
+    let pickModeActive = false;
+    let hoveredPickEl = null;
+    const pickedBubbles = new Map();
+
+    const stylePickEl = (el, mode) => {
+      if (!el || !el.style) return;
+      if (mode === 'clear') {
+        if (el.__ihcPickPrev) {
+          el.style.outline = el.__ihcPickPrev.outline;
+          el.style.outlineOffset = el.__ihcPickPrev.outlineOffset;
+          el.style.backgroundColor = el.__ihcPickPrev.backgroundColor;
+          el.style.cursor = el.__ihcPickPrev.cursor;
+          delete el.__ihcPickPrev;
+        }
+        return;
+      }
+      if (!el.__ihcPickPrev) {
+        el.__ihcPickPrev = {
+          outline: el.style.outline || '',
+          outlineOffset: el.style.outlineOffset || '',
+          backgroundColor: el.style.backgroundColor || '',
+          cursor: el.style.cursor || ''
+        };
+      }
+      if (mode === 'selected') {
+        el.style.outline = '2.5px solid #0071e3';
+        el.style.outlineOffset = '2px';
+        el.style.backgroundColor = 'rgba(0, 113, 227, 0.08)';
+        el.style.cursor = 'pointer';
+      } else if (mode === 'hover') {
+        el.style.outline = '2px dashed #0071e3';
+        el.style.outlineOffset = '2px';
+        el.style.cursor = 'pointer';
+      }
+    };
+
+    const resolvePickableBubble = (target) => {
+      if (!target || target.closest?.(`#${DRAWER_ID}, #chat-order-helper-box, #chat-form-paste-box`)) return null;
+      const root = IHC.zaapi?.getActiveChatRoot ? IHC.zaapi.getActiveChatRoot() : document;
+      if (root !== document && !root.contains(target)) return null;
+      let cur = target;
+      let best = null;
+      for (let i = 0; i < 6 && cur && cur !== document.body && cur !== root; i++, cur = cur.parentElement) {
+        const txt = normalizeThai(cur.innerText || '').trim();
+        if (!txt || txt.length > 3500) break;
+        const r = cur.getBoundingClientRect();
+        if (r.width >= 30 && r.height >= 16 && r.width <= window.innerWidth * 0.72) {
+          best = cur;
+        }
+      }
+      return best;
+    };
+
+    const updatePickCountLabel = () => {
+      const lbl = $d('#ihc-drw-pick-count');
+      if (lbl) lbl.textContent = `เลือกแล้ว ${pickedBubbles.size} กล่อง`;
+    };
+
+    const onPickMouseOver = (e) => {
+      if (!pickModeActive) return;
+      const cand = resolvePickableBubble(e.target);
+      if (hoveredPickEl && hoveredPickEl !== cand && !pickedBubbles.has(hoveredPickEl)) {
+        stylePickEl(hoveredPickEl, 'clear');
+      }
+      hoveredPickEl = cand;
+      if (cand && !pickedBubbles.has(cand)) {
+        stylePickEl(cand, 'hover');
+      }
+    };
+
+    const onPickClick = (e) => {
+      if (!pickModeActive) return;
+      if (e.target.closest?.(`#${DRAWER_ID}`)) return;
+      const cand = resolvePickableBubble(e.target);
+      if (!cand) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (pickedBubbles.has(cand)) {
+        pickedBubbles.delete(cand);
+        stylePickEl(cand, 'clear');
+      } else {
+        pickedBubbles.set(cand, normalizeThai(cand.innerText || '').trim());
+        stylePickEl(cand, 'selected');
+      }
+      updatePickCountLabel();
+    };
+
+    const onPickKeyDown = (e) => {
+      if (pickModeActive && e.key === 'Escape') {
+        exitPickMode();
+      }
+    };
+
+    const exitPickMode = () => {
+      if (!pickModeActive) return;
+      pickModeActive = false;
+      if (hoveredPickEl && !pickedBubbles.has(hoveredPickEl)) {
+        stylePickEl(hoveredPickEl, 'clear');
+      }
+      hoveredPickEl = null;
+      for (const el of pickedBubbles.keys()) {
+        stylePickEl(el, 'clear');
+      }
+      pickedBubbles.clear();
+      document.removeEventListener('mouseover', onPickMouseOver, true);
+      document.removeEventListener('click', onPickClick, true);
+      document.removeEventListener('keydown', onPickKeyDown, true);
+      const bar = $d('#ihc-drw-pick-bar');
+      if (bar) bar.style.display = 'none';
+      const btn = $d('#ihc-drw-pick-chat');
+      if (btn) {
+        btn.style.background = 'rgba(0,113,227,0.10)';
+        btn.style.color = '#0071e3';
+      }
+    };
+
+    const enterPickMode = () => {
+      if (pickModeActive) {
+        exitPickMode();
+        return;
+      }
+      pickModeActive = true;
+      pickedBubbles.clear();
+      updatePickCountLabel();
+      const bar = $d('#ihc-drw-pick-bar');
+      if (bar) bar.style.display = 'flex';
+      const btn = $d('#ihc-drw-pick-chat');
+      if (btn) {
+        btn.style.background = '#1d1d1f';
+        btn.style.color = '#ffffff';
+      }
+      document.addEventListener('mouseover', onPickMouseOver, true);
+      document.addEventListener('click', onPickClick, true);
+      document.addEventListener('keydown', onPickKeyDown, true);
+      showDrawerToast('คลิกเลือกกล่องข้อความในแชท แล้วกด "ดึงที่เลือก"');
+    };
+
+    $d('#ihc-drw-pick-chat').onclick = enterPickMode;
+    $d('#ihc-drw-pick-cancel').onclick = exitPickMode;
+    $d('#ihc-drw-pick-apply').onclick = () => {
+      if (pickedBubbles.size === 0) {
+        showDrawerToast('กรุณาคลิกเลือกอย่างน้อย 1 กล่องในแชท', true);
+        return;
+      }
+      const ordered = Array.from(pickedBubbles.entries())
+        .sort((a, b) => a[0].getBoundingClientRect().top - b[0].getBoundingClientRect().top)
+        .map(([, txt]) => txt)
+        .filter(Boolean);
+      const combined = ordered.join('\n\n');
+      exitPickMode();
+      Object.assign(state, defaultState, { detectedPhones: [], detectedVatPhones: [] });
+      clearFieldBorders();
+      $d('#ihc-drw-warn').style.display = 'none';
+      const rawBox = $d('#ihc-drw-raw');
+      if (rawBox) rawBox.value = combined;
+      applyParsedData(combined);
+    };
+
+    // ระบบ Zero-Click Auto-Pull (เปิด/ปิดได้) + สลับข้อมูลอัตโนมัติเมื่อเปลี่ยนแชทลูกค้าบน Zaapi
+    let autoPullEnabled = loadAutoPullPref();
+    let autoPullTimer = null;
+
+    const updateAutoPullBtnUI = () => {
+      const btn = $d('#ihc-drw-autopull-toggle');
+      if (!btn) return;
+      btn.textContent = autoPullEnabled ? '⚡ ดึงออโต้: เปิด' : 'ดึงออโต้: ปิด';
+      btn.style.background = autoPullEnabled ? 'rgba(52,199,89,0.14)' : '#f5f5f7';
+      btn.style.color = autoPullEnabled ? '#1d7a36' : '#6e6e73';
+    };
+    updateAutoPullBtnUI();
+
+    $d('#ihc-drw-autopull-toggle').onclick = () => {
+      autoPullEnabled = !autoPullEnabled;
+      saveAutoPullPref(autoPullEnabled);
+      updateAutoPullBtnUI();
+      showDrawerToast(autoPullEnabled ? '⚡ เปิดโหมดดึงข้อมูลอัตโนมัติเมื่อเปลี่ยนแชทแล้ว' : 'ปิดโหมดดึงอัตโนมัติแล้ว');
+    };
+
+    const runPullFromActiveChat = (isAuto = false) => {
       const combined = IHC.zaapi?.collectRecentCustomerBubbles ? IHC.zaapi.collectRecentCustomerBubbles(6) : '';
       const entry = !combined && IHC.zaapi?.findLatestCustomerInfoEntry ? IHC.zaapi.findLatestCustomerInfoEntry() : null;
       const pulled = combined || entry?.text || '';
       if (!pulled) {
-        showDrawerToast('ไม่พบข้อความข้อมูลลูกค้าในแชทนี้', true);
-        return;
+        if (!isAuto) showDrawerToast('ไม่พบข้อความข้อมูลลูกค้าในแชทนี้', true);
+        return false;
       }
-      // รีเซ็ต state กลับเป็นค่าเริ่มต้นก่อนใส่ข้อมูลแชทใหม่ ป้องกันฟิลด์/SB/VAT ของลูกค้ารายก่อนค้างปน
-      Object.assign(state, defaultState);
+      Object.assign(state, defaultState, { detectedPhones: [], detectedVatPhones: [] });
       clearFieldBorders();
       $d('#ihc-drw-warn').style.display = 'none';
       const rawBox = $d('#ihc-drw-raw');
       if (rawBox) rawBox.value = pulled;
       applyParsedData(pulled);
+      if (isAuto) {
+        const activeName = normalizeThai(IHC.zaapi?.extractChatHeaderInfo?.()?.contactName || '').trim();
+        showDrawerToast(activeName ? `⚡ ดึงข้อมูลแชท "${activeName}" อัตโนมัติแล้ว` : '⚡ ดึงข้อมูลจากแชทอัตโนมัติแล้ว');
+      }
+      return true;
+    };
+
+    const scheduleAutoPull = (delayMs = 450) => {
+      if (!autoPullEnabled) return;
+      clearTimeout(autoPullTimer);
+      autoPullTimer = setTimeout(() => {
+        if (!drawer.isConnected || !autoPullEnabled) return;
+        runPullFromActiveChat(true);
+      }, delayMs);
+    };
+
+    // ดึงอัตโนมัติทันทีเมื่อเปิดหน้าต่างครั้งแรกหากยังไม่มี Draft ค้างไว้
+    const hasInitialData = Boolean(state.firstName || state.phone || state.address);
+    if (autoPullEnabled && !hasInitialData) {
+      scheduleAutoPull(220);
+    }
+
+    // ค้นหาที่อยู่ไทยแบบ Instant Search (สไตล์ macOS Spotlight) สำหรับทั้งที่อยู่จัดส่งและ VAT
+    const wireAddressSpotlight = (targetKey) => {
+      const toggleBtn = drawer.querySelector(`button[data-addr-search-toggle="${targetKey}"]`);
+      const wrap = $d(`#ihc-addr-search-wrap-${targetKey}`);
+      const input = $d(`#ihc-addr-search-input-${targetKey}`);
+      const list = $d(`#ihc-addr-search-list-${targetKey}`);
+      if (!toggleBtn || !wrap || !input || !list) return;
+
+      toggleBtn.onclick = () => {
+        const open = wrap.style.display === 'none';
+        wrap.style.display = open ? 'flex' : 'none';
+        if (open) {
+          input.value = '';
+          list.style.display = 'none';
+          list.innerHTML = '';
+          input.focus();
+        }
+      };
+
+      input.addEventListener('input', () => {
+        if (!IHC.thaiAddressDb?.searchThaiAddresses) return;
+        const results = IHC.thaiAddressDb.searchThaiAddresses(input.value, 8);
+        if (results.length === 0) {
+          list.style.display = 'none';
+          list.innerHTML = '';
+          return;
+        }
+        list.style.display = 'flex';
+        list.innerHTML = results.map((r, idx) => {
+          const isBkk = r.province === 'กรุงเทพมหานคร';
+          const tLbl = (isBkk ? 'แขวง' : 'ต.') + r.tambon;
+          const aLbl = (isBkk ? 'เขต' : 'อ.') + r.amphoe;
+          const pLbl = isBkk ? 'กรุงเทพมหานคร' : ('จ.' + r.province);
+          return `<button type="button" data-spot-idx="${idx}" style="border:none;border-bottom:1px solid rgba(0,0,0,0.05);background:#ffffff;text-align:left;padding:7px 10px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:#1d1d1f;">` +
+            `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><b>${escapeHtml(tLbl)}</b> ${escapeHtml(aLbl)} ${escapeHtml(pLbl)}</span>` +
+            `<span style="flex-shrink:0;font-weight:700;color:#0071e3;">${escapeHtml(r.postalCode)}</span>` +
+          `</button>`;
+        }).join('');
+
+        list.querySelectorAll('button[data-spot-idx]').forEach(btn => {
+          btn.onmouseenter = () => { btn.style.background = '#f0f7ff'; };
+          btn.onmouseleave = () => { btn.style.background = '#ffffff'; };
+          btn.onclick = () => {
+            const picked = results[Number(btn.dataset.spotIdx)];
+            if (!picked) return;
+            syncStateFromDom();
+            const street = IHC.thaiAddressDb.stripAdminTail(state[targetKey] || '', picked);
+            state[targetKey] = IHC.thaiAddressDb.formatEnrichedAddress(street, picked);
+            wrap.style.display = 'none';
+            list.style.display = 'none';
+            syncDomFromState();
+            updatePreview(false);
+            showDrawerToast(`✓ เติมที่อยู่: ${picked.tambon} ${picked.amphoe} ${picked.province} ${picked.postalCode}`);
+          };
+        });
+      });
+    };
+    wireAddressSpotlight('address');
+    wireAddressSpotlight('vatAddress');
+
+    const autoSyncTimer = setInterval(() => {
+      if (!drawer.isConnected) {
+        clearInterval(autoSyncTimer);
+        return;
+      }
+      const nextKey = getDraftStorageKey();
+      if (nextKey === currentDraftKey) return;
+      currentDraftKey = nextKey;
+      exitPickMode();
+      const nextDraft = loadDraft();
+      Object.assign(state, defaultState, { detectedPhones: [], detectedVatPhones: [] }, nextDraft || {});
+      if (!Array.isArray(state.detectedPhones)) state.detectedPhones = [];
+      if (!Array.isArray(state.detectedVatPhones)) state.detectedVatPhones = [];
+      clearFieldBorders();
+      const warnEl = $d('#ihc-drw-warn');
+      if (warnEl) warnEl.style.display = 'none';
+      const rawBox = $d('#ihc-drw-raw');
+      if (rawBox) rawBox.value = '';
+      syncDomFromState();
+      updatePreview(false);
+      const hasDraftData = Boolean(nextDraft && (nextDraft.firstName || nextDraft.phone || nextDraft.address));
+      if (autoPullEnabled && !hasDraftData) {
+        scheduleAutoPull(450);
+      } else {
+        const activeName = normalizeThai(IHC.zaapi?.extractChatHeaderInfo?.()?.contactName || '').trim();
+        if (activeName) {
+          showDrawerToast(`สลับแชทเป็น: ${activeName}`);
+        }
+      }
+    }, 1200);
+
+    const prevCleanup = drawer.__ihcDragCleanup;
+    drawer.__ihcDragCleanup = () => {
+      if (typeof prevCleanup === 'function') prevCleanup();
+      clearInterval(autoSyncTimer);
+      clearTimeout(autoPullTimer);
+      exitPickMode();
+      dockBackFromPopout();
+    };
+
+    $d('#ihc-drw-parse-btn').onclick = () => {
+      applyParsedData($d('#ihc-drw-raw').value);
+    };
+
+    $d('#ihc-drw-pull-chat').onclick = () => runPullFromActiveChat(false);
+
+    // ดึงเฉพาะข้อมูลจัดส่งจากแชท (ไม่ทับส่วน VAT)
+    $d('#ihc-drw-pull-ship-only').onclick = () => {
+      syncStateFromDom();
+      const combined = IHC.zaapi?.collectRecentCustomerBubbles ? IHC.zaapi.collectRecentCustomerBubbles(6) : '';
+      const entry = !combined && IHC.zaapi?.findLatestCustomerInfoEntry ? IHC.zaapi.findLatestCustomerInfoEntry() : null;
+      const pulled = combined || entry?.text || '';
+      const parsed = pulled ? parseRawCustomerTextToForm(pulled) : null;
+      if (!parsed || (!parsed.firstName && !parsed.phone && !parsed.address)) {
+        showDrawerToast('ไม่พบข้อมูลจัดส่งในแชทนี้', true);
+        return;
+      }
+      if (parsed.shirtSize) state.shirtSize = parsed.shirtSize;
+      state.singleNameMode = Boolean(parsed.singleNameMode);
+      if (Array.isArray(parsed.detectedPhones) && parsed.detectedPhones.length > 0) {
+        state.detectedPhones = parsed.detectedPhones;
+      }
+      if (Array.isArray(parsed.detectedVatPhones) && parsed.detectedVatPhones.length > 0) {
+        state.detectedVatPhones = parsed.detectedVatPhones;
+      }
+      if (parsed.firstName) state.firstName = parsed.firstName;
+      state.lastName = parsed.lastName || '';
+      if (parsed.phone) state.phone = parsed.phone;
+      if (parsed.address) state.address = parsed.address;
+      if (parsed.mapUrl) state.mapUrl = parsed.mapUrl;
+      syncDomFromState();
+      updatePreview(true);
+      showDrawerToast('✓ ดึงเฉพาะข้อมูลจัดส่งแล้ว (ข้อมูล VAT คงเดิม)');
+    };
+
+    // ดึงเฉพาะข้อมูลใบกำกับภาษี (VAT) จากแชท (ไม่ทับส่วนจัดส่ง)
+    $d('#ihc-drw-pull-vat-only').onclick = () => {
+      syncStateFromDom();
+      const combined = IHC.zaapi?.collectRecentCustomerBubbles ? IHC.zaapi.collectRecentCustomerBubbles(8) : '';
+      const parsed = combined ? parseRawCustomerTextToForm(combined) : null;
+      if (!parsed || (!parsed.hasVat && !parsed.vatTaxId && !parsed.vatCompanyName && !parsed.vatEmail)) {
+        showDrawerToast('ไม่พบข้อมูลใบกำกับภาษี (VAT) ในแชทนี้', true);
+        return;
+      }
+      state.hasVat = true;
+      state.vatType = parsed.vatType;
+      if (Array.isArray(parsed.detectedVatPhones) && parsed.detectedVatPhones.length > 0) {
+        state.detectedVatPhones = parsed.detectedVatPhones;
+      }
+      if (parsed.vatFirstName) state.vatFirstName = parsed.vatFirstName;
+      if (parsed.vatLastName) state.vatLastName = parsed.vatLastName;
+      if (parsed.vatCompanyName) state.vatCompanyName = parsed.vatCompanyName;
+      if (parsed.vatBranch) state.vatBranch = parsed.vatBranch;
+      if (parsed.vatTaxId) state.vatTaxId = parsed.vatTaxId;
+      if (parsed.vatPhone) state.vatPhone = parsed.vatPhone;
+      if (parsed.vatEmail) state.vatEmail = parsed.vatEmail;
+      if (parsed.vatAddress) state.vatAddress = parsed.vatAddress;
+      syncDomFromState();
+      updatePreview(true);
+      showDrawerToast('✓ ดึงเฉพาะข้อมูลใบกำกับภาษี (VAT) แล้ว (ข้อมูลจัดส่งคงเดิม)');
+    };
+
+    // ปุ่มคัดลอกด่วนทีละช่อง (เบอร์ / ที่อยู่ / เลขผู้เสียภาษี 13 หลัก)
+    drawer.querySelectorAll('button[data-qcopy]').forEach(btn => {
+      btn.onclick = async () => {
+        syncStateFromDom();
+        const key = btn.dataset.qcopy;
+        let val = String(state[key] || '').trim();
+        if (key === 'phone') {
+          val = parsePhoneList(val).join(', ');
+        } else if (key === 'vatTaxId') {
+          val = val.replace(/\D/g, '');
+        }
+        if (!val) {
+          showDrawerToast('ช่องนี้ยังว่างอยู่', true);
+          return;
+        }
+        const ok = await copyToClipboard(val, drawer.ownerDocument);
+        if (ok) {
+          const orig = btn.textContent;
+          btn.textContent = '✓ แล้ว';
+          setTimeout(() => { btn.textContent = orig; }, 1200);
+          showDrawerToast(`✓ คัดลอกแล้ว: ${val.length > 36 ? val.slice(0, 36) + '…' : val}`);
+        }
+      };
+    });
+
+    // ปุ่มเติม ต./อ./จ./ปณ. อัตโนมัติจากฐานข้อมูล 7,436 ตำบล
+    drawer.querySelectorAll('button[data-enrich]').forEach(btn => {
+      btn.onclick = () => {
+        syncStateFromDom();
+        const key = btn.dataset.enrich;
+        const val = String(state[key] || '').trim();
+        if (!val || !IHC.thaiAddressDb?.enrichAddressString) {
+          showDrawerToast('กรุณากรอกที่อยู่หรือรหัสไปรษณีย์ก่อน', true);
+          return;
+        }
+        const res = IHC.thaiAddressDb.enrichAddressString(val);
+        if (res?.invalidZip) {
+          showDrawerToast('ไม่พบรหัสไปรษณีย์นี้ในระบบไปรษณีย์ไทย', true);
+          return;
+        }
+        if (res?.changed && res.enriched) {
+          state[key] = res.enriched;
+          syncDomFromState();
+          updatePreview(false);
+          showDrawerToast('✓ เติม ต./อ./จ./ปณ. อัตโนมัติแล้ว');
+        } else if (res?.candidates?.length > 1) {
+          syncDomFromState();
+          showDrawerToast(`พบ ${res.candidates.length} ตำบล — กดเลือกตำบลจากปุ่มใต้ช่องที่อยู่ได้เลย`);
+        } else {
+          showDrawerToast('ที่อยู่มีข้อมูล ต./อ./จ. ครบถ้วนแล้ว ✓');
+        }
+      };
+    });
+
+    // ปุ่มเปิดดูพิกัด Google Map ในแท็บใหม่
+    $d('#ihc-drw-open-map').onclick = () => {
+      syncStateFromDom();
+      const url = String(state.mapUrl || '').trim();
+      if (/^https?:\/\//i.test(url)) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    };
+
+    // ปุ่มส่งข้อความทวนยืนยันลูกค้า (วางลงช่องแชท Zaapi หรือคัดลอก)
+    $d('#ihc-drw-send-confirm').onclick = async () => {
+      syncStateFromDom();
+      const txt = buildCustomerConfirmText(state);
+      const inserted = insertTextIntoZaapiComposer(txt);
+      if (inserted) {
+        showDrawerToast('✓ วางข้อความทวนยืนยันลูกค้าลงช่องแชท Zaapi แล้ว');
+      } else {
+        await copyToClipboard(txt, drawer.ownerDocument);
+        showDrawerToast('✓ คัดลอกข้อความทวนยืนยันลูกค้าแล้ว (กด Ctrl+V)');
+      }
     };
 
     $d('#ihc-drw-insert').onclick = () => executeAction('insert', false);
     $d('#ihc-drw-admeta').onclick = () => executeAction('admeta', false);
     $d('#ihc-drw-copy').onclick = () => executeAction('copy', false);
     $d('#ihc-drw-clear').onclick = () => {
-      Object.assign(state, defaultState);
+      Object.assign(state, defaultState, { detectedPhones: [], detectedVatPhones: [] });
       clearDraft();
       const rawBox = $d('#ihc-drw-raw');
       if (rawBox) rawBox.value = '';
@@ -1221,6 +2376,10 @@
     removeDrawer,
     getDraftStorageKey,
     isValidThaiTaxId13,
+    hasHouseNumberInAddress,
+    checkPostalCodeProvinceMatch,
+    isVatAddressDifferent,
+    buildCustomerConfirmText,
     buildMissingInfoReply,
     extractShirtSizeFromText,
     validateFormState,

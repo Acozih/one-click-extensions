@@ -4,7 +4,8 @@ const DEFAULTS = {
   searchUrl: 'https://ihavecpu.com/product/search/{query}',
   showSearchBtn: true,
   stripBrandPrefix: true,
-  hoverOnlyBar: true
+  hoverOnlyBar: true,
+  showZaapiCaseDock: true
 };
 
 const settingsForm = document.getElementById('settingsForm');
@@ -12,6 +13,7 @@ const searchUrlInput = document.getElementById('searchUrl');
 const showSearchBtnInput = document.getElementById('showSearchBtn');
 const stripBrandPrefixInput = document.getElementById('stripBrandPrefix');
 const hoverOnlyBarInput = document.getElementById('hoverOnlyBar');
+const showZaapiCaseDockInput = document.getElementById('showZaapiCaseDock');
 const saveBtn = document.getElementById('saveBtn');
 const statusEl = document.getElementById('status');
 
@@ -60,6 +62,7 @@ function applySettingsToForm(items) {
   showSearchBtnInput.checked = Boolean(items.showSearchBtn);
   stripBrandPrefixInput.checked = Boolean(items.stripBrandPrefix);
   hoverOnlyBarInput.checked = items.hoverOnlyBar !== false;
+  showZaapiCaseDockInput.checked = items.showZaapiCaseDock !== false;
 }
 
 saveBtn.disabled = true;
@@ -96,7 +99,8 @@ settingsForm.addEventListener('submit', (event) => {
       searchUrl: url,
       showSearchBtn: showSearchBtnInput.checked,
       stripBrandPrefix: stripBrandPrefixInput.checked,
-      hoverOnlyBar: hoverOnlyBarInput.checked
+      hoverOnlyBar: hoverOnlyBarInput.checked,
+      showZaapiCaseDock: showZaapiCaseDockInput.checked
     },
     () => {
       saveBtn.disabled = false;

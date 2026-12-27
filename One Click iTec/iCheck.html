@@ -2039,6 +2039,43 @@ renderHide(); apply(); refresh();
   renderStockHistory();
   checkBridgeStatus();
   pollAutoBridge();
+
+  // เช็กอัปเดต One Click iTec จาก version.json บน GitHub (แคช 30 นาที)
+  (async function checkIcheckGithubUpdate() {
+    const LOCAL_VER = '1.1.0';
+    const CACHE_KEY = 'icheck_gh_update_cache_v1';
+    const cmp = (a, b) => {
+      const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+      const pb = String(b || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        if ((pa[i] || 0) > (pb[i] || 0)) return 1;
+        if ((pa[i] || 0) < (pb[i] || 0)) return -1;
+      }
+      return 0;
+    };
+    const showPill = (remoteVer) => {
+      if (document.getElementById('icheck-gh-update-pill')) return;
+      const pill = document.createElement('div');
+      pill.id = 'icheck-gh-update-pill';
+      pill.style.cssText = 'position:fixed;top:12px;right:14px;z-index:9999;display:inline-flex;align-items:center;gap:8px;background:#fffbeb;border:1px solid #f59e0b;color:#92400e;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,0.12);';
+      pill.innerHTML = `<span>🔔 มีอัปเดต iCheck v${remoteVer} (ของเครื่อง v${LOCAL_VER}) — รัน update.bat</span><button type="button" style="border:none;background:transparent;color:#b45309;font-size:14px;cursor:pointer;line-height:1;">×</button>`;
+      pill.querySelector('button').onclick = () => pill.remove();
+      document.body.appendChild(pill);
+    };
+    try {
+      const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (cached && cached.local === LOCAL_VER && Date.now() - (cached.ts || 0) < 30 * 60 * 1000) {
+        if (cached.remote && cmp(cached.remote, LOCAL_VER) > 0) showPill(cached.remote);
+        return;
+      }
+      const resp = await fetch('https://raw.githubusercontent.com/Acozih/one-click-extensions/main/version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const remote = data?.versions?.['One Click iTec'] || '';
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), local: LOCAL_VER, remote }));
+      if (remote && cmp(remote, LOCAL_VER) > 0) showPill(remote);
+    } catch (_) {}
+  })();
 })();
 </script>
 </body>

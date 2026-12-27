@@ -1,11 +1,13 @@
 {
   "manifest_version": 3,
   "name": "One Click VAT SHP",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "ส่งใบกำกับภาษี Shopee เข้าแชท Facebook กลุ่ม Admin x บัญชี และส่งข้อความแจ้งลูกค้าในแชท Shopee อัตโนมัติในคลิกเดียว",
   "permissions": [
     "tabs",
-    "scripting"
+    "scripting",
+    "storage",
+    "alarms"
   ],
   "host_permissions": [
     "*://www.facebook.com/*",
@@ -41,6 +43,7 @@
   },
   "action": {
     "default_title": "One Click VAT SHP",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",

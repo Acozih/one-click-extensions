@@ -1,5 +1,6 @@
 // ==================== Background Service Worker (One Click Orchestrator) ====================
 'use strict';
+importScripts('bg_update_badge.js');
 
 const ADMETA_SPEC_URL = 'https://admeta.me/admin/spec-builder-v2';
 const ADMETA_TIMEOUT_MS = 40000;

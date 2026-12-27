@@ -1,4 +1,5 @@
 'use strict';
+importScripts('bg_update_badge.js');
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message && message.type === 'CLOSE_CURRENT_TAB' && sender?.tab?.id) {

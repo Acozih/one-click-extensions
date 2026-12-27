@@ -4,6 +4,7 @@
   const DOCK_ID = 'tts-zaapi-case-dock';
   const STORAGE_POS_KEY = 'zaapiCaseDockPos';
   const STORAGE_COLLAPSED_KEY = 'zaapiCaseDockCollapsed';
+  const STORAGE_SHOW_DOCK_KEY = 'showZaapiCaseDock';
   const CASE_PICKER_URL = 'https://sites.google.com/view/ihc-case-setpc';
   const CASE_ZONES = ['ZONE D', 'ZONE C', 'ZONE A', 'ZONE B'];
   const CASE_COPY_TEXT_BY_ZONE = {
@@ -20,7 +21,14 @@
   let activePopup = null;
   let copyTimer = null;
   let isCollapsed = false;
+  let isDockEnabled = true;
   let savedPos = null;
+
+  function removeDock() {
+    closePopup();
+    const dock = document.getElementById(DOCK_ID);
+    if (dock) dock.remove();
+  }
 
   function closePopup() {
     if (activePopup) {
@@ -178,7 +186,7 @@
   }
 
   function renderDock() {
-    if (!document.body) return;
+    if (!document.body || !isDockEnabled) return;
     let dock = document.getElementById(DOCK_ID);
     if (dock) return;
 
@@ -328,24 +336,45 @@
   });
 
   function init() {
-    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-      chrome.storage.local.get([STORAGE_POS_KEY, STORAGE_COLLAPSED_KEY], (items) => {
-        if (!chrome.runtime?.lastError && items) {
-          if (
-            items[STORAGE_POS_KEY] &&
-            typeof items[STORAGE_POS_KEY].left === 'number' &&
-            typeof items[STORAGE_POS_KEY].top === 'number'
-          ) {
-            savedPos = items[STORAGE_POS_KEY];
+    const startWithStorage = () => {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        chrome.storage.local.get([STORAGE_POS_KEY, STORAGE_COLLAPSED_KEY], (items) => {
+          if (!chrome.runtime?.lastError && items) {
+            if (
+              items[STORAGE_POS_KEY] &&
+              typeof items[STORAGE_POS_KEY].left === 'number' &&
+              typeof items[STORAGE_POS_KEY].top === 'number'
+            ) {
+              savedPos = items[STORAGE_POS_KEY];
+            }
+            if (typeof items[STORAGE_COLLAPSED_KEY] === 'boolean') {
+              isCollapsed = items[STORAGE_COLLAPSED_KEY];
+            }
           }
-          if (typeof items[STORAGE_COLLAPSED_KEY] === 'boolean') {
-            isCollapsed = items[STORAGE_COLLAPSED_KEY];
-          }
-        }
+          if (isDockEnabled) renderDock();
+          else removeDock();
+        });
+      } else if (isDockEnabled) {
         renderDock();
+      }
+    };
+
+    if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+      chrome.storage.sync.get({ [STORAGE_SHOW_DOCK_KEY]: true }, (syncItems) => {
+        if (!chrome.runtime?.lastError && syncItems) {
+          isDockEnabled = syncItems[STORAGE_SHOW_DOCK_KEY] !== false;
+        }
+        startWithStorage();
+      });
+
+      chrome.storage.onChanged.addListener((changes, areaName) => {
+        if (areaName !== 'sync' || !changes[STORAGE_SHOW_DOCK_KEY]) return;
+        isDockEnabled = changes[STORAGE_SHOW_DOCK_KEY].newValue !== false;
+        if (isDockEnabled) renderDock();
+        else removeDock();
       });
     } else {
-      renderDock();
+      startWithStorage();
     }
   }
 

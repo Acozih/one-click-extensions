@@ -2,7 +2,7 @@
 (function () {
   const IHC = (window.IHC_EXT = window.IHC_EXT || {});
 
-  const EXT_VERSION = 'v3.7.2';
+  const EXT_VERSION = 'v3.16.2';
   const STORAGE_KEYS = {
     LATEST_CHAT_ORDER: 'latestChatOrder',
     PENDING_AUTO_PASTE: 'pendingChatAutoPaste',
@@ -125,14 +125,14 @@
   }
 
   // ==================== ตัวช่วยดึงและตัดเบอร์โทรศัพท์ (เน้นเลข 10 หลัก และสำรองเบอร์บ้าน 9 หลัก) ====================
-  const PHONE_TEN_DIGIT_PATTERN = '0\\d{9}|0\\d{2}[-\\s]\\d{3}[-\\s]\\d{4}|0\\d{2}[-\\s]\\d{7}|0[2-9][-\\s]\\d{4}[-\\s]\\d{4}';
-  const PHONE_NINE_DIGIT_PATTERN = '02[-\\s]\\d{3}[-\\s]\\d{4}|02\\d{7}|0[3457]\\d[-\\s]\\d{3}[-\\s]\\d{3}|0[3457]\\d{7}';
+  const PHONE_TEN_DIGIT_PATTERN = '0\\d{9}|0\\d{2}[-\\s]\\d{3}[-\\s]\\d{4}|0\\d{2}[-\\s]\\d{4}[-\\s]\\d{3}|0\\d{2}[-\\s]\\d{7}|0[2-9][-\\s]\\d{4}[-\\s]\\d{4}';
+  const PHONE_NINE_DIGIT_PATTERN = '02[-\\s]\\d{3}[-\\s]\\d{4}|02[-\\s]\\d{7}|02\\d{7}|0[3457]\\d[-\\s]\\d{3}[-\\s]\\d{3}|0[3457]\\d[-\\s]\\d{6}|0[3457]\\d{7}';
   const PHONE_CORE_PATTERN = `${PHONE_TEN_DIGIT_PATTERN}|${PHONE_NINE_DIGIT_PATTERN}`;
   const PHONE_TEN_DIGIT_REGEX = new RegExp(`(?:^|[^\\dA-Za-z-])(${PHONE_TEN_DIGIT_PATTERN})(?!\\d)`);
   const PHONE_REGEX = new RegExp(`(?:^|[^\\dA-Za-z-])(${PHONE_CORE_PATTERN})(?!\\d)`);
   const PHONE_REGEX_GLOBAL = new RegExp(`(?:^|[^\\dA-Za-z-])(${PHONE_CORE_PATTERN})(?!\\d)`, 'g');
   const PHONE_LABEL_STRIP_REGEX = new RegExp(
-    `(?:เบอร์โทรศัพท์|เบอร์โทร\\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\\.?|มือถือ|Tel\\.?|Phone)\\s*:?\\s*(?:${PHONE_CORE_PATTERN})(?!\\d)`,
+    `(?:เบอร์โทรศัพท์|เบอร์โทรติดต่อ|เบอร์โทร\\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\\.?|มือถือ|Tel\\.?|Phone)\\s*:?\\s*(?:${PHONE_CORE_PATTERN})(?!\\d)`,
     'gi'
   );
 
@@ -158,13 +158,45 @@
     return findIn(noParens) || findIn(norm.replace(/[()]/g, ' '));
   }
 
+  function extractAllPhoneNumbers(text) {
+    const norm = normalizeThai(text || '').replace(/[()]/g, ' ');
+    if (!norm) return [];
+    const results = [];
+    const seen = new Set();
+    const re = new RegExp(PHONE_REGEX_GLOBAL.source, 'g');
+    let m;
+    while ((m = re.exec(norm)) !== null) {
+      const digits = (m[1] || '').replace(/[-\s]/g, '');
+      if ((digits.length === 9 || digits.length === 10) && !seen.has(digits)) {
+        seen.add(digits);
+        results.push(digits);
+      }
+    }
+    return results;
+  }
+
+  // ดึงอีเมลแม้มักมีเว้นวรรคหลุดรอบ @ หรือ . เช่น "Suweera @th.clearpack.com"
+  function extractEmailAddress(text) {
+    const norm = normalizeThai(text || '');
+    if (!norm) return '';
+    const m = norm.match(
+      /([A-Za-z0-9._%+-]+)\s*@\s*([A-Za-z0-9-]+(?:\s*\.\s*[A-Za-z0-9-]+)*\s*\.\s*[A-Za-z]{2,})/
+    );
+    if (!m) return '';
+    const local = m[1].replace(/\s+/g, '');
+    const domain = m[2].replace(/\s+/g, '');
+    if (!local || !domain || !domain.includes('.')) return '';
+    return `${local}@${domain}`;
+  }
+
   function stripPhoneFromText(text) {
     return normalizeThai(text || '')
       .replace(PHONE_LABEL_STRIP_REGEX, ' ')
       .replace(/\bT\.\s*(?=0\d)/gi, ' ')
       .replace(PHONE_REGEX_GLOBAL, (full, p1) => full.slice(0, full.length - p1.length) + ' ')
-      .replace(/^(?:เบอร์โทรศัพท์|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|T\.|Phone)\s*[:：]?\s*$/i, '')
-      .replace(/^[,;/\s\-–—]+$/, '')
+      .replace(/\(\s*\)|\[\s*\]|\{\s*\}/g, ' ')
+      .replace(/^(?:เบอร์โทรศัพท์|เบอร์โทรติดต่อ|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|T\.|Phone)\s*[:：]?\s*$/i, '')
+      .replace(/^[,;/\s\-–—|*~^•▪▫●○]+$/, '')
       .replace(/\s{2,}/g, ' ')
       .trim();
   }
@@ -196,18 +228,22 @@
   function extractAddressParts(addrLines) {
     const cleanLines = (addrLines || [])
       .map(l => normalizeThai(l).trim())
-      .filter(l => !/^(?:เ?สื้อ|Size|ไซส์|ไซซ์)(?:\s*:|\s|$|[A-Za-z0-9])/i.test(l))
+      .filter(l => !/^(?:ครับ|ค่ะ|คะ|นะครับ|นะคะ|จ้า|ขอบคุณครับ|ขอบคุณค่ะ|ขอบคุณมากครับ|ขอบคุณมากค่ะ|ครับผม)$/i.test(l))
+      .filter(l => !/^(?:เ?สื้อ(?:\s*(?:ไซ[ซสคต]์|size))?|Size|ไซ[ซสคต]์)(?:\s*:|\s|$|[A-Za-z0-9])/i.test(l))
       .filter(l => !/^(?:5XL|4XL|3XL|2XL|XL|XS|[SML])(?:\s*(?:ครับ|ค่ะ|คะ))?$/i.test(l))
       .filter(l => !/รบกวนลูกค้าแจ้งข้อมูลจัดส่ง/i.test(l))
-      .filter(l => !/ซื้อเครื่องประกอบแจ้งไซ[ซสค]์/i.test(l))
+      .filter(l => !/ซื้อเครื่องประกอบแจ้งไซ[ซสคต]์/i.test(l))
       .filter(l => !/บ้านเลขที่\s*,\s*หมู่/i.test(l) && !/S\s*\/\s*M\s*\/\s*L\s*\/\s*XL/i.test(l))
       .filter(l => !/^\*{2}/.test(l) && !/^-+$/.test(l))
       .filter(l => !/^เลขที่จัดสเป[กค]/i.test(l) && !/^ดูรูปภาพ/i.test(l) && !/^https?:\/\//i.test(l))
-      .filter(l => !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(l))
+      .filter(l => !/^[A-Za-z0-9._%+-]+\s*@\s*[A-Za-z0-9.-]+\s*\.\s*[A-Za-z]{2,}$/.test(l))
+      .filter(l => !/^(?:เลขประจำตัวผู้เสียภาษี|หมายเลขประจำตัวผู้เสียภาษี|หมายเลขผู้เสียภาษี|เลขผู้เสียภาษี|เลขที่เสียภาษี|TAX\s*ID)\s*[:：]?\s*\d/i.test(l))
       .map(l =>
         l
+          .replace(/^[-–—•·∙●○▪▫*]\s*(?=ที่อยู่)/i, '')
           .replace(/^ที่อยู่(?:ในการจัดส่ง|จัดส่ง)?\s*[:：]?\s*/i, '')
-          .replace(/^จัดส่ง\s+/i, '')
+          .replace(/^(?:จัด)?ส่ง(?:\s+|(?=บริษัท|บจก|บมจ|หจก|ห้างหุ้นส่วน|ร้าน|\d))/i, '')
+          .replace(/^(?:(?:รหัสไปรษณีย์|ปณ\.?)\s*[:：]?\s*)?(\d{5})\s*(?:ครับ|ค่ะ|คะ|นะครับ|นะคะ|จ้า|ครับผม)$/i, '$1')
           .replace(/แขวง\s*\/\s*เขต\s*([^\s,]+)/g, 'แขวง$1 เขต$1')
           .replace(/ต\.\s*\/\s*อ\.\s*([^\s,]+)/g, 'ต.$1 อ.$1')
           .replace(/\(\s*(\d{5})\s*\)?/g, '$1')
@@ -224,13 +260,14 @@
     const postalIndex = lastPostalMatch ? lastPostalMatch.index : -1;
     const tambon = fullAddr.match(/(?:แขวง|ตำบล|(?:^|[\s,0-9])ต\.)\s*([^\s,]+)/)?.[1] || "";
     const amphoe = fullAddr.match(/(?:เขต|อำเภอ|(?:^|[\s,0-9])อ\.)\s*([^\s,]+)/)?.[1] || "";
+    const hasBangkokAdminKeyword = /(?:^|[\s,0-9])(?:แขวง|เขต)\s*[^\s,]+/.test(fullAddr);
 
     let province = "";
     const provExplicit = fullAddr.match(/(?:จังหวัด|(?:^|[\s,0-9])จ\.)\s*([^\s,\d]+)/);
     if (provExplicit) {
       const explicitVal = provExplicit[1].trim();
       province = /^(?:กรุงเทพ|กทม)/.test(explicitVal) ? 'กรุงเทพมหานคร' : explicitVal;
-    } else if (fullAddr.includes('กรุงเทพ') || fullAddr.includes('กทม')) {
+    } else if (fullAddr.includes('กรุงเทพ') || fullAddr.includes('กทม') || hasBangkokAdminKeyword) {
       province = 'กรุงเทพมหานคร';
     } else if (postalCode && postalIndex > 0) {
       const beforeZip = fullAddr
@@ -239,7 +276,10 @@
         .replace(/[\s,]+$/, '')
         .trim()
         .split(/[\s,]+/);
-      province = beforeZip[beforeZip.length - 1] || "";
+      const candidateProv = beforeZip[beforeZip.length - 1] || "";
+      if (candidateProv && !/^(?:แขวง|เขต|ตำบล|อำเภอ|ต\.|อ\.)/.test(candidateProv)) {
+        province = candidateProv;
+      }
     }
 
     let streetAddress = fullAddr;
@@ -707,6 +747,8 @@
     PHONE_REGEX,
     PHONE_REGEX_GLOBAL,
     extractPhoneNumber,
+    extractAllPhoneNumbers,
+    extractEmailAddress,
     stripPhoneFromText,
     splitThaiPersonName,
     extractAddressParts,

@@ -1,4 +1,5 @@
 'use strict';
+importScripts('bg_update_badge.js');
 
 const FB_THREAD_ID = '3934988399905257';
 const FB_CHAT_URL = `https://www.facebook.com/messages/t/${FB_THREAD_ID}`;
