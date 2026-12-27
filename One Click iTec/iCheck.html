@@ -8,21 +8,44 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link href="https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/LINESeedSansTH/LINESeedSansTH.css" rel="stylesheet">
 <style>
-/* ตัวแปรสีและธีม (สว่าง / มืด) */
-:root{--bg:#f5f5f7;--glass:rgba(255,255,255,.68);--tx:#1d1d1f;--sub:#6e6e73;--ln:rgba(0,0,0,.08);--red:#9f1d26;--red2:#d23a45;--trk:rgba(0,0,0,.08);--sh:0 8px 30px rgba(0,0,0,.07);--b1:#d9d9de;--b2:#f0c9cc;--b3:#c4c4ca}
-:root[data-theme=dark]{--bg:#09090a;--glass:rgba(44,44,48,.55);--tx:#f5f5f7;--sub:#98989d;--ln:rgba(255,255,255,.1);--trk:rgba(255,255,255,.1);--sh:0 8px 30px rgba(0,0,0,.4);--b1:#2a2a2e;--b2:#4a1519;--b3:#3a3a3f}
-@media(prefers-color-scheme:dark){:root[data-theme=auto]{--bg:#09090a;--glass:rgba(44,44,48,.55);--tx:#f5f5f7;--sub:#98989d;--ln:rgba(255,255,255,.1);--trk:rgba(255,255,255,.1);--sh:0 8px 30px rgba(0,0,0,.4);--b1:#2a2a2e;--b2:#4a1519;--b3:#3a3a3f}}
+/* ตัวแปรสีและธีม (Crimson Glass / Obsidian Pro) */
+:root{--bg:#f2f3f7;--glass:rgba(255,255,255,.82);--tx:#1d1d1f;--sub:#6e6e73;--ln:rgba(15,23,42,.075);--red:#9f1d26;--red2:#d23a45;--trk:rgba(15,23,42,.07);--sh:0 2px 6px rgba(15,23,42,.04),0 12px 28px -6px rgba(15,23,42,.065),inset 0 1px 0 rgba(255,255,255,.88);--b1:#d9d9de;--b2:#f0c9cc;--b3:#c4c4ca}
+:root[data-theme=dark]{--bg:#0b0c10;--glass:rgba(28,30,38,.72);--tx:#f5f5f7;--sub:#a1a1aa;--ln:rgba(255,255,255,.11);--trk:rgba(255,255,255,.11);--sh:0 12px 36px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);--b1:#2a2a2e;--b2:#4a1519;--b3:#3a3a3f}
+@media(prefers-color-scheme:dark){:root[data-theme=auto]{--bg:#0b0c10;--glass:rgba(28,30,38,.72);--tx:#f5f5f7;--sub:#a1a1aa;--ln:rgba(255,255,255,.11);--trk:rgba(255,255,255,.11);--sh:0 12px 36px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);--b1:#2a2a2e;--b2:#4a1519;--b3:#3a3a3f}}
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--tx);font-family:"LINE Seed Sans TH","SF Pro Display","SF Pro Text","Sukhumvit Set",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}
 
-/* พื้นหลังเบลอเคลื่อนไหว */
-.bg{position:fixed;inset:0;overflow:hidden;z-index:-1}
-.bg i{position:absolute;width:55vmax;height:55vmax;border-radius:50%;filter:blur(90px);opacity:.7;animation:fl 18s ease-in-out infinite alternate}
-.bg i:nth-child(1){background:var(--b1);top:-20vmax;left:-15vmax}
-.bg i:nth-child(2){background:var(--b2);right:-20vmax;top:20vh;animation-delay:-6s}
-.bg i:nth-child(3){background:var(--b3);bottom:-25vmax;left:10vw;animation-delay:-12s}
-@keyframes fl{to{transform:translate(8vmax,6vmax) scale(1.15)}}
+/* พื้นหลัง Soft Radial Gradient (Crimson Glass & Obsidian Pro) */
+.bg{position:fixed;inset:0;overflow:hidden;z-index:-1;background:radial-gradient(52% 38% at 10% 4%,rgba(159,29,38,.065),transparent 62%),radial-gradient(48% 42% at 90% 14%,rgba(148,163,184,.12),transparent 62%),var(--bg)}
+:root[data-theme=dark] .bg{background:radial-gradient(55% 44% at 14% 4%,rgba(220,38,38,.22),transparent 62%),radial-gradient(48% 42% at 88% 18%,rgba(99,102,241,.11),transparent 62%),var(--bg)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .bg{background:radial-gradient(55% 44% at 14% 4%,rgba(220,38,38,.22),transparent 62%),radial-gradient(48% 42% at 88% 18%,rgba(99,102,241,.11),transparent 62%),var(--bg)}}
+.bg i{display:none}
+.itec-q-wrap{position:relative;flex:1;min-width:0;display:flex;align-items:center}
+.itec-q-wrap input{width:100%;padding-right:34px!important}
+.itec-q-clr{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:21px;height:21px;border-radius:99px;border:0;background:rgba(127,127,127,.18);color:var(--sub);font:700 13px/1 inherit;cursor:pointer;display:none;align-items:center;justify-content:center;transition:.14s}
+.itec-q-clr:hover{background:rgba(127,127,127,.30);color:var(--tx)}
+.itec-q-clr.on{display:inline-flex}
+.itec-speed{display:none;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700;background:rgba(22,163,74,.13);color:#15803d}
+.itec-speed .pdot{width:7px;height:7px;border-radius:99px;background:#16a34a;box-shadow:0 0 0 0 rgba(22,163,74,.5);animation:okPulse 1.8s infinite}
+@keyframes okPulse{0%,100%{box-shadow:0 0 0 0 rgba(22,163,74,.45)}55%{box-shadow:0 0 0 6px rgba(22,163,74,0)}}
+:root[data-theme=dark] .itec-speed{color:#4ade80;background:rgba(74,222,128,.14)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .itec-speed{color:#4ade80;background:rgba(74,222,128,.14)}}
+/* Shimmer Skeleton Loading */
+@keyframes shimmerSlide{0%{background-position:-200% 0}100%{background-position:200% 0}}
+.shimmer-box{display:none;flex-direction:column;gap:8px;padding:12px;border-radius:16px;border:1px solid var(--ln);background:rgba(127,127,127,.05)}
+.shimmer-box.on{display:flex}
+.shimmer-bar{height:12px;border-radius:99px;background:linear-gradient(90deg,rgba(127,127,127,.10) 25%,rgba(127,127,127,.24) 50%,rgba(127,127,127,.10) 75%);background-size:200% 100%;animation:shimmerSlide 1.4s infinite linear}
+.shimmer-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.shimmer-tile{height:44px;border-radius:12px;background:linear-gradient(90deg,rgba(127,127,127,.08) 25%,rgba(127,127,127,.20) 50%,rgba(127,127,127,.08) 75%);background-size:200% 100%;animation:shimmerSlide 1.4s infinite linear}
+.out-wbadge{display:none;align-items:center;gap:4px;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;background:rgba(22,163,74,.14);color:#15803d}
+.out-wbadge.warn{background:rgba(245,158,11,.16);color:#b45309}
+:root[data-theme=dark] .out-wbadge{color:#4ade80}
+:root[data-theme=dark] .out-wbadge.warn{color:#fbbf24}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .out-wbadge{color:#4ade80}:root[data-theme=auto] .out-wbadge.warn{color:#fbbf24}}
+.itec-info-grid .kv{border-radius:14px;box-shadow:0 2px 8px rgba(15,23,42,.04);transition:transform .14s ease,border-color .14s ease,box-shadow .14s ease}
+.itec-info-grid .kv:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(15,23,42,.08)}
+.itec-info-grid .kv.kv-price b{color:var(--red2)}
 
 /* โครงสร้างหลัก */
 main{max-width:560px;margin:0 auto;padding:28px 16px 120px}
@@ -86,63 +109,111 @@ select option{background:var(--bg);color:var(--tx)}
 .seg button{border:0;background:none;color:var(--tx);padding:6px 10px;border-radius:8px;font:13px inherit;font-family:inherit;cursor:pointer}
 .seg button.on{background:var(--glass);box-shadow:0 1px 4px rgba(0,0,0,.2);font-weight:600}
 
-/* แดชบอร์ด */
-.dbh{padding:6px 4px 14px}.dbh h1{margin:0}.dbh p{margin:2px 0 0;color:var(--sub);font-size:14px}
-.dbh .brand{display:inline-block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--red2);font-weight:700}
-.dbt{margin:0 0 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-start}
-.ftabs{display:flex;gap:6px;background:var(--trk);padding:4px;border-radius:99px;margin-bottom:14px;width:fit-content;max-width:100%;overflow-x:auto}
+/* แดชบอร์ด (Apple Compact Hero Header) */
+.db-hero{display:flex;flex-direction:column;gap:12px;padding:4px 4px 16px;margin-bottom:14px;border-bottom:1px solid var(--ln)}
+.db-hero-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dbh{padding:0}.dbh h1{margin:2px 0 0;line-height:1.15}.dbh p{margin:4px 0 0;color:var(--sub);font-size:13.5px}
+.dbh .brand{display:inline-block;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--red2);font-weight:800}
+.dbh .bill-meta-pill{display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:2px 10px;border-radius:99px;background:rgba(127,127,127,.10);color:var(--tx);font-size:12px;font-weight:600;vertical-align:middle}
+.dbt-seg{display:inline-flex;padding:3px;border-radius:99px;background:var(--trk);gap:2px}
+.dbt-seg button{border:0;background:none;color:var(--sub);padding:5px 11px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer;transition:.16s}
+.dbt-seg button.on{background:#fff;color:#1d1d1f;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+:root[data-theme=dark] .dbt-seg button.on{background:rgba(255,255,255,.16);color:#fff}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .dbt-seg button.on{background:rgba(255,255,255,.16);color:#fff}}
+.dbt-save-grp{display:inline-flex;align-items:center;gap:4px;padding:3px;border-radius:99px;background:var(--trk)}
+.dbt-save-grp button{border:0;background:none;color:var(--tx);padding:5px 10px;border-radius:99px;font:600 11.5px inherit;font-family:inherit;cursor:pointer;transition:.14s}
+.dbt-save-grp button:hover{background:var(--glass)}
+.db-subbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.ftabs{display:flex;gap:4px;background:var(--trk);padding:4px;border-radius:99px;margin-bottom:0;width:fit-content;max-width:100%;overflow-x:auto}
 .ftabs button{border:0;background:none;color:var(--sub);padding:6px 14px;border-radius:99px;font:600 12.5px inherit;font-family:inherit;cursor:pointer;white-space:nowrap;transition:.2s}
-.ftabs button.on{background:var(--glass);color:var(--tx);box-shadow:0 2px 8px rgba(0,0,0,.12)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
-.stat{background:var(--glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--ln);border-radius:18px;padding:12px;text-align:center;box-shadow:var(--sh)}
-.stat b{display:block;font-size:28px;letter-spacing:-.02em}.stat span{font-size:12px;color:var(--sub)}
-
-/* การ์ดสินค้าและกราฟวงกลม */
-.card{background:var(--glass);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid var(--ln);border-radius:20px;padding:14px 14px 12px;margin-bottom:10px;box-shadow:var(--sh);opacity:0;animation:up .6s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:var(--d);transition:border-color .2s}
-.card.exp{opacity:.72;filter:grayscale(.65);animation-name:upExp}
-.rw{display:flex;gap:14px;align-items:center}
-.ring{position:relative;width:88px;height:88px;flex:none}
+.ftabs button.on{background:#fff;color:#1d1d1f;box-shadow:0 2px 8px rgba(0,0,0,.10)}
+:root[data-theme=dark] .ftabs button.on{background:rgba(255,255,255,.16);color:#fff}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .ftabs button.on{background:rgba(255,255,255,.16);color:#fff}}
+/* การ์ดสินค้าแบบ 1 — Apple Watch Activity Ring (96px) + 3-Layer Apple Depth Shadow + VisionOS Hover Sheen */
+.card{position:relative;overflow:hidden;display:flex;align-items:center;gap:20px;background:#ffffff;border:1px solid rgba(15,23,42,.065);border-radius:24px;padding:20px 22px;margin-bottom:14px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 20px -2px rgba(15,23,42,.06),0 20px 42px -12px rgba(15,23,42,.09),inset 0 1px 0 rgba(255,255,255,.95);opacity:0;animation:up .5s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:var(--d);transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s ease,border-color .22s ease}
+.card::after{content:"";position:absolute;inset:0;background:radial-gradient(360px circle at var(--mx,50%) var(--my,50%),rgba(15,23,42,.032),transparent 65%);opacity:0;transition:opacity .24s ease;pointer-events:none}
+.card:hover{transform:translateY(-3px);border-color:rgba(15,23,42,.11);box-shadow:0 2px 4px rgba(15,23,42,.05),0 14px 30px -4px rgba(15,23,42,.09),0 28px 54px -14px rgba(15,23,42,.13),inset 0 1px 0 rgba(255,255,255,1)}
+.card:hover::after{opacity:1}
+:root[data-theme=dark] .card::after{background:radial-gradient(360px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.045),transparent 65%)}
+:root[data-theme=dark] .card{background:var(--glass);border-color:rgba(255,255,255,.10);box-shadow:0 2px 6px rgba(0,0,0,.35),0 14px 32px -4px rgba(0,0,0,.52),0 26px 52px -12px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.09)}
+:root[data-theme=dark] .card:hover{border-color:rgba(255,255,255,.18);box-shadow:0 4px 10px rgba(0,0,0,.45),0 20px 42px -6px rgba(0,0,0,.64),0 34px 64px -14px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.14)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .card{background:var(--glass);border-color:rgba(255,255,255,.10);box-shadow:0 2px 6px rgba(0,0,0,.35),0 14px 32px -4px rgba(0,0,0,.52),0 26px 52px -12px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.09)}}
+.card.exp{opacity:.68;filter:grayscale(.65);animation-name:upExp}
+.ring{position:relative;width:96px;height:96px;flex:none}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
 .ring circle{fill:none;stroke-width:8}
 .ring .tr{stroke:var(--trk)}
-.ring .p{stroke-linecap:round;stroke-dasharray:213.6;stroke-dashoffset:213.6;filter:drop-shadow(0 0 4px rgba(127,127,127,.4));transition:stroke-dashoffset 1.6s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d)}
+.ring .p{stroke-linecap:round;stroke-dasharray:257.6;stroke-dashoffset:257.6;filter:drop-shadow(0 2px 6px rgba(0,0,0,.12));transition:stroke-dashoffset 1.25s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d)}
 .go .ring .p{stroke-dashoffset:var(--o)}
-.ct{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
-.ct b{font-size:21px;letter-spacing:-.02em}.ct i{font-style:normal;font-size:11px;color:var(--sub)}
-.lt .ring svg{animation:spin 7s linear infinite}
-.low .ring .p{animation:pl 1.6s ease-in-out infinite 2s}
-.inf{flex:1;min-width:0}
+.ct{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
+.ct b{font-size:23px;font-weight:800;letter-spacing:-.03em;color:var(--tx)}.ct i{font-style:normal;font-size:10px;font-weight:500;color:var(--sub);margin-top:3px}
+.lt .ring svg{animation:spin 10s linear infinite}
+.low .ring .p{animation:pl 1.8s ease-in-out infinite 2s}
+.inf{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
 
-.card .t{display:flex;gap:8px;align-items:flex-start}
-.card .n{flex:none;height:24px;padding:0 7px;border-radius:8px;background:linear-gradient(135deg,#3a3a3c,#000);color:#fff;font-size:11.5px;display:inline-flex;align-items:center;gap:4px;font-weight:600}
-.card .n svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.card .nm{font-size:13.5px;font-weight:600;line-height:1.4;flex:1;word-break:break-word}
-.card .sn{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);margin:5px 0 0;padding:3px 8px;border-radius:8px;background:rgba(127,127,127,.08);cursor:pointer;transition:.15s;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.card .sn:hover{background:rgba(127,127,127,.16);color:var(--tx)}
+.card-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
+.card .n{flex:none;height:22px;padding:0 8px;border-radius:7px;background:rgba(127,127,127,.10);color:var(--sub);font-size:11px;display:inline-flex;align-items:center;gap:4px;font-weight:700;letter-spacing:.01em}
+.card .n svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.card .nm{font-size:14.5px;font-weight:700;letter-spacing:-.015em;line-height:1.38;color:var(--tx);word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .sn{display:inline-flex;align-items:center;gap:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--sub);padding:2px 7px;border-radius:7px;background:transparent;cursor:pointer;transition:.15s;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .sn:hover{background:rgba(127,127,127,.11);color:var(--tx)}
+.card .sn.copied{background:rgba(22,163,74,.14)!important;color:#15803d!important;font-weight:700}
+:root[data-theme=dark] .card .sn.copied{color:#4ade80!important}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .card .sn.copied{color:#4ade80!important}}
 .card .sn:active{transform:scale(.96)}
-.card .sn svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;flex:none}
-.tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
-.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--red),var(--red2));padding:3px 10px;border-radius:99px;cursor:pointer;border:0;font-family:inherit;transition:transform .15s}
-.tag:active{transform:scale(.95)}
-.tag.edit-hint svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2.2;opacity:.85}
-.tag.unset{background:rgba(127,127,127,.22);color:var(--tx)}
-.card.exp .tag{background:linear-gradient(135deg,#27272a,#52525b);color:#fff}
-:root[data-theme=dark] .card.exp .tag{background:linear-gradient(135deg,#52525b,#71717a)}
-@media(prefers-color-scheme:dark){:root[data-theme=auto] .card.exp .tag{background:linear-gradient(135deg,#52525b,#71717a)}}
-.ubadge{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px}
-.ubadge.warn{background:rgba(245,158,11,.16);color:#d97706;border:1px solid rgba(245,158,11,.35)}
-.ubadge.dead{background:rgba(127,127,127,.16);color:var(--sub);border:1px solid var(--ln)}
-.dts{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-top:8px}.dts b{color:var(--tx);display:block;font-size:13px}.dts div:last-child{text-align:right}
-.left{font-size:12px;color:var(--red2);font-weight:600;margin-top:6px;text-align:left}
+.card .sn svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2;flex:none;opacity:.7}
+/* 2H — Apple Watch Complications (2 กล่องข้อมูลย่อย) */
+.comp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.comp-box{border-radius:13px;background:#f5f6f9;padding:8px 11px;display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;border:1px solid rgba(15,23,42,.04)}
+:root[data-theme=dark] .comp-box{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.07)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .comp-box{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.07)}}
+.comp-txt{min-width:0;display:flex;flex-direction:column;gap:2px}
+.comp-lbl{font-size:10px;font-weight:500;color:var(--sub);line-height:1.15}
+.left{font-size:12px;font-weight:700;color:var(--tx);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.left.warn-tx{color:#c2410c}
+:root[data-theme=dark] .left.warn-tx{color:#fb923c}
 .left.note{color:var(--sub);font-weight:500;font-size:11.5px}
+.dts-inline{font-size:12px;font-weight:700;color:var(--tx);line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:800;color:var(--tx);background:#ffffff;border:1px solid rgba(15,23,42,.08);padding:3px 8px;border-radius:8px;cursor:pointer;font-family:inherit;transition:background .15s,border-color .15s,transform .15s;white-space:nowrap;flex-shrink:0;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+:root[data-theme=dark] .tag{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.12)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .tag{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.12)}}
+.tag:hover{background:rgba(159,29,38,.09);border-color:rgba(159,29,38,.28);color:var(--red2)}
+.tag:active{transform:scale(.95)}
+.tag.edit-hint svg{width:9.5px;height:9.5px;stroke:currentColor;fill:none;stroke-width:2.1;opacity:.55}
+.tag.unset{color:var(--sub)}
+.card.exp .tag{color:var(--sub)}
+.ubadge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px}
+.ubadge.warn{background:rgba(245,158,11,.15);color:#b45309}
+.ubadge.dead{background:rgba(127,127,127,.15);color:var(--sub)}
+/* ตัวเลือกสไตล์การ์ด 2 แบบ (N2 หลัก, X8 รอง) */
+/* N2: Concentric Dynamic Capsule */
+.card.st-n2{border-radius:58px;padding:14px 36px 14px 14px;gap:18px}
+.card.st-n2 .n2-well{border-radius:99px;padding:6px;background:rgba(127,127,127,.07);flex:none}
+.card.st-n2 .ring{width:90px;height:90px}
+.card.st-n2 .n2-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+
+/* X8: Apple Calendar Expiry Block */
+.card.st-x8{gap:16px;padding:18px 20px}
+.card.st-x8 .cal-box{width:78px;flex:none;border-radius:16px;overflow:hidden;border:1px solid var(--ln);text-align:center;background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.05)}
+:root[data-theme=dark] .card.st-x8 .cal-box{background:rgba(255,255,255,.06)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .card.st-x8 .cal-box{background:rgba(255,255,255,.06)}}
+.card.st-x8 .cal-hd{padding:4px 2px;font-size:10px;font-weight:800;letter-spacing:.08em;color:#fff}
+.card.st-x8 .cal-bd{padding:7px 4px 8px}
+.card.st-x8 .cal-day{font-size:24px;font-weight:900;line-height:1;color:var(--tx)}
+.card.st-x8 .cal-sub{font-size:9px;font-weight:600;color:var(--sub);margin-top:3px}
+.card.st-x8 .ring{width:76px;height:76px}
+.card.st-x8 .ct b{font-size:18px}
 .plain{font-size:13.5px;color:var(--sub);padding:28px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
 .plain-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 
 /* เมนูนำทาง (Dock) */
 .dock{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(400px,92vw);display:flex;background:var(--glass);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);border:1px solid var(--ln);border-radius:30px;padding:6px;box-shadow:0 12px 40px rgba(0,0,0,.18);z-index:5}
-.dock button{flex:1;border:0;background:none;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border-radius:24px;font:11px inherit;font-family:inherit;cursor:pointer;transition:.3s}
+.dock button{position:relative;flex:1;border:0;background:none;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border-radius:24px;font:11px inherit;font-family:inherit;cursor:pointer;transition:.3s}
 .dock svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.dock button.on{color:#fff;background:linear-gradient(135deg,#2c2c2e,var(--red))}
+.dock button.on{color:#fff;background:linear-gradient(135deg,#2c2c2e,var(--red));box-shadow:0 4px 16px rgba(159,29,38,.38)}
+.dock-badge{display:none;position:absolute;top:4px;right:calc(50% - 24px);min-width:17px;height:17px;padding:0 5px;border-radius:99px;background:var(--red2);color:#fff;font-size:10px;font-weight:800;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.dock-badge.on{display:inline-flex}
+.dock button.on .dock-badge{background:#fff;color:var(--red)}
 
 /* แจ้งเตือน Toast & Modal พรีวิวรูป */
 #toast{position:fixed;top:20px;left:50%;transform:translate(-50%,-80px);background:#000;color:#fff;padding:10px 20px;border-radius:99px;font-size:14px;transition:.4s cubic-bezier(.3,1.4,.5,1);z-index:20}
@@ -274,6 +345,7 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
   .manual-grid{grid-template-columns:1.4fr 1fr}
   #src{min-height:190px;height:190px}#src2{height:190px}#out{height:300px}
   .tgs .tg{flex:1 1 calc(20% - 8px);min-width:135px}
+  .db-hero{flex-direction:row;align-items:flex-end;justify-content:space-between}
   .db-tools{grid-template-columns:1fr 1fr;align-items:start}
   .db-tools .fold.open{grid-column:1/-1}
   .stats{grid-template-columns:repeat(3,minmax(0,1fr));max-width:720px}
@@ -283,7 +355,6 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
   #list .card{margin:0}
   #p-st.on{max-width:680px}
 }
-@media(min-width:1500px){#list{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -297,12 +368,17 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
       <div class="hd" style="margin-bottom:0">
         <b>ดึงบิลจาก iTec (Sell Bill View)</b>
         <div class="hd-acts">
+          <span id="itecSpeedBadge" class="itec-speed"></span>
           <span id="itecStatusPill" class="itec-pill">กำลังตรวจสอบการเชื่อมต่อ…</span>
+          <button id="itecForceRefreshBtn" class="btn sm sec" type="button" title="ดึงบิลสดจาก iTec ใหม่ทันที (ข้ามแคช 2 นาที)">↻ ดึงสด</button>
           <button id="itecRefreshBtn" class="btn sm sec" type="button">รีเฟรชสถานะ</button>
         </div>
       </div>
       <div class="itec-row">
-        <input id="itecQuery" type="text" placeholder="พิมพ์หรือวาง ชื่อลูกค้า / เบอร์มือถือ / เลขคำสั่งซื้อ Shopee, Lazada, TikTok…" autocomplete="off">
+        <div class="itec-q-wrap">
+          <input id="itecQuery" type="text" placeholder="พิมพ์หรือวาง ชื่อลูกค้า / เบอร์มือถือ / เลขคำสั่งซื้อ Shopee, Lazada, TikTok…" autocomplete="off">
+          <button id="itecClearQueryBtn" class="itec-q-clr" type="button" title="ล้างช่องค้นหา (Esc)">×</button>
+        </div>
         <button id="itecFetchBillBtn" class="btn sm" type="button">ดึงบิลจาก iTec</button>
       </div>
       <div class="itec-opts">
@@ -313,8 +389,18 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
           <button type="button" class="itec-chip" data-br="21">คลังกรุงเทพ (21)</button>
         </div>
       </div>
+      <div id="itecShimmer" class="shimmer-box" aria-hidden="true">
+        <div class="shimmer-bar" style="width:55%"></div>
+        <div class="shimmer-grid">
+          <div class="shimmer-tile"></div>
+          <div class="shimmer-tile"></div>
+          <div class="shimmer-tile"></div>
+          <div class="shimmer-tile"></div>
+        </div>
+      </div>
       <div id="itecBillsBox" class="itec-chips" style="display:none"></div>
       <div id="itecBillInfoBox" class="itec-info-box"></div>
+      <div id="itecClaimsBox" class="itec-info-box" style="display:none"></div>
       <div id="itecHistoryBox" class="itec-chips" style="display:none"></div>
       <div class="itec-meta">
         <span id="itecResultNote">รองรับหน้า "Sell Bill View" — กด <b>F9</b> หลังคัดลอกชื่อ/เบอร์/เลขคำสั่งซื้อ เพื่อดึงบิลทันที</span>
@@ -326,8 +412,13 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
     </div>
     <div class="glass">
       <div class="hd">
-        <b>ข้อความที่จัดเรียงแล้ว</b>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <b>ข้อความที่จัดเรียงแล้ว</b>
+          <span id="outWarrantyBadge" class="out-wbadge"></span>
+        </div>
         <div class="hd-acts">
+          <button id="goDashBtn" class="btn sm sec" type="button" title="เปิดหน้าแดชบอร์ดประกัน">ดูแดชบอร์ด ↗</button>
+          <button id="cpSnAll" class="btn sm sec" type="button" title="คัดลอกเฉพาะชื่อสินค้า + S/N ทุกชิ้น">คัดลอก S/N</button>
           <button id="modeBtn" class="btn sm sec">คัดลอกรายชิ้น</button>
           <button id="cpPc" class="btn sm sec">คัดลอกเฉพาะคอมประกอบ</button>
           <button id="cp" class="btn sm">คัดลอกทั้งหมด</button>
@@ -400,14 +491,34 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
 
   <!-- หน้า 2: แดชบอร์ด -->
   <section id="p-db" class="page">
-    <div id="dbh" class="dbh"></div>
-    <div class="dbt">
-      <button id="img" class="btn">บันทึกภาพ (ความละเอียดสูงสุด)</button>
-      <button id="imgMed" class="btn sec">ความละเอียดกลาง</button>
-      <button id="imgLow" class="btn sec">ความละเอียดต่ำ</button>
+    <div class="db-hero">
+      <div id="dbh" class="dbh"></div>
+      <div class="db-hero-acts">
+        <div id="exportTplPills" class="dbt-seg" title="สไตล์ภาพส่งลูกค้า">
+          <button type="button" class="on" data-tpl="classic">Classic</button>
+          <button type="button" data-tpl="carbon">Carbon</button>
+        </div>
+        <div class="dbt-save-grp" title="บันทึกไฟล์ภาพ">
+          <button id="img" type="button">บันทึก HD</button>
+          <button id="imgMed" type="button">กลาง</button>
+          <button id="imgLow" type="button">ต่ำ</button>
+        </div>
+        <button id="cpImg" class="btn sm" type="button" title="คัดลอกรูปแดชบอร์ดลงคลิปบอร์ด แล้วกด Ctrl+V วางลงแชท Zaapi ได้เลย">คัดลอกรูป (Ctrl+V)</button>
+      </div>
     </div>
-    <div class="stats" id="stats"></div>
-    <div id="dbTools" class="db-tools">
+    <div class="db-subbar">
+      <div class="ftabs" id="ftabs">
+        <button data-f="all" class="on">ทั้งหมด</button>
+        <button data-f="low">ใกล้หมด / หมดประกัน</button>
+        <button data-f="lt">Lifetime (LT)</button>
+      </div>
+      <div id="cardStylePills" class="dbt-seg" title="เปลี่ยนดีไซน์การ์ด (ใช้ทั้งหน้าแดชบอร์ดและภาพส่งลูกค้า)">
+        <button type="button" class="on" data-cs="n2">N2 แคปซูล</button>
+        <button type="button" data-cs="x8">X8 ปฏิทิน</button>
+      </div>
+    </div>
+    <div id="list"></div>
+    <div id="dbTools" class="db-tools" style="margin-top:18px">
       <div id="addBox" class="glass fold">
         <button type="button" class="fold-hd" aria-expanded="false">
           <span class="fl"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>เพิ่มสินค้าเอง</span></span>
@@ -447,12 +558,6 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
         </div>
       </div>
     </div>
-    <div class="ftabs" id="ftabs">
-      <button data-f="all" class="on">ทั้งหมด</button>
-      <button data-f="low">ใกล้หมด / หมดประกัน</button>
-      <button data-f="lt">Lifetime (LT)</button>
-    </div>
-    <div id="list"></div>
   </section>
 
   <!-- หน้า 3: ตั้งค่า -->
@@ -460,7 +565,7 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
     <h1>ตั้งค่า</h1>
     <div class="glass">
       <div class="row"><span>ธีม</span>
-        <div class="seg" id="theme"><button data-v="auto">อัตโนมัติ</button><button data-v="light">สว่าง</button><button data-v="dark">มืด</button></div>
+        <div class="seg" id="theme"><button data-v="auto">อัตโนมัติ</button><button data-v="light">Crimson Glass</button><button data-v="dark">Obsidian Pro</button></div>
       </div>
       <div class="row"><span>ชื่อร้าน (แสดงบนกราฟฟิก)</span><input id="shop" type="text"></div>
       <div class="row"><span>วันเริ่มประกัน (ว่าง = อ่านจากข้อความ)</span><input id="start" type="date"></div>
@@ -489,7 +594,7 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
 <nav class="dock">
   <button data-p="p-in" class="on"><svg viewBox="0 0 24 24"><path d="M8 4h8l4 4v12H4V4h4zM8 12h8M8 16h5"/></svg><span>ดึงบิล</span></button>
   <button data-p="p-stock"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg><span>เช็กสต็อก</span></button>
-  <button data-p="p-db"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>แดชบอร์ด</span></button>
+  <button data-p="p-db"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>แดชบอร์ด</span><span id="dockDbBadge" class="dock-badge"></span></button>
   <button data-p="p-st"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><span>ตั้งค่า</span></button>
 </nav>
 
@@ -539,9 +644,9 @@ const $ = s => document.querySelector(s);
 
 // ค่าเริ่มต้นทั้งหมด (ตั้งธีมสว่างและปิดแอนิเมชันไว้เป็นค่าเริ่มต้นทุกครั้งที่เปิดครั้งแรก)
 const DEF = {
-  theme: 'light', be: false, anim: false, shop: 'iHAVECPU', start: '',
+  theme: 'light', exportTpl: 'classic', cardStyle: 'n2', be: false, anim: false, shop: 'iHAVECPU', start: '',
   num: true, sn: true, nos: true, warr: true, dt: false,
-  dbBrand: true, dbStats: true, dbAddBox: true, dbHideBox: true, dbFilter: true, dbSn: true, dbSum: true,
+  dbBrand: true, dbBillMeta: true, dbStats: true, dbAddBox: true, dbHideBox: true, dbFilter: true, dbSn: true, dbSum: true,
   dbCheckDate: true, dbSumNote: true,
   src: '', src2: '', hide: ['USB WIFI'], overrides: {}, manualItems: []
 };
@@ -588,6 +693,29 @@ function getCatIcon(cat) {
   if (cat === 'SSD' || cat === 'HDD') return CAT_ICON['M.2'];
   if (/COOLER|COOLING/.test(cat)) return CAT_ICON.HEATSINK;
   return CAT_ICON.DEFAULT;
+}
+
+const CAT_PASTEL = {
+  CPU: { bg: 'rgba(37,99,235,.11)', tx: '#2563eb', txD: '#60a5fa', lbl: 'CPU' },
+  MAINBOARD: { bg: 'rgba(79,70,229,.11)', tx: '#4f46e5', txD: '#818cf8', lbl: 'MB' },
+  'VGA CARD': { bg: 'rgba(124,58,237,.11)', tx: '#7c3aed', txD: '#c084fc', lbl: 'VGA' },
+  VGA: { bg: 'rgba(124,58,237,.11)', tx: '#7c3aed', txD: '#c084fc', lbl: 'VGA' },
+  RAM: { bg: 'rgba(217,119,6,.12)', tx: '#b45309', txD: '#fbbf24', lbl: 'RAM' },
+  'M.2': { bg: 'rgba(8,145,178,.11)', tx: '#0e7490', txD: '#22d3ee', lbl: 'M.2' },
+  SSD: { bg: 'rgba(8,145,178,.11)', tx: '#0e7490', txD: '#22d3ee', lbl: 'SSD' },
+  HDD: { bg: 'rgba(8,145,178,.11)', tx: '#0e7490', txD: '#22d3ee', lbl: 'HDD' },
+  PSU: { bg: 'rgba(220,38,38,.11)', tx: '#b91c1c', txD: '#f87171', lbl: 'PSU' },
+  CASE: { bg: 'rgba(100,116,139,.13)', tx: '#475569', txD: '#cbd5e1', lbl: 'CASE' },
+  HEATSINK: { bg: 'rgba(2,132,199,.11)', tx: '#0369a1', txD: '#38bdf8', lbl: 'COOLER' },
+  NETWORK: { bg: 'rgba(13,148,136,.11)', tx: '#0f766e', txD: '#2dd4bf', lbl: 'NET' }
+};
+
+function getCatPastel(cat, dark) {
+  let c = CAT_PASTEL[cat];
+  if (!c && /COOLER|COOLING/.test(cat || '')) c = CAT_PASTEL.HEATSINK;
+  if (!c && /MONITOR/.test(cat || '')) c = { bg: 'rgba(5,150,105,.11)', tx: '#047857', txD: '#34d399', lbl: 'MON' };
+  if (!c) c = { bg: 'rgba(127,127,127,.12)', tx: '#52525b', txD: '#d4d4d8', lbl: '' };
+  return { style: 'background:' + c.bg + ';color:' + (dark ? c.txD : c.tx), lbl: c.lbl };
 }
 
 // ตรวจจับหมวดหมู่สินค้าอัตโนมัติสำหรับรายการที่เพิ่มเอง
@@ -841,18 +969,22 @@ function openEdit(it) {
 // แสดงผลหน้าแดชบอร์ด
 function renderDash() {
   const W = D.items.filter(i => (i.w || isPcPart(i) || i.manual) && !S.hide.some(k => i.name.toLowerCase().includes(k.toLowerCase())));
-  const hasW = W.filter(i => i.w).length;
-  const LT = W.filter(i => i.w && i.w.lt).length;
+  const now = new Date();
 
-  $('#dbh').innerHTML = (S.dbBrand ? '<span class="brand">' + esc(S.shop) + '</span>' : '') +
-    '<h1>การรับประกันสินค้า</h1><p>' + (D.start ? 'เริ่มประกันวันที่ ' + fmt(D.start) : 'ยังไม่มีข้อมูล') + '</p>';
-
-  $('#stats').style.display = S.dbStats ? '' : 'none';
-  if (S.dbStats) {
-    $('#stats').innerHTML = [['มีประกัน', hasW], ['ประกันตามระยะเวลา', hasW - LT], ['Lifetime', LT]]
-      .map(x => '<div class="stat"><b>0</b><span>' + x[0] + '</span></div>').join('');
-    document.querySelectorAll('.stat b').forEach((b, i) => count(b, [hasW, hasW - LT, LT][i]));
+  // อัปเดต Badge จำนวนสินค้าบนปุ่ม Dock แดชบอร์ด
+  const dockBadge = $('#dockDbBadge');
+  if (dockBadge) {
+    dockBadge.textContent = W.length > 0 ? String(W.length) : '';
+    dockBadge.classList.toggle('on', W.length > 0);
   }
+
+  const meta = window.__icheckBillMeta || null;
+  const metaParts = [];
+  if (meta?.customer) metaParts.push(meta.customer);
+  if (meta?.docNo) metaParts.push('บิล #' + meta.docNo);
+  const metaPillHtml = metaParts.length ? ('<span class="bill-meta-pill">' + esc(metaParts.join(' • ')) + '</span>') : '';
+  $('#dbh').innerHTML = (S.dbBrand ? '<span class="brand">' + esc(S.shop) + '</span>' : '') +
+    '<h1>การรับประกันสินค้า</h1><p>' + (D.start ? 'เริ่มประกันวันที่ ' + fmt(D.start) + ' • ' + W.length + ' รายการ' : 'ยังไม่มีข้อมูล') + metaPillHtml + '</p>';
 
   $('#addBox').style.display = S.dbAddBox ? '' : 'none';
   $('#hideBox').style.display = S.dbHideBox ? '' : 'none';
@@ -863,7 +995,6 @@ function renderDash() {
   const activeFilter = S.dbFilter ? curFilter : 'all';
   const dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
 
-  const now = new Date();
   let h = '', k = 0;
   D.items.forEach((it, i) => {
     if (!W.includes(it)) return;
@@ -884,26 +1015,59 @@ function renderDash() {
       p = span > 0 ? Math.max(2, Math.min(100, (it.end - now) / span * 100)) : 0;
     }
     const pct = !it.w ? 0 : isLt ? 100 : isExp ? 0 : Math.round(p);
-    const off = (213.6 * (1 - (pct ? p : 0) / 100)).toFixed(1);
+    const off = (257.6 * (1 - (pct ? p : 0) / 100)).toFixed(1);
     const col = pctColor(pct, dark);
-    const c0 = col.c0, c1 = col.c1, cTx = col.tx;
+    const c0 = col.c0;
+    const c1 = col.c1;
     const iconSvg = getCatIcon(it.cat);
-
-    let urgencyHtml = '';
-    if (isExp) urgencyHtml = '<span class="ubadge dead">หมดประกันแล้ว</span>';
-    else if (isUrgent) urgencyHtml = '<span class="ubadge warn">⚠️ ใกล้หมดประกัน</span>';
+    const pastel = getCatPastel(it.cat, dark);
+    const VALID_CS = ['n2', 'x8'];
+    const cs = VALID_CS.includes(S.cardStyle) ? S.cardStyle : 'n2';
+    const leftFull = it.end ? left(it.end) : isLt ? 'Lifetime' : 'ยังไม่กำหนด';
+    const leftShort = it.end
+      ? left(it.end).replace(/^เหลือ\s+/, '')
+      : isLt
+        ? 'Lifetime'
+        : 'ยังไม่กำหนด';
+    const leftColor = !it.w || isExp ? 'var(--sub)' : col.tx;
+    const leftHtml = '<div class="left' + (!it.w ? ' note' : '') + '" style="color:' + leftColor + '" title="' + esc(leftFull) + '">' + esc(leftShort) + '</div>';
+    const leftFullHtml = '<div class="left' + (!it.w ? ' note' : '') + '" style="color:' + leftColor + '" title="' + esc(leftFull) + '">' + esc(leftFull) + '</div>';
+    const dateBoxLbl = isLt ? 'เริ่มประกัน' : 'หมดประกัน';
+    const dateBoxVal = !it.w ? '-' : isLt ? (D.start ? fmt(D.start) : '-') : (it.end ? fmt(it.end) : '-');
+    const catText = pastel.lbl ? (pastel.lbl + ' #' + (i + 1)) : ('#' + (i + 1));
 
     const tagHtml = it.w
-      ? '<button class="tag edit-hint" data-idx="' + i + '" title="แตะเพื่อแก้ไขระยะประกัน"><span>ประกัน ' + esc(it.w.label) + '</span><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>'
-      : '<button class="tag edit-hint unset" data-idx="' + i + '" title="แตะเพื่อกำหนดระยะประกัน"><span>ตั้งค่าประกัน</span><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>';
+      ? '<button class="tag edit-hint" data-idx="' + i + '" title="แตะเพื่อแก้ไขระยะประกัน"><span>' + (isLt ? 'LT' : esc(it.w.label)) + '</span><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>'
+      : '<button class="tag edit-hint unset" data-idx="' + i + '" title="แตะเพื่อกำหนดระยะประกัน"><span>ตั้งค่า</span><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>';
 
-    h += '<div class="card' + (isLt ? ' lt' : '') + (isExp ? ' exp' : '') + (it.w && pct < 20 && !isExp ? ' low' : '') + '" style="--d:' + d + ';--o:' + off + '"><div class="rw"><div class="ring"><svg viewBox="0 0 84 84"><defs><linearGradient id="g' + i + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c0 + '"/><stop offset="1" stop-color="' + c1 + '"/></linearGradient></defs><circle class="tr" cx="42" cy="42" r="34"/><circle class="p" style="stroke:url(#g' + i + ')" cx="42" cy="42" r="34"/></svg><div class="ct">' +
-      '<b style="color:' + (!it.w || isExp ? 'var(--sub)' : cTx) + '">' + (it.w ? pct + '%' : '?') + '</b><i>' + (!it.w ? 'ไม่ระบุ' : isLt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ') + '</i>' + '</div></div><div class="inf"><div class="t"><div class="n">' + iconSvg + '<span>' + (i + 1) +
-      '</span></div><div class="nm">' + esc(it.name) + '</div></div>' +
-      (S.dbSn && it.sn ? '<div class="sn" data-sn="' + esc(it.sn) + '" title="แตะเพื่อคัดลอก SN"><span>SN : ' + esc(it.sn) + '</span><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></div>' : '') +
-      '<div class="dts"><div><b>' + (D.start ? fmt(D.start) : '-') + '</b>เริ่ม</div><div><b>' + (!it.w ? '-' : isLt ? '∞ Lifetime' : it.end ? fmt(it.end) : '-') + '</b>สิ้นสุด</div></div>' +
-      (it.end ? '<div class="left" style="color:' + (isExp ? 'var(--sub)' : cTx) + '">' + left(it.end) + '</div>' : isLt ? '<div class="left note">จนกว่าสินค้าจะเลิกผลิต</div>' : !it.w ? '<div class="left note">แตะป้ายด้านล่างเพื่อกำหนดระยะประกัน</div>' : '') +
-      '<div class="tags">' + tagHtml + urgencyHtml + '</div></div></div></div>';
+    const snChip = (S.dbSn && it.sn)
+      ? '<div class="sn" data-sn="' + esc(it.sn) + '" title="แตะเพื่อคัดลอก SN"><span>' + esc(it.sn) + '</span><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></div>'
+      : '';
+    const ringHtml = '<div class="ring"><svg viewBox="0 0 100 100"><defs><linearGradient id="g' + i + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c0 + '"/><stop offset="1" stop-color="' + c1 + '"/></linearGradient></defs><circle class="tr" cx="50" cy="50" r="41"/><circle class="p" style="stroke:url(#g' + i + ')" cx="50" cy="50" r="41"/></svg>' +
+      '<div class="ct"><b>' + (!it.w ? '?' : isLt ? 'LT' : (pct + '%')) + '</b><i>' + (!it.w ? 'ไม่ระบุ' : isLt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ') + '</i></div></div>';
+    const metaAndName = '<div><div class="card-meta"><div class="n">' + iconSvg + '<span>' + catText + '</span></div>' + snChip + '</div><div class="nm" title="' + esc(it.name) + '">' + esc(it.name) + '</div></div>';
+
+    const cardCls = 'card st-' + cs + (isLt ? ' lt' : '') + (isExp ? ' exp' : '') + (it.w && pct < 20 && !isExp ? ' low' : '');
+    const cardStyle = '--d:' + d + ';--o:' + off;
+
+    if (cs === 'x8') {
+      const MONTHS_EN = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+      const refDt = isLt ? D.start : it.end;
+      const calHd = refDt ? (MONTHS_EN[refDt.getMonth()] + ' ' + (S.be ? (refDt.getFullYear() + 543) : refDt.getFullYear())) : (isLt ? 'LIFETIME' : 'WARRANTY');
+      const calDay = refDt ? String(refDt.getDate()).padStart(2, '0') : (isLt ? '∞' : '-');
+      h += '<div class="' + cardCls + '" style="' + cardStyle + '">' +
+        '<div class="cal-box"><div class="cal-hd" style="background:' + (isExp ? '#71717a' : c1) + '">' + calHd + '</div><div class="cal-bd"><div class="cal-day">' + calDay + '</div><div class="cal-sub">' + dateBoxLbl + '</div></div></div>' +
+        '<div class="inf">' + metaAndName + '<div class="n2-ft">' + leftFullHtml + tagHtml + '</div></div>' +
+        ringHtml +
+      '</div>';
+    } else {
+      h += '<div class="' + cardCls + '" style="' + cardStyle + '">' +
+        '<div class="n2-well">' + ringHtml + '</div>' +
+        '<div class="inf">' + metaAndName +
+          '<div class="n2-ft">' + leftHtml + '<span class="dts-inline" style="font-weight:500;color:var(--sub)">' + dateBoxLbl + ' ' + dateBoxVal + '</span>' + tagHtml + '</div>' +
+        '</div>' +
+      '</div>';
+    }
   });
 
   if (!W.length) {
@@ -914,8 +1078,28 @@ function renderDash() {
     $('#list').innerHTML = h;
   }
 
-  // ผูกเหตุการณ์คลิกคัดลอก SN และคลิกแก้ไขประกัน
-  $('#list').querySelectorAll('.sn').forEach(el => el.onclick = () => copyText(el.dataset.sn, 'คัดลอก SN: ' + el.dataset.sn));
+  // ผูกเหตุการณ์คลิกคัดลอก SN (พร้อมฟีดแบ็กตรงจุด) + Hover Sheen + คลิกแก้ไขประกัน
+  $('#list').querySelectorAll('.card').forEach(card => {
+    card.onmousemove = (e) => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    };
+  });
+  $('#list').querySelectorAll('.sn').forEach(el => el.onclick = () => {
+    const sn = el.dataset.sn;
+    copyText(sn, 'คัดลอก SN: ' + sn);
+    const sp = el.querySelector('span');
+    if (sp) {
+      el.classList.add('copied');
+      sp.textContent = '✓ คัดลอกแล้ว';
+      clearTimeout(el._cpT);
+      el._cpT = setTimeout(() => {
+        el.classList.remove('copied');
+        sp.textContent = sn;
+      }, 1250);
+    }
+  });
   $('#list').querySelectorAll('.tag[data-idx]').forEach(el => el.onclick = () => openEdit(D.items[+el.dataset.idx]));
 
   $('#list').classList.remove('go');
@@ -1053,27 +1237,30 @@ function rr(c, x, y, w, h, r) {
   c.closePath();
 }
 
-async function saveImage(quality = 'high') {
+async function saveImage(quality = 'high', copyToClip = false) {
   const V = D.items.map((it, i) => [it, i]).filter(([it]) => it.w && !S.hide.some(k => it.name.toLowerCase().includes(k.toLowerCase())));
   if (!V.length) return toast('ยังไม่มีสินค้าที่มีประกันสำหรับบันทึกเป็นภาพ');
   const qLabel = quality === 'high' ? 'ความละเอียดสูงสุด' : quality === 'med' ? 'ความละเอียดกลาง' : 'ความละเอียดต่ำ';
   toast('กำลังสร้างภาพ (' + qLabel + ')…');
   try { await document.fonts.ready; } catch (e) {}
 
-  const dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  const P = dark
-    ? {bg: '#09090a', card: 'rgba(46,46,50,.92)', tx: '#f5f5f7', sub: '#98989d', ln: 'rgba(255,255,255,.11)', div: 'rgba(255,255,255,.08)', pill: 'rgba(255,255,255,.09)', trk: 'rgba(255,255,255,.13)', statBg: 'rgba(255,255,255,.06)', b1: '120,120,130,.28', b2: '159,29,38,.38'}
-    : {bg: '#efeff2', card: 'rgba(255,255,255,.97)', tx: '#1d1d1f', sub: '#6e6e73', ln: 'rgba(0,0,0,.13)', div: 'rgba(0,0,0,.09)', pill: 'rgba(0,0,0,.06)', trk: 'rgba(0,0,0,.09)', statBg: 'rgba(0,0,0,.045)', b1: '155,155,168,.36', b2: '210,58,69,.18'};
+  const tpl = S.exportTpl === 'carbon' ? 'carbon' : 'classic';
+  const dark = tpl === 'carbon';
+  const P = tpl === 'carbon'
+    ? {bg: '#0b0c10', card: '#161820', tx: '#f5f5f7', sub: '#a1a1aa', ln: 'rgba(255,255,255,.10)', div: 'rgba(255,255,255,.08)', pill: 'rgba(255,255,255,.08)', pillTx: '#d4d4d8', trk: 'rgba(255,255,255,.11)', statBg: 'rgba(255,255,255,.05)', catBg: 'rgba(255,255,255,.09)', catTx: '#d4d4d8', tagBg: 'rgba(255,255,255,.09)', tagTx: '#f5f5f7', accent: '#f87171'}
+    : {bg: '#f2f3f7', card: '#ffffff', tx: '#1d1d1f', sub: '#6e6e73', ln: 'rgba(15,23,42,.075)', div: 'rgba(15,23,42,.07)', pill: '#ffffff', pillTx: '#6e6e73', trk: 'rgba(15,23,42,.07)', statBg: '#f6f7f9', catBg: '#f2f3f7', catTx: '#424245', tagBg: '#f2f3f7', tagTx: '#1d1d1f', accent: '#9f1d26'};
 
   // Smart Grid: หากมีสินค้าเกิน 6 ชิ้น ปรับเป็น 2 คอลัมน์อัตโนมัติ
+  const VALID_CS = ['n2', 'x8'];
+  const cs = VALID_CS.includes(S.cardStyle) ? S.cardStyle : 'n2';
   const showSum = !!S.dbSum;
   const COLS = V.length > 6 ? 2 : 1;
   const isOdd2Col = showSum && COLS === 2 && V.length % 2 === 1;
   const ROWS = Math.ceil(V.length / COLS);
-  const CW = 960, CH = 224, GAP = 22, PAD = 40, HEAD = S.dbBrand ? 190 : 164, SUM_H = 196;
+  const CW = 960, CH = 236, GAP = 24, PAD = 44, HEAD = S.dbBrand ? 196 : 168, SUM_H = 196;
   const W = PAD * 2 + COLS * CW + (COLS - 1) * GAP;
   const cardsBottom = HEAD + ROWS * (CH + GAP);
-  const H = !showSum ? (cardsBottom + 20) : isOdd2Col ? (cardsBottom + 20) : (cardsBottom + SUM_H + 34);
+  const H = !showSum ? (cardsBottom + 24) : isOdd2Col ? (cardsBottom + 24) : (cardsBottom + SUM_H + 36);
 
   // ปรับสเกลและรูปแบบไฟล์ตามความละเอียดที่เลือก (จำกัดไม่เกิน 16MP เพื่อรองรับ iOS Safari)
   const maxSc = Math.min(2.5, 16000 / Math.max(W, H), Math.sqrt(1.6e7 / (W * H)));
@@ -1097,137 +1284,138 @@ async function saveImage(quality = 'high') {
   const font = (w, z) => { c.font = w + ' ' + z + 'px ' + F; };
   c.fillStyle = P.bg; c.fillRect(0, 0, W, H);
 
-  const blob = (x, y, r, col) => {
-    const g = c.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, 'rgba(' + col + ')');
-    g.addColorStop(1, 'rgba(' + col.split(',').slice(0, 3).join(',') + ',0)');
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
-  };
-  blob(100, 80, 720, P.b1); blob(W - 60, H * .35, 720, P.b2); blob(W * .3, H - 160, 740, P.b1);
+  if (dark) {
+    const gTop = c.createRadialGradient(140, 60, 0, 140, 60, 760);
+    gTop.addColorStop(0, 'rgba(220,38,38,.18)');
+    gTop.addColorStop(1, 'rgba(220,38,38,0)');
+    c.fillStyle = gTop; c.fillRect(0, 0, W, H);
+  }
 
   const now = new Date();
   c.textBaseline = 'alphabetic'; c.textAlign = 'left';
   if (S.dbBrand) {
-    c.fillStyle = '#d23a45'; font(700, 20); c.fillText(String(S.shop || '').toUpperCase(), PAD + 6, 64);
+    c.fillStyle = P.accent; font(800, 19); c.fillText(String(S.shop || '').toUpperCase(), PAD + 4, 62);
   }
-  const titleY = S.dbBrand ? 120 : 94;
+  const titleY = S.dbBrand ? 118 : 92;
   const subY = S.dbBrand ? 158 : 132;
-  c.fillStyle = P.tx; font(700, 46); c.fillText('การรับประกันสินค้า', PAD + 6, titleY);
-  c.fillStyle = P.sub; font(400, 22);
-  c.fillText((D.start ? 'เริ่มประกันวันที่ ' + fmt(D.start) + ' • ' : '') + V.length + ' รายการ', PAD + 6, subY, W - 460);
+  c.fillStyle = P.tx; font(800, 46); c.fillText('การรับประกันสินค้า', PAD + 4, titleY);
+
+  const bMeta = S.dbBillMeta ? (window.__icheckBillMeta || null) : null;
+  const subParts = [];
+  if (D.start) subParts.push('เริ่มประกันวันที่ ' + fmt(D.start));
+  subParts.push(V.length + ' รายการ');
+  if (bMeta?.customer) subParts.push(bMeta.customer);
+  if (bMeta?.docNo) subParts.push('บิล #' + bMeta.docNo);
+  c.fillStyle = P.sub; font(500, 21);
+  c.fillText(subParts.join(' • '), PAD + 4, subY, W - 460);
 
   // ป้ายกรอบมน (Pill Badge) วันที่ตรวจสอบสถานะมุมขวาบน
   if (S.dbCheckDate) {
     const checkTxt = 'ตรวจสอบสถานะ ณ วันที่ ' + fmt(now);
-    font(500, 18);
-    const cwPill = c.measureText(checkTxt).width + 34;
-    const pillY = S.dbBrand ? 130 : 104;
+    font(600, 17);
+    const cwPill = c.measureText(checkTxt).width + 36;
+    const pillY = S.dbBrand ? 128 : 102;
     rr(c, W - PAD - cwPill, pillY, cwPill, 38, 19);
     c.fillStyle = P.pill; c.fill();
     c.strokeStyle = P.ln; c.lineWidth = 1.5; c.stroke();
-    c.fillStyle = P.sub; c.textAlign = 'center';
+    c.fillStyle = P.pillTx; c.textAlign = 'center';
     c.fillText(checkTxt, W - PAD - cwPill / 2, pillY + 25);
     c.textAlign = 'left';
   }
 
+  const MONTHS_EN = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
   let timedCnt = 0, ltCnt = 0, expCnt = 0;
-  V.forEach(([it, i], k) => {
-    const colIdx = k % COLS, rowIdx = Math.floor(k / COLS);
-    const x = PAD + colIdx * (CW + GAP), y = HEAD + rowIdx * (CH + GAP), w = CW;
-    const isExp = !it.w.lt && it.end && it.end <= now;
-    const daysLeft = (!it.w.lt && it.end) ? Math.ceil((it.end - now) / 86400000) : 9999;
-    const isUrgent = !it.w.lt && !isExp && daysLeft <= 30;
-    if (it.w.lt) ltCnt++;
-    else if (isExp) expCnt++;
-    else timedCnt++;
-
-    let p = 100;
-    if (!it.w.lt && D.start && it.end) {
-      const span = it.end - D.start;
-      p = span > 0 ? Math.max(2, Math.min(100, (it.end - now) / span * 100)) : 0;
-    }
-    const pct = it.w.lt ? 100 : isExp ? 0 : Math.round(p);
-    const col = pctColor(pct, dark);
-    const c0 = col.c0, c1 = col.c1, cTx = col.tx;
-
-    c.save();
-    if (isExp) c.globalAlpha = 0.72;
-    c.shadowColor = dark ? 'rgba(0,0,0,.28)' : 'rgba(0,0,0,.14)'; c.shadowBlur = 28; c.shadowOffsetY = 10;
-    rr(c, x, y, w, CH, 34); c.fillStyle = P.card; c.fill(); c.restore();
-    rr(c, x, y, w, CH, 34); c.lineWidth = 2; c.strokeStyle = P.ln; c.stroke();
-
-    // วงแหวนแบบเพรียวบาง (Sleek Ring)
-    const cx = x + 106, cy = y + CH / 2, rad = 56;
-    c.lineWidth = 12; c.lineCap = 'butt'; c.strokeStyle = P.trk;
+  const drawRing = (cx, cy, rad, lw, pct, p, c0, c1, isLt, isExp) => {
+    c.lineWidth = lw; c.lineCap = 'butt'; c.strokeStyle = P.trk;
     c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.stroke();
     const frac = pct ? p / 100 : 0;
     if (frac > 0) {
       const g = c.createLinearGradient(cx - rad, cy - rad, cx + rad, cy + rad);
       g.addColorStop(0, c0); g.addColorStop(1, c1);
-      c.save(); c.strokeStyle = g; c.lineCap = 'round'; c.shadowColor = c1; c.shadowBlur = 10;
+      c.save(); c.strokeStyle = g; c.lineCap = 'round';
+      c.shadowColor = dark ? 'rgba(0,0,0,.3)' : 'rgba(15,23,42,.12)'; c.shadowBlur = 8;
       c.beginPath(); c.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); c.stroke(); c.restore();
     }
-
-    c.textAlign = 'center'; c.fillStyle = isExp ? P.sub : cTx; font(700, 30); c.fillText(pct + '%', cx, cy + 5);
-    c.fillStyle = P.sub; font(500, 16); c.fillText(it.w.lt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ', cx, cy + 28);
+    c.textAlign = 'center';
+    c.fillStyle = isExp ? P.sub : P.tx;
+    font(800, Math.round(rad * 0.53));
+    c.fillText(isLt ? 'LT' : (pct + '%'), cx, cy + Math.round(rad * 0.12));
+    c.fillStyle = P.sub; font(500, Math.max(13, Math.round(rad * 0.23)));
+    c.fillText(isLt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ', cx, cy + Math.round(rad * 0.48));
     c.textAlign = 'left';
+  };
 
-    // โซนข้อความด้านขวาของการ์ด
-    const x0 = x + 196;
-    const showSn = S.dbSn && it.sn;
-    font(600, 23);
-    const lines = wrapT(c, it.name, w - 236 - 42, 2);
-    let cur = 24; const nb = cur; cur += (lines.length - 1) * 30;
-    let snb = 0; if (showSn) { cur += 28; snb = cur; }
-    cur += 16; const divY = cur;
-    cur += 24; const lb = cur;
-    cur += 26; const vb = cur;
-    cur += 28; const eb = cur;
-    const t = y + (CH - (eb + 4)) / 2;
+  V.forEach(([it, i], k) => {
+    const colIdx = k % COLS, rowIdx = Math.floor(k / COLS);
+    const x = PAD + colIdx * (CW + GAP), y = HEAD + rowIdx * (CH + GAP), w = CW;
+    const isLt = !!it.w.lt;
+    const isExp = !isLt && it.end && it.end <= now;
+    if (isLt) ltCnt++;
+    else if (isExp) expCnt++;
+    else timedCnt++;
 
-    const g2 = c.createLinearGradient(x0, t, x0 + 32, t + 32); g2.addColorStop(0, '#3a3a3c'); g2.addColorStop(1, '#000');
-    rr(c, x0, t + 1, 32, 32, 10); c.fillStyle = g2; c.fill();
-    c.fillStyle = '#fff'; font(700, 16); c.textAlign = 'center'; c.fillText(String(i + 1), x0 + 16, t + 23); c.textAlign = 'left';
+    let p = 100;
+    if (!isLt && D.start && it.end) {
+      const span = it.end - D.start;
+      p = span > 0 ? Math.max(2, Math.min(100, (it.end - now) / span * 100)) : 0;
+    }
+    const pct = isLt ? 100 : isExp ? 0 : Math.round(p);
+    const col = pctColor(pct, dark);
+    const c0 = col.c0, c1 = col.c1;
+    const remCol = isExp ? P.sub : col.tx;
+    const pastel = getCatPastel(it.cat, dark);
+    const catLbl = pastel.lbl ? (pastel.lbl + ' #' + (i + 1)) : ('#' + (i + 1));
+    const remFullTxt = it.end ? left(it.end) : (isLt ? 'Lifetime' : '-');
+    const dtLabel = isLt ? 'เริ่มประกัน' : 'หมดประกัน';
+    const dtVal = isLt ? (D.start ? fmt(D.start) : '-') : (it.end ? fmt(it.end) : '-');
+    const wTag = isLt ? 'LT' : it.w.label;
+    const cardRad = cs === 'n2' ? 112 : 34;
 
-    c.fillStyle = P.tx; font(600, 23); lines.forEach((l, n) => c.fillText(l, x0 + 44, t + nb + n * 30));
-    if (showSn) { c.fillStyle = P.sub; font(400, 18); c.fillText('SN : ' + it.sn, x0 + 44, t + snb, w - 280); }
+    c.save();
+    if (isExp) c.globalAlpha = 0.68;
+    c.shadowColor = dark ? 'rgba(0,0,0,.45)' : 'rgba(15,23,42,.08)';
+    c.shadowBlur = 32; c.shadowOffsetY = 12;
+    rr(c, x, y, w, CH, cardRad); c.fillStyle = P.card; c.fill();
+    c.restore();
+    rr(c, x, y, w, CH, cardRad); c.lineWidth = 1.5; c.strokeStyle = P.ln; c.stroke();
 
-    // เส้นคั่นบางๆ แบ่งโซนชื่อสินค้ากับโซนวันที่ประกัน
-    c.strokeStyle = P.div; c.lineWidth = 1.5;
-    c.beginPath(); c.moveTo(x0, t + divY); c.lineTo(x + w - 28, t + divY); c.stroke();
+    if (cs === 'x8') {
+      // X8: Apple Calendar Expiry Block
+      const refDt = isLt ? D.start : it.end;
+      const calHd = refDt ? (MONTHS_EN[refDt.getMonth()] + ' ' + (S.be ? (refDt.getFullYear() + 543) : refDt.getFullYear())) : (isLt ? 'LIFETIME' : 'WARRANTY');
+      const calDay = refDt ? String(refDt.getDate()).padStart(2, '0') : (isLt ? '∞' : '-');
+      const cxB = x + 32, cyB = y + (CH - 134) / 2, cwB = 114, chB = 134;
+      c.save(); rr(c, cxB, cyB, cwB, chB, 22); c.fillStyle = dark ? 'rgba(255,255,255,.06)' : '#ffffff'; c.fill(); c.clip();
+      c.fillStyle = isExp ? '#71717a' : c1; c.fillRect(cxB, cyB, cwB, 38); c.restore();
+      rr(c, cxB, cyB, cwB, chB, 22); c.strokeStyle = P.ln; c.lineWidth = 1.5; c.stroke();
+      c.textAlign = 'center'; c.fillStyle = '#ffffff'; font(800, 15); c.fillText(calHd, cxB + cwB / 2, cyB + 25);
+      c.fillStyle = P.tx; font(900, 42); c.fillText(calDay, cxB + cwB / 2, cyB + 90);
+      c.fillStyle = P.sub; font(600, 14); c.fillText(dtLabel, cxB + cwB / 2, cyB + 116); c.textAlign = 'left';
 
-    // โซนวันที่เริ่ม-สิ้นสุด และระยะเวลาคงเหลือ
-    c.fillStyle = P.sub; font(500, 15); c.fillText('เริ่มประกัน', x0, t + lb); c.fillText('สิ้นสุด', x0 + 215, t + lb);
-    c.fillStyle = P.tx; font(600, 21); c.fillText(D.start ? fmt(D.start) : '-', x0, t + vb); c.fillText(it.w.lt ? '∞ Lifetime' : it.end ? fmt(it.end) : '-', x0 + 215, t + vb);
-
-    if (it.end) { c.fillStyle = isExp ? P.sub : cTx; font(600, 18); c.fillText(left(it.end), x0, t + eb); }
-    else if (it.w.lt) { c.fillStyle = P.sub; font(500, 17); c.fillText('จนกว่าสินค้าจะเลิกผลิต', x0, t + eb); }
-
-    font(700, 18); const label = 'ประกัน ' + it.w.label, pw = c.measureText(label).width + 32;
-    const px = x + w - 28 - pw;
-    const tagY = (isExp || isUrgent) ? (t + vb - 32) : (t + vb - 28);
-    const g3 = c.createLinearGradient(px, tagY, px + pw, tagY + 36);
-    if (isExp) {
-      g3.addColorStop(0, dark ? '#52525b' : '#27272a');
-      g3.addColorStop(1, dark ? '#71717a' : '#52525b');
+      const x0 = x + 174, rx = x + w - 184, maxW = rx - x0;
+      font(700, 16); const catW = c.measureText(catLbl).width + 24;
+      rr(c, x0, y + 34, catW, 30, 9); c.fillStyle = P.catBg; c.fill();
+      c.fillStyle = P.catTx; c.textAlign = 'center'; c.fillText(catLbl, x0 + catW / 2, y + 55); c.textAlign = 'left';
+      if (S.dbSn && it.sn) { c.fillStyle = P.sub; font(500, 15); c.textAlign = 'right'; c.fillText(it.sn, rx, y + 55, maxW - catW - 14); c.textAlign = 'left'; }
+      c.fillStyle = P.tx; font(700, 23); wrapT(c, it.name, maxW, 2).forEach((l, n) => c.fillText(l, x0, y + 100 + n * 31));
+      c.fillStyle = remCol; font(700, 19); c.fillText(remFullTxt + '  •  ประกัน ' + wTag, x0, y + CH - 36, maxW);
+      drawRing(x + w - 92, y + CH / 2, 56, 11, pct, p, c0, c1, isLt, isExp);
     } else {
-      g3.addColorStop(0, '#9f1d26');
-      g3.addColorStop(1, '#d23a45');
+      // N2: Concentric Dynamic Capsule (เพิ่มระยะขอบขวาปลอดภัย 78px ไม่ให้ SN / ป้ายชิดขอบโค้ง)
+      c.beginPath(); c.arc(x + 118, y + CH / 2, 76, 0, Math.PI * 2); c.fillStyle = dark ? 'rgba(255,255,255,.06)' : '#f3f4f8'; c.fill();
+      drawRing(x + 118, y + CH / 2, 62, 12, pct, p, c0, c1, isLt, isExp);
+      const x0 = x + 224, rx = x + w - 78, maxW = rx - x0;
+      font(700, 16); const catW = c.measureText(catLbl).width + 24;
+      rr(c, x0, y + 36, catW, 30, 15); c.fillStyle = P.catBg; c.fill();
+      c.fillStyle = P.catTx; c.textAlign = 'center'; c.fillText(catLbl, x0 + catW / 2, y + 56); c.textAlign = 'left';
+      if (S.dbSn && it.sn) { c.fillStyle = P.sub; font(500, 16); c.textAlign = 'right'; c.fillText(it.sn, rx, y + 56, maxW - catW - 18); c.textAlign = 'left'; }
+      c.fillStyle = P.tx; font(700, 23); wrapT(c, it.name, maxW, 2).forEach((l, n) => c.fillText(l, x0, y + 104 + n * 31));
+      c.fillStyle = remCol; font(700, 19); c.fillText(remFullTxt, x0, y + CH - 40);
+      c.fillStyle = P.sub; font(500, 16); c.textAlign = 'center'; c.fillText(dtLabel + ' ' + dtVal, x0 + maxW * 0.56, y + CH - 40);
+      font(800, 16); const pw = Math.max(58, c.measureText(wTag).width + 26);
+      rr(c, rx - pw, y + CH - 62, pw, 34, 17); c.fillStyle = dark ? '#ffffff' : '#1d1d1f'; c.fill();
+      c.fillStyle = dark ? '#1d1d1f' : '#ffffff'; c.fillText(wTag, rx - pw / 2, y + CH - 40); c.textAlign = 'left';
     }
-    rr(c, px, tagY, pw, 36, 18); c.fillStyle = g3; c.fill();
-    c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(label, px + pw / 2, tagY + 24);
-    if (isExp || isUrgent) {
-      font(700, 15);
-      const uTxt = isExp ? 'หมดประกันแล้ว' : 'ใกล้หมดประกัน';
-      const uw = c.measureText(uTxt).width + 24;
-      const uy = t + eb - 18;
-      rr(c, x + w - 28 - uw, uy, uw, 26, 13);
-      c.fillStyle = isExp ? 'rgba(127,127,127,.22)' : 'rgba(245,158,11,.22)';
-      c.fill();
-      c.fillStyle = isExp ? P.sub : '#d97706';
-      c.fillText(uTxt, x + w - 28 - uw / 2, uy + 18);
-    }
-    c.textAlign = 'left';
   });
 
   // วาดการ์ด "สรุปสถานะการรับประกัน" (หากเปิดใช้งานในหน้าตั้งค่า)
@@ -1238,20 +1426,20 @@ async function saveImage(quality = 'high') {
     const sh = isOdd2Col ? CH : SUM_H;
 
     c.save();
-    c.shadowColor = dark ? 'rgba(0,0,0,.28)' : 'rgba(0,0,0,.14)'; c.shadowBlur = 28; c.shadowOffsetY = 10;
+    c.shadowColor = dark ? 'rgba(0,0,0,.45)' : 'rgba(15,23,42,.08)'; c.shadowBlur = 32; c.shadowOffsetY = 12;
     rr(c, sx, sy, sw, sh, 34); c.fillStyle = P.card; c.fill(); c.restore();
-    rr(c, sx, sy, sw, sh, 34); c.lineWidth = 2; c.strokeStyle = P.ln; c.stroke();
+    rr(c, sx, sy, sw, sh, 34); c.lineWidth = 1.5; c.strokeStyle = P.ln; c.stroke();
 
     c.fillStyle = P.tx; font(700, 22); c.fillText('สรุปสถานะการรับประกัน', sx + 34, sy + 46);
     if (S.dbBrand) {
-      c.fillStyle = '#d23a45'; font(700, 18); c.textAlign = 'right';
+      c.fillStyle = P.accent; font(800, 17); c.textAlign = 'right';
       c.fillText(String(S.shop || '').toUpperCase(), sx + sw - 34, sy + 46);
       c.textAlign = 'left';
     }
 
     const itemsSum = [
       {lbl: 'ประกันตามระยะเวลา', val: timedCnt, col: dark ? '#4ade80' : '#15803d'},
-      {lbl: 'Lifetime (LT)', val: ltCnt, col: '#d23a45'},
+      {lbl: 'Lifetime (LT)', val: ltCnt, col: dark ? '#4ade80' : '#15803d'},
       {lbl: 'หมดประกันแล้ว', val: expCnt, col: expCnt > 0 ? (dark ? '#f87171' : '#b91c1c') : P.sub}
     ];
     const boxGap = 16;
@@ -1271,8 +1459,18 @@ async function saveImage(quality = 'high') {
     }
   }
 
-  cv.toBlob(b => {
+  cv.toBlob(async b => {
     if (!b) return toast('สร้างภาพไม่สำเร็จ');
+    if (copyToClip) {
+      try {
+        if (navigator.clipboard && typeof ClipboardItem !== 'undefined') {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]);
+          toast('คัดลอกรูปแดชบอร์ดแล้ว — กด Ctrl+V วางส่งลูกค้าได้เลย ✓');
+          return;
+        }
+      } catch (_) {}
+      toast('เบราว์เซอร์ไม่รองรับคัดลอกรูปโดยตรง — เปิดหน้าต่างบันทึกแทน');
+    }
     if (lastBlobUrl) { try { URL.revokeObjectURL(lastBlobUrl); } catch (e) {} }
     const url = URL.createObjectURL(b);
     lastBlobUrl = url;
@@ -1296,7 +1494,7 @@ toggles($('#tg'), [['num', 'ลำดับเลข'], ['sn', 'SN'], ['nos', 'N
 toggles($('#stg'), [['be', 'ปี พ.ศ.'], ['anim', 'แอนิเมชัน']]);
 toggles($('#dbtg'), [
   ['dbBrand', 'ชื่อร้าน (Brand)'],
-  ['dbStats', 'การ์ดสถิติรวม'],
+  ['dbBillMeta', 'ชื่อลูกค้า / เลขที่บิลบนภาพ'],
   ['dbAddBox', 'กล่องเพิ่มสินค้าเอง'],
   ['dbHideBox', 'กล่องซ่อนสินค้า'],
   ['dbFilter', 'แท็บตัวกรองสถานะ'],
@@ -1318,9 +1516,57 @@ $('#hin').onkeydown = e => { if (e.key === 'Enter') addHide(); };
 $('#mAdd').onclick = addManual;
 $('#mName').onkeydown = e => { if (e.key === 'Enter') addManual(); };
 $('#mSn').onkeydown = e => { if (e.key === 'Enter') addManual(); };
-$('#img').onclick = () => saveImage('high');
-$('#imgMed').onclick = () => saveImage('med');
-$('#imgLow').onclick = () => saveImage('low');
+$('#cpImg').onclick = () => saveImage('high', true);
+$('#img').onclick = () => saveImage('high', false);
+$('#imgMed').onclick = () => saveImage('med', false);
+$('#imgLow').onclick = () => saveImage('low', false);
+const syncExportTplPills = () => {
+  const cur = S.exportTpl === 'carbon' ? 'carbon' : 'classic';
+  document.querySelectorAll('#exportTplPills button[data-tpl]').forEach(b => {
+    b.classList.toggle('on', b.dataset.tpl === cur);
+  });
+};
+document.querySelectorAll('#exportTplPills button[data-tpl]').forEach(b => {
+  b.onclick = () => {
+    S.exportTpl = b.dataset.tpl;
+    save();
+    syncExportTplPills();
+const syncCardStylePills = () => {
+  const cur = ['n2', 'x8'].includes(S.cardStyle) ? S.cardStyle : 'n2';
+  document.querySelectorAll('#cardStylePills button[data-cs]').forEach(b => {
+    b.classList.toggle('on', b.dataset.cs === cur);
+  });
+};
+document.querySelectorAll('#cardStylePills button[data-cs]').forEach(b => {
+  b.onclick = () => {
+    S.cardStyle = b.dataset.cs;
+    save();
+    syncCardStylePills();
+    renderDash();
+    toast('เปลี่ยนสไตล์การ์ด: ' + b.textContent);
+  };
+});
+syncCardStylePills();
+    toast('เลือกสไตล์ภาพ: ' + b.textContent);
+  };
+});
+syncExportTplPills();
+const syncCardStylePills = () => {
+  const cur = ['n2', 'x8'].includes(S.cardStyle) ? S.cardStyle : 'n2';
+  document.querySelectorAll('#cardStylePills button[data-cs]').forEach(b => {
+    b.classList.toggle('on', b.dataset.cs === cur);
+  });
+};
+document.querySelectorAll('#cardStylePills button[data-cs]').forEach(b => {
+  b.onclick = () => {
+    S.cardStyle = b.dataset.cs;
+    save();
+    syncCardStylePills();
+    renderDash();
+    toast('เปลี่ยนสไตล์การ์ด: ' + b.textContent);
+  };
+});
+syncCardStylePills();
 $('#closeModal').onclick = () => $('#imgModal').classList.remove('on');
 $('#imgModal').onclick = e => { if (e.target === $('#imgModal')) $('#imgModal').classList.remove('on'); };
 // ปุ่มล้างข้อมูล (ล้างวันที่กำหนดเอง การแก้ไขรายชิ้น และสินค้าที่เพิ่มเองด้วย)
@@ -1330,6 +1576,7 @@ $('#clr').onclick = () => {
   $('#start').value = ''; S.start = '';
   S.overrides = {};
   S.manualItems = [];
+  window.__icheckBillMeta = null;
   save(); refresh();
   toast('ล้างข้อมูลทั้งหมดแล้ว');
 };
@@ -1567,6 +1814,7 @@ renderHide(); apply(); refresh();
 
     const fields = [
       { label: 'ชื่อลูกค้า', val: bill.customerName || '', cls: 'kv-wide' },
+      ...(bill.totalPrice ? [{ label: 'ยอดสุทธิ', val: '฿' + bill.totalPrice, copyVal: bill.totalPrice, cls: 'kv-price' }] : []),
       { label: 'หมายเลขคำสั่งซื้อ', val: bill.customerCode || '', copyVal: bill.customerCode ? ('หมายเลขคำสั่งซื้อ : ' + bill.customerCode) : '', cls: '' },
       { label: 'DocNo', val: bill.docNo || '', copyVal: bill.docNo ? ('DocNo : ' + bill.docNo) : '', cls: '' },
       { label: 'วันที่', val: bill.docDate || '', cls: 'kv-wide' },
@@ -1725,29 +1973,158 @@ renderHide(); apply(); refresh();
       };
     }
     historyBox.querySelectorAll('button[data-q]').forEach(btn => {
-      btn.onclick = () => runFetchBill(btn.dataset.q, 0, false);
+      btn.onclick = () => runFetchBill(btn.dataset.q, -1, false);
     });
+  }
+
+  const claimsBox = $('#itecClaimsBox');
+  let lastBillsList = [];
+  let lastSelectedBillIdx = 0;
+
+  function parseBillTotalNum(p) {
+    return parseFloat(String(p || '').replace(/[^\d.]/g, '')) || 0;
+  }
+
+  function isClaimBillSummary(b) {
+    if (!b) return false;
+    return /เคลม/i.test(b.branch || '') || parseBillTotalNum(b.totalPrice) <= 0;
+  }
+
+  function parseClaimProductRows(rawText) {
+    const out = [];
+    if (!rawText) return out;
+    const lines = String(rawText).replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    let idxName = -1, idxSn = -1;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      const cols = line.split('\t');
+      if (cols.length < 2) continue;
+      if (idxName < 0 && (/Product\s*\(Name\)/i.test(line) || /\bSerial\b/i.test(line))) {
+        cols.forEach((c, i) => {
+          const h = c.trim().replace(/^"|"$/g, '');
+          if (/^Product\s*\(Name\)$/i.test(h) || /^Name$/i.test(h)) idxName = i;
+          if (/^Serial$/i.test(h) || /^S\/N$/i.test(h)) idxSn = i;
+        });
+        continue;
+      }
+      const name = (idxName >= 0 && idxName < cols.length ? cols[idxName] : cols[1] || '').trim().replace(/^"|"$/g, '');
+      const sn = (idxSn >= 0 && idxSn < cols.length ? cols[idxSn] : cols[2] || '').trim().replace(/^"|"$/g, '');
+      if (!name) continue;
+      if (/^(?:ค่าจัดส่ง|ค่าส่ง|STICKER|PREMIUM|ชุดคอมพิวเตอร์)/i.test(name)) continue;
+      out.push({ name, sn: /^NULL$/i.test(sn) ? '' : sn });
+    }
+    return out;
+  }
+
+  async function runFetchClaimHistory(bills, mainBill) {
+    if (!claimsBox) return;
+    const claimBills = (bills || []).filter(b => isClaimBillSummary(b));
+    if (claimBills.length === 0) return;
+
+    claimsBox.style.display = 'block';
+    claimsBox.innerHTML = '<div style="font-size:12px;color:var(--sub);font-weight:600">⏳ กำลังดึงประวัติเคลม &amp; S/N ล่าสุดจาก ' + claimBills.length + ' บิล…</div>';
+
+    try {
+      const resp = await fetch(API_BASE + '/api/fetch-claims', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ billIndices: claimBills.map(b => b.index) })
+      });
+      const data = await resp.json();
+      if (!data.ok) {
+        claimsBox.innerHTML = '<div style="font-size:12px;color:#dc2626">⚠️ ' + esc(data.error || 'ดึงประวัติเคลมไม่สำเร็จ') + '</div>';
+        return;
+      }
+
+      const byIdx = Object.fromEntries(claimBills.map(b => [b.index, b]));
+      const rows = [];
+      for (const entry of (data.claims || [])) {
+        const meta = byIdx[entry.index] || {};
+        const items = parseClaimProductRows(entry.productsText || '');
+        for (const it of items) {
+          rows.push({
+            docNo: meta.docNo || ('#' + (entry.index + 1)),
+            docDate: meta.docDate ? meta.docDate.split(' ')[0] : '',
+            branch: meta.branch || '',
+            name: it.name,
+            sn: it.sn
+          });
+        }
+      }
+
+      const mainDate = mainBill?.docDate ? mainBill.docDate.split(' ')[0] : '';
+      if (rows.length === 0) {
+        claimsBox.innerHTML = '<div style="font-size:12px;color:var(--sub)">ไม่พบรายการอะไหล่เคลมในบิล ฿0 (มีเฉพาะค่าจัดส่ง/รายการทั่วไป)</div>';
+        return;
+      }
+
+      claimsBox.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">' +
+          '<b style="font-size:12.5px;color:var(--tx)">ประวัติเคลม / S/N ล่าสุด (' + rows.length + ' รายการ)</b>' +
+          (mainDate ? '<span style="font-size:11px;color:#0f766e;font-weight:700">ยึดวันเริ่มประกันตามบิลหลัก (' + esc(mainDate) + ')</span>' : '') +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:6px">' +
+          rows.map((r, i) =>
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;border-radius:10px;background:rgba(127,127,127,.07);flex-wrap:wrap">' +
+              '<div style="min-width:0;flex:1">' +
+                '<div style="font-size:12px;font-weight:700;color:var(--tx);word-break:break-word">' + esc(r.name) + '</div>' +
+                '<div style="font-size:11px;color:var(--sub);margin-top:2px">เคลม #' + esc(r.docNo) + (r.docDate ? (' • ' + esc(r.docDate)) : '') + (r.branch ? (' • ' + esc(r.branch)) : '') + (r.sn ? (' • <b>S/N: ' + esc(r.sn) + '</b>') : '') + '</div>' +
+              '</div>' +
+              (r.sn ? '<button type="button" class="itec-chip" data-cpsn="' + i + '">คัดลอก S/N</button>' : '') +
+            '</div>'
+          ).join('') +
+        '</div>';
+
+      claimsBox.querySelectorAll('button[data-cpsn]').forEach(btn => {
+        btn.onclick = () => {
+          const item = rows[Number(btn.dataset.cpsn)];
+          if (!item || !item.sn) return;
+          navigator.clipboard?.writeText(item.sn).then(() => toast('คัดลอก S/N: ' + item.sn)).catch(() => {});
+        };
+      });
+      toast('เทียบ S/N บิลเคลมเสร็จแล้ว (' + rows.length + ' รายการ)');
+    } catch (_) {
+      claimsBox.innerHTML = '<div style="font-size:12px;color:#dc2626">⚠️ เชื่อมต่อ One Click iTec ไม่ได้</div>';
+    }
   }
 
   function renderBillPicker(bills, selectedIdx) {
     if (!billsBox) return;
+    lastBillsList = Array.isArray(bills) ? bills : [];
+    lastSelectedBillIdx = selectedIdx;
+    if (claimsBox) { claimsBox.style.display = 'none'; claimsBox.innerHTML = ''; }
     if (!Array.isArray(bills) || bills.length <= 1) {
       billsBox.style.display = 'none';
       billsBox.innerHTML = '';
       return;
     }
+    const claimBills = bills.filter(b => isClaimBillSummary(b));
+    const paidBills = bills.filter(b => !isClaimBillSummary(b));
     billsBox.style.display = 'flex';
-    billsBox.innerHTML = '<span style="font-size:11.5px;color:var(--sub);font-weight:600">พบบิล ' + bills.length + ' รายการ:</span>' +
+    billsBox.innerHTML = '<span style="font-size:11.5px;color:var(--sub);font-weight:600">พบบิล ' + bills.length + ' ใบ:</span>' +
       bills.map(b => {
         const active = b.index === selectedIdx ? ' on' : '';
-        const parts = [b.docNo ? ('#' + b.docNo) : ('บิล ' + (b.index + 1))];
+        const isClaim = isClaimBillSummary(b);
+        const tag = isClaim ? 'เคลม' : '★ บิลขาย';
+        const parts = [tag + ' ' + (b.docNo ? ('#' + b.docNo) : ('บิล ' + (b.index + 1)))];
         if (b.docDate) parts.push(b.docDate.split(' ')[0]);
+        if (isClaim && b.branch && /เคลม/i.test(b.branch)) parts.push(b.branch);
         if (b.totalPrice) parts.push('฿' + b.totalPrice);
-        return '<button type="button" class="itec-chip' + active + '" data-bidx="' + b.index + '">' + esc(parts.join(' • ')) + '</button>';
-      }).join('');
+        const mutedStyle = isClaim && !active ? ' style="opacity:0.72"' : '';
+        return '<button type="button" class="itec-chip' + active + '" data-bidx="' + b.index + '"' + mutedStyle + '>' + esc(parts.join(' • ')) + '</button>';
+      }).join('') +
+      (claimBills.length > 0 && paidBills.length > 0
+        ? '<button type="button" id="itecCompareClaimsBtn" class="itec-chip" style="border-color:var(--red2);color:var(--red2);font-weight:700">+ เทียบ S/N บิลเคลม (' + claimBills.length + ')</button>'
+        : '');
+
     billsBox.querySelectorAll('button[data-bidx]').forEach(btn => {
       btn.onclick = () => runFetchBill(lastBillQuery || qInput.value, parseInt(btn.dataset.bidx, 10) || 0, true);
     });
+    const cmpBtn = $('#itecCompareClaimsBtn');
+    if (cmpBtn) {
+      cmpBtn.onclick = () => runFetchClaimHistory(bills, paidBills[0] || bills[selectedIdx]);
+    }
   }
 
   function applyBillData(data) {
@@ -1771,10 +2148,16 @@ renderHide(); apply(); refresh();
     S.manualItems = [];
     save();
     refresh();
+    updateOutWarrantyBadge();
     renderBillPicker(data.bills || [], Number(data.selectedBillIndex) || 0);
     const activeBill = Array.isArray(data.bills) && data.bills.length > 0
       ? (data.bills[Number(data.selectedBillIndex) || 0] || data.bills[0])
       : null;
+    window.__icheckBillMeta = {
+      customer: activeBill?.customerName || (data.customerLabel ? String(data.customerLabel).replace(/\s*\([^)]*\)\s*$/, '').trim() : ''),
+      docNo: activeBill?.docNo || ''
+    };
+    renderDash();
     renderBillInfo(activeBill);
 
     const custText = activeBill?.customerName
@@ -1819,19 +2202,102 @@ renderHide(); apply(); refresh();
     }
   }
 
-  async function runFetchBill(rawQuery, billIndex = 0, skipSearch = false) {
+  const speedBadge = $('#itecSpeedBadge');
+  const clearQueryBtn = $('#itecClearQueryBtn');
+  const forceRefreshBtn = $('#itecForceRefreshBtn');
+  const goDashBtn = $('#goDashBtn');
+  const cpSnAllBtn = $('#cpSnAll');
+  const outWarrantyBadge = $('#outWarrantyBadge');
+  if (cpSnAllBtn) {
+    cpSnAllBtn.onclick = () => {
+      const items = Array.isArray(D?.items) ? D.items : [];
+      const lines = items
+        .filter(it => it && it.sn && !/^NULL$/i.test(String(it.sn).trim()))
+        .map((it, idx) => (idx + 1) + '. ' + it.name + ' | S/N: ' + it.sn);
+      if (lines.length === 0) return toast('ไม่พบรายการที่มี S/N ในบิลนี้');
+      copyText(lines.join('\n'), 'คัดลอก S/N ทั้งหมดแล้ว (' + lines.length + ' รายการ)');
+    };
+  }
+
+  function updateOutWarrantyBadge() {
+    if (!outWarrantyBadge) return;
+    const total = Array.isArray(D?.items) ? D.items.length : 0;
+    if (!total) {
+      outWarrantyBadge.style.display = 'none';
+      return;
+    }
+    let activeCnt = 0, expCnt = 0;
+    const now = new Date();
+    for (const it of D.items) {
+      if (!it) continue;
+      if (it.lt || it.y === 'LT') { activeCnt++; continue; }
+      if (it.end && it.end instanceof Date && !isNaN(it.end.getTime())) {
+        if (it.end < now) expCnt++;
+        else activeCnt++;
+      } else {
+        activeCnt++;
+      }
+    }
+    outWarrantyBadge.style.display = 'inline-flex';
+    outWarrantyBadge.classList.toggle('warn', expCnt > 0);
+    outWarrantyBadge.textContent = expCnt > 0
+      ? (total + ' รายการ • ในประกัน ' + activeCnt + ' • หมด ' + expCnt)
+      : (total + ' รายการ • ในประกัน ' + activeCnt);
+  }
+
+  const syncClearQueryBtn = () => {
+    if (clearQueryBtn && qInput) clearQueryBtn.classList.toggle('on', Boolean(qInput.value.trim()));
+  };
+  if (qInput) {
+    qInput.addEventListener('input', syncClearQueryBtn);
+    qInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        qInput.value = '';
+        syncClearQueryBtn();
+      }
+    });
+  }
+  if (clearQueryBtn) {
+    clearQueryBtn.onclick = () => {
+      if (qInput) { qInput.value = ''; qInput.focus(); }
+      syncClearQueryBtn();
+    };
+  }
+  if (forceRefreshBtn) {
+    forceRefreshBtn.onclick = () => {
+      const q = (qInput?.value || lastBillQuery || '').trim();
+      if (!q) return toast('กรุณาระบุชื่อลูกค้าหรือรหัสลูกค้าก่อน');
+      runFetchBill(q, -1, false, true);
+    };
+  }
+  if (goDashBtn) {
+    goDashBtn.onclick = () => {
+      const dbBtn = document.querySelector('.dock button[data-p="p-db"]');
+      if (dbBtn) dbBtn.click();
+    };
+  }
+  syncClearQueryBtn();
+  updateOutWarrantyBadge();
+
+  async function runFetchBill(rawQuery, billIndex = -1, skipSearch = false, forceRefresh = false) {
     const q = String(rawQuery || '').replace(/[\r\n]+/g, ' ').trim();
     if (!skipSearch && !q) {
       qInput.focus();
       return toast('กรุณาระบุชื่อลูกค้า เบอร์มือถือ หรือเลขคำสั่งซื้อ');
     }
-    if (q) qInput.value = q;
+    if (q) {
+      qInput.value = q;
+      syncClearQueryBtn();
+    }
+    const shimmerEl = $('#itecShimmer');
+    if (shimmerEl) shimmerEl.classList.add('on');
     fetchBtn.disabled = true;
     const oldLabel = fetchBtn.textContent;
     fetchBtn.textContent = 'กำลังดึงจาก iTec…';
     note.textContent = skipSearch
       ? ('กำลังสลับไปดึงบิลที่ ' + (billIndex + 1) + ' จาก iTec…')
       : ('กำลังค้นหา "' + q + '" ในหน้า Sell Bill View ของ iTec…');
+    const t0 = performance.now();
 
     try {
       const resp = await fetch(API_BASE + '/api/search-bill', {
@@ -1841,15 +2307,25 @@ renderHide(); apply(); refresh();
           query: q,
           billIndex,
           skipSearch,
+          forceRefresh,
           branch: billBranchSelect ? billBranchSelect.value : ''
         })
       });
       const data = await resp.json();
+      const elapsedMs = Math.round(performance.now() - t0);
+      if (speedBadge && data?.ok) {
+        speedBadge.style.display = 'inline-flex';
+        const spdTxt = elapsedMs < 90
+          ? '⚡ จากแคช (' + elapsedMs + 'ms)'
+          : ('⚡ ' + (elapsedMs / 1000).toFixed(2) + ' วิ');
+        speedBadge.innerHTML = '<i class="pdot"></i><span>' + spdTxt + '</span>';
+      }
       applyBillData(data);
     } catch (_) {
       note.textContent = '⚠️ เชื่อมต่อ One Click iTec ไม่ได้ — กรุณาเปิดไฟล์ One Click iTec.bat ก่อนครับ';
       toast('เชื่อมต่อ One Click iTec ไม่ได้');
     } finally {
+      if (shimmerEl) shimmerEl.classList.remove('on');
       fetchBtn.disabled = false;
       fetchBtn.textContent = oldLabel;
     }
@@ -2014,7 +2490,7 @@ renderHide(); apply(); refresh();
   };
 
   wireBranchControls(billBranchSelect, $('#itecBillBranchPills'), 'itecBillBranch', () => {
-    if (qInput && qInput.value.trim()) runFetchBill(qInput.value.trim(), 0, false);
+    if (qInput && qInput.value.trim()) runFetchBill(qInput.value.trim(), -1, false);
   });
   wireBranchControls(stockBranchSelect, $('#itecBranchPills'), 'itecStockBranch', () => {
     if (stockQInput && stockQInput.value.trim()) runSearchStock(stockQInput.value.trim());
@@ -2090,7 +2566,7 @@ renderHide(); apply(); refresh();
 
   // เช็กอัปเดต One Click iTec จาก version.json บน GitHub (แคช 30 นาที)
   (async function checkIcheckGithubUpdate() {
-    const LOCAL_VER = '1.2.2';
+    const LOCAL_VER = '1.7.0';
     const CACHE_KEY = 'icheck_gh_update_cache_v1';
     const cmp = (a, b) => {
       const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
