@@ -301,6 +301,7 @@ public static class ITecNative
     public static bool FocusICheckWindow()
     {
         IntPtr found = IntPtr.Zero;
+        var browserHwnds = new List<IntPtr>();
         EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
         {
             if (!IsWindowVisible(hWnd)) return true;
@@ -312,6 +313,12 @@ public static class ITecNative
                 found = hWnd;
                 return false;
             }
+            string cls = GetWinClass(hWnd);
+            if (cls.Equals("Chrome_WidgetWin_1", StringComparison.OrdinalIgnoreCase) ||
+                cls.IndexOf("MozillaWindowClass", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                browserHwnds.Add(hWnd);
+            }
             return true;
         }, IntPtr.Zero);
 
@@ -319,6 +326,51 @@ public static class ITecNative
         {
             ForceForegroundWindow(found);
             return true;
+        }
+
+        // ค้นหาแท็บ iCheck ที่เปิดค้างอยู่เบื้องหลังใน Chrome / Brave / Edge แล้วสลับไปที่แท็บนั้นทันทีโดยไม่เปิดแท็บซ้ำ
+        foreach (IntPtr bHwnd in browserHwnds)
+        {
+            try
+            {
+                var winEl = AutomationElement.FromHandle(bHwnd);
+                if (winEl == null) continue;
+                var tabs = winEl.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
+                foreach (AutomationElement tab in tabs)
+                {
+                    string tabName = "";
+                    try { tabName = tab.Current.Name ?? ""; } catch { continue; }
+                    if (tabName.IndexOf("iCheck", StringComparison.OrdinalIgnoreCase) < 0) continue;
+
+                    ForceForegroundWindow(bHwnd);
+                    bool switched = false;
+                    try
+                    {
+                        object selObj;
+                        if (tab.TryGetCurrentPattern(SelectionItemPattern.Pattern, out selObj))
+                        {
+                            ((SelectionItemPattern)selObj).Select();
+                            switched = true;
+                        }
+                    }
+                    catch { }
+                    if (!switched)
+                    {
+                        try
+                        {
+                            object invObj;
+                            if (tab.TryGetCurrentPattern(InvokePattern.Pattern, out invObj))
+                            {
+                                ((InvokePattern)invObj).Invoke();
+                                switched = true;
+                            }
+                        }
+                        catch { }
+                    }
+                    if (switched) return true;
+                }
+            }
+            catch { }
         }
         return false;
     }
@@ -1059,6 +1111,9 @@ public static class ITecNative
             return result;
         }
 
+        IntPtr stockHwnd = IntPtr.Zero;
+        try { stockHwnd = new IntPtr(win.Current.NativeWindowHandle); } catch { }
+        bool stockWasIconic = stockHwnd != IntPtr.Zero && IsIconic(stockHwnd);
         FocusWindow(win);
 
         int hwnd = 0;
@@ -1179,6 +1234,10 @@ public static class ITecNative
             if (prevClip != null)
             {
                 try { Clipboard.SetText(prevClip); } catch { }
+            }
+            if (stockWasIconic && stockHwnd != IntPtr.Zero && IsWindow(stockHwnd))
+            {
+                ShowWindow(stockHwnd, SW_MINIMIZE);
             }
         }
     }
@@ -1555,7 +1614,53 @@ function Set-AutoStartEnabled {
     }
 }
 
-# System Tray Icon (คลิกซ้าย = เปิด iCheck, คลิกขวา = เมนูเปิด iCheck / Auto-Start / ปิดโปรแกรม)
+$script:settingsDir = Join-Path $env:APPDATA 'OneClickITec'
+$script:settingsPath = Join-Path $script:settingsDir 'settings.json'
+
+function Get-StockFeatureEnabled {
+    try {
+        if (Test-Path $script:settingsPath) {
+            $raw = Get-Content $script:settingsPath -Raw -Encoding UTF8
+            $obj = $raw | ConvertFrom-Json
+            if ($null -ne $obj -and $null -ne $obj.stockEnabled) {
+                return [bool]$obj.stockEnabled
+            }
+        }
+    } catch {}
+    return $true
+}
+
+$script:stockEnabled = (Get-StockFeatureEnabled)
+
+function Set-StockFeatureEnabled([bool]$enabled) {
+    $script:stockEnabled = $enabled
+    try {
+        if (-not (Test-Path $script:settingsDir)) {
+            New-Item -ItemType Directory -Path $script:settingsDir -Force | Out-Null
+        }
+        (@{ stockEnabled = $enabled } | ConvertTo-Json -Compress) | Set-Content -Path $script:settingsPath -Encoding UTF8
+    } catch {}
+    if ($null -ne $script:miStockEnable) {
+        $script:miStockEnable.Checked = $enabled
+    }
+    if ($null -ne $form -and $form.IsHandleCreated) {
+        if ($enabled) {
+            $script:hkStatus.f10 = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_F10_STOCK, [ITecNative]::MOD_NOREPEAT, [uint32][System.Windows.Forms.Keys]::F10)
+            $script:hkStatus.ctrlShiftF = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_CTRL_SHIFT_F, ([ITecNative]::MOD_CONTROL -bor [ITecNative]::MOD_SHIFT -bor [ITecNative]::MOD_NOREPEAT), [uint32][System.Windows.Forms.Keys]::F)
+        } else {
+            [ITecNative]::UnregisterHotKey($form.Handle, $HOTKEY_F10_STOCK) | Out-Null
+            [ITecNative]::UnregisterHotKey($form.Handle, $HOTKEY_CTRL_SHIFT_F) | Out-Null
+            $script:hkStatus.f10 = $false
+            $script:hkStatus.ctrlShiftF = $false
+        }
+    }
+    if ($null -ne $trayIcon) {
+        $trayIcon.Text = if ($enabled) { 'One Click iTec + iCheck (F9 ดึงบิล | F10 เช็กสต็อก)' } else { 'One Click iTec + iCheck (F9 ดึงบิล)' }
+    }
+    return $script:stockEnabled
+}
+
+# System Tray Icon (คลิกซ้าย = เปิด iCheck, คลิกขวา = เมนูเปิด iCheck / Auto-Start / เปิด-ปิดเช็กสต็อก / ปิดโปรแกรม)
 $trayMenu = New-Object System.Windows.Forms.ContextMenuStrip
 $miOpen = $trayMenu.Items.Add('เปิดหน้าเว็บ iCheck')
 $miOpen.Add_Click({ Start-Process $bridgeUrl })
@@ -1566,13 +1671,20 @@ $miAutoStart.Add_Click({
     Set-AutoStartEnabled $miAutoStart.Checked | Out-Null
 })
 $trayMenu.Items.Add($miAutoStart) | Out-Null
+$script:miStockEnable = New-Object System.Windows.Forms.ToolStripMenuItem('เปิดใช้งาน เช็กสต็อก (F10)')
+$script:miStockEnable.CheckOnClick = $true
+$script:miStockEnable.Checked = $script:stockEnabled
+$script:miStockEnable.Add_Click({
+    Set-StockFeatureEnabled $script:miStockEnable.Checked | Out-Null
+})
+$trayMenu.Items.Add($script:miStockEnable) | Out-Null
 $trayMenu.Items.Add('-') | Out-Null
 $miExit = $trayMenu.Items.Add('ปิด One Click iTec')
 $miExit.Add_Click({ $form.Close() })
 
 $trayIcon = New-Object System.Windows.Forms.NotifyIcon
 $trayIcon.Icon = [System.Drawing.SystemIcons]::Application
-$trayIcon.Text = 'One Click iTec + iCheck (F9 ดึงบิล | F10 เช็กสต็อก)'
+$trayIcon.Text = if ($script:stockEnabled) { 'One Click iTec + iCheck (F9 ดึงบิล | F10 เช็กสต็อก)' } else { 'One Click iTec + iCheck (F9 ดึงบิล)' }
 $trayIcon.ContextMenuStrip = $trayMenu
 $trayIcon.Visible = $true
 $trayIcon.Add_MouseClick({
@@ -1608,6 +1720,7 @@ $runSearch = {
 }
 
 $runClipboardSearch = {
+    if (-not $script:stockEnabled) { return }
     if ($script:isBusy) { return }
     $script:isBusy = $true
     try {
@@ -1628,7 +1741,11 @@ $runClipboardSearch = {
             branchName = $r.branchName
             items = $r.items
         }
-        if (-not $r.ok -and $r.message) {
+        if ($r.ok) {
+            if (-not [ITecNative]::FocusICheckWindow()) {
+                Start-Process $bridgeUrl
+            }
+        } elseif ($r.message) {
             try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F10)', $r.message, [System.Windows.Forms.ToolTipIcon]::Warning) } catch {}
         }
     } finally {
@@ -1682,7 +1799,7 @@ $runClipboardBill = {
             try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F9)', $script:latestAutoBill.error, [System.Windows.Forms.ToolTipIcon]::Info) } catch {}
             return
         }
-        $billRes = [ITecNative]::FetchSellBill($clean, 0, $false, '', $true)
+        $billRes = [ITecNative]::FetchSellBill($clean, 0, $false, '', $false)
         $script:autoBillSeq++
         $script:latestAutoBill = @{
             seq = $script:autoBillSeq
@@ -1826,6 +1943,7 @@ $httpTimer.Add_Tick({
                     hasStockWindow = $ws.hasStockWindow
                     hasSellBillWindow = $ws.hasSellBillWindow
                     autoStart = (Test-AutoStartEnabled)
+                    stockEnabled = [bool]$script:stockEnabled
                     busy = $script:isBusy
                     hotkeys = $script:hkStatus
                     summary = $ws.summary
@@ -1839,6 +1957,15 @@ $httpTimer.Add_Tick({
                 $en = if ($payload -and $payload.ContainsKey('enabled')) { [bool]$payload['enabled'] } else { $false }
                 $cur = Set-AutoStartEnabled $en
                 $miAutoStart.Checked = $cur
+                & $sendJson $resp @{ ok = $true; enabled = $cur } 200
+                return
+            }
+
+            if ($req.HttpMethod -eq 'POST' -and $path -eq '/api/stock-enabled') {
+                $body = & $readRequestBody $req
+                $payload = $serializer.DeserializeObject($body)
+                $en = if ($payload -and $payload.ContainsKey('enabled')) { [bool]$payload['enabled'] } else { $true }
+                $cur = Set-StockFeatureEnabled $en
                 & $sendJson $resp @{ ok = $true; enabled = $cur } 200
                 return
             }
@@ -1908,6 +2035,7 @@ $httpTimer.Add_Tick({
                 $script:isBusy = $true
                 try {
                     $r = & $runSearch $q $br $rc
+                    [ITecNative]::FocusICheckWindow() | Out-Null
                 } finally {
                     $script:isBusy = $false
                 }
@@ -1925,8 +2053,10 @@ $httpTimer.Add_Tick({
 $form.Add_Shown({
     $form.Hide()
     $script:hkStatus.f9 = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_F9_BILL, [ITecNative]::MOD_NOREPEAT, [uint32][System.Windows.Forms.Keys]::F9)
-    $script:hkStatus.f10 = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_F10_STOCK, [ITecNative]::MOD_NOREPEAT, [uint32][System.Windows.Forms.Keys]::F10)
-    $script:hkStatus.ctrlShiftF = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_CTRL_SHIFT_F, ([ITecNative]::MOD_CONTROL -bor [ITecNative]::MOD_SHIFT -bor [ITecNative]::MOD_NOREPEAT), [uint32][System.Windows.Forms.Keys]::F)
+    if ($script:stockEnabled) {
+        $script:hkStatus.f10 = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_F10_STOCK, [ITecNative]::MOD_NOREPEAT, [uint32][System.Windows.Forms.Keys]::F10)
+        $script:hkStatus.ctrlShiftF = [ITecNative]::RegisterHotKey($form.Handle, $HOTKEY_CTRL_SHIFT_F, ([ITecNative]::MOD_CONTROL -bor [ITecNative]::MOD_SHIFT -bor [ITecNative]::MOD_NOREPEAT), [uint32][System.Windows.Forms.Keys]::F)
+    }
     if ($httpStarted) {
         $httpTimer.Start()
         if (-not $Silent) {

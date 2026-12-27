@@ -472,6 +472,10 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
         <span>เปิดทำงานอัตโนมัติพร้อม Windows (ซ่อนใน System Tray)</span>
         <div class="sw"></div>
       </div>
+      <div class="tg on" id="itecStockEnableTg" style="margin-top:8px">
+        <span>เปิดใช้งาน เช็กสต็อก iTec (แท็บเช็กสต็อก + คีย์ลัด F10)</span>
+        <div class="sw"></div>
+      </div>
     </div>
     <div class="glass">
       <div class="hd"><b>เปิด / ปิด หัวข้อหน้าแดชบอร์ด</b></div>
@@ -1807,6 +1811,9 @@ renderHide(); apply(); refresh();
       if (autoStartTg && typeof data.autoStart === 'boolean') {
         autoStartTg.classList.toggle('on', data.autoStart);
       }
+      if (typeof data.stockEnabled === 'boolean') {
+        applyStockFeatureUI(data.stockEnabled);
+      }
     } catch (_) {
       setPills('itec-pill warn', '○ ยังไม่เปิด One Click iTec.bat', '○ ยังไม่เปิด One Click iTec.bat');
     }
@@ -2035,6 +2042,47 @@ renderHide(); apply(); refresh();
     };
   }
 
+  // สวิตช์เปิด/ปิด เช็กสต็อก iTec (ซ่อนแท็บเช็กสต็อก + ปิดปุ่มลัด F10 / Ctrl+Shift+F)
+  const stockEnableTg = $('#itecStockEnableTg');
+  const stockDockBtn = document.querySelector('.dock button[data-p="p-stock"]');
+  const applyStockFeatureUI = (enabled) => {
+    const on = Boolean(enabled);
+    if (stockEnableTg) stockEnableTg.classList.toggle('on', on);
+    if (stockDockBtn) stockDockBtn.style.display = on ? '' : 'none';
+    if (!on) {
+      const stockPage = $('#p-stock');
+      if (stockPage && stockPage.classList.contains('on')) {
+        const billBtn = document.querySelector('.dock button[data-p="p-in"]');
+        if (billBtn) billBtn.click();
+      }
+    }
+    try { localStorage.setItem('itecStockEnabled', on ? '1' : '0'); } catch (_) {}
+  };
+  try {
+    const savedStock = localStorage.getItem('itecStockEnabled');
+    if (savedStock === '0') applyStockFeatureUI(false);
+  } catch (_) {}
+  if (stockEnableTg) {
+    stockEnableTg.onclick = async () => {
+      const next = !stockEnableTg.classList.contains('on');
+      applyStockFeatureUI(next);
+      try {
+        const resp = await fetch(API_BASE + '/api/stock-enabled', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: next })
+        });
+        const data = await resp.json();
+        if (data.ok) {
+          applyStockFeatureUI(Boolean(data.enabled));
+          toast(data.enabled ? 'เปิดใช้งาน เช็กสต็อก iTec (F10) แล้ว ✓' : 'ปิดใช้งาน เช็กสต็อก iTec และซ่อนแท็บแล้ว');
+        }
+      } catch (_) {
+        toast(next ? 'เปิดแท็บเช็กสต็อกแล้ว' : 'ซ่อนแท็บเช็กสต็อกแล้ว');
+      }
+    };
+  }
+
   renderHistory();
   renderStockHistory();
   checkBridgeStatus();
@@ -2042,7 +2090,7 @@ renderHide(); apply(); refresh();
 
   // เช็กอัปเดต One Click iTec จาก version.json บน GitHub (แคช 30 นาที)
   (async function checkIcheckGithubUpdate() {
-    const LOCAL_VER = '1.2.0';
+    const LOCAL_VER = '1.2.2';
     const CACHE_KEY = 'icheck_gh_update_cache_v1';
     const cmp = (a, b) => {
       const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
