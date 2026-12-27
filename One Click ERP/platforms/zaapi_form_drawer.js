@@ -12,9 +12,57 @@
   } = IHC;
 
   const DRAWER_ID = 'ihc-zaapi-form-drawer';
+  const HOVER_PILL_ID = 'ihc-bubble-hover-pill';
   const POS_STORAGE_KEY = 'ihc_zaapi_form_pos_v1';
   const AUTOPULL_STORAGE_KEY = 'ihc_zaapi_autopull_v1';
   const SHIRT_SIZES = ['ไม่รับ', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
+  const IHAVECPU_BRANCHES = [
+    { name: 'นครนายก (สำนักงานใหญ่)', short: 'นครนายก', aliases: ['นครนายก', 'สำนักงานใหญ่', 'คลัง1', 'คลัง 1'] },
+    { name: 'รามอินทรา', short: 'รามอินทรา', aliases: ['รามอินทรา'] },
+    { name: 'บางพลัด', short: 'บางพลัด', aliases: ['บางพลัด'] },
+    { name: 'the fourth', short: 'the fourth', aliases: ['the fourth', 'thefourth', 'เดอะโฟร์ท', 'เดอะโฟร์ต', 'สาย 4', 'สาย4', 'พุทธมณฑล'] },
+    { name: 'รังสิต', short: 'รังสิต', aliases: ['รังสิต'] },
+    { name: 'บางแสน', short: 'บางแสน', aliases: ['บางแสน', 'ชลบุรี'] },
+    { name: 'พระราม2', short: 'พระราม2', aliases: ['พระราม2', 'พระราม 2'] },
+    { name: 'บางนา', short: 'บางนา', aliases: ['บางนา'] },
+    { name: 'โคราช', short: 'โคราช', aliases: ['โคราช', 'นครราชสีมา'] },
+    { name: 'บางใหญ่', short: 'บางใหญ่', aliases: ['บางใหญ่'] },
+    { name: 'รามคำแหง', short: 'รามคำแหง', aliases: ['รามคำแหง'] },
+    { name: 'ดินแดง', short: 'ดินแดง', aliases: ['ดินแดง'] },
+    { name: 'ท่าพระ', short: 'ท่าพระ', aliases: ['ท่าพระ'] },
+    { name: 'นครปฐม', short: 'นครปฐม', aliases: ['นครปฐม'] },
+    { name: 'ขอนแก่น', short: 'ขอนแก่น', aliases: ['ขอนแก่น'] },
+    { name: 'ลาดพร้าว วังหิน', short: 'ลาดพร้าว วังหิน', aliases: ['ลาดพร้าว วังหิน', 'ลาดพร้าว', 'วังหิน'] },
+    { name: 'คลอง3', short: 'คลอง3', aliases: ['คลอง3', 'คลอง 3'] },
+    { name: 'พัทยา', short: 'พัทยา', aliases: ['พัทยา'] },
+    { name: 'พิษณุโลก', short: 'พิษณุโลก', aliases: ['พิษณุโลก'] },
+    { name: 'ระยอง', short: 'ระยอง', aliases: ['ระยอง'] },
+    { name: 'อุดร', short: 'อุดร', aliases: ['อุดรธานี', 'อุดร'] },
+    { name: 'เชียงใหม่', short: 'เชียงใหม่', aliases: ['เชียงใหม่'] }
+  ];
+  const QUICK_PICKUP_BRANCHES = ['นครนายก (สำนักงานใหญ่)', 'รามอินทรา', 'รังสิต', 'บางนา', 'พระราม2', 'บางใหญ่', 'บางพลัด', 'เชียงใหม่', 'โคราช', 'ขอนแก่น'];
+
+  function matchBranchFromText(text) {
+    const clean = normalizeThai(text || '').toLowerCase();
+    if (!clean) return '';
+    for (const b of IHAVECPU_BRANCHES) {
+      for (const alias of b.aliases) {
+        if (clean.includes(alias.toLowerCase())) return b.name;
+      }
+    }
+    return '';
+  }
+
+  function formatThaiShortDate(offsetDays = 0) {
+    const d = new Date(Date.now() + offsetDays * 86400000);
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yy = String((d.getFullYear() + 543) % 100).padStart(2, '0');
+    return `${dd}/${mm}/${yy}`;
+  }
+
+  let activeDrawerController = null;
+  let isAnyPickModeActive = false;
 
   function loadAutoPullPref() {
     try {
@@ -51,10 +99,16 @@
     if (fullName) lines.push(`ชื่อผู้รับ: ${fullName}`);
     const phones = parsePhoneList(s.phone).join(', ');
     if (phones) lines.push(`เบอร์โทร: ${phones}`);
-    const addr = trim(s.address);
-    if (addr) lines.push(`ที่อยู่จัดส่ง: ${addr}`);
-    const mapUrl = trim(s.mapUrl);
-    if (mapUrl) lines.push(`พิกัด: ${mapUrl}`);
+    if (s.deliveryMode === 'pickup') {
+      const br = trim(s.pickupBranch);
+      const pNote = trim(s.pickupNote);
+      if (br) lines.push(`รับสินค้าหน้าร้าน: สาขา${br}${pNote ? ` (${pNote})` : ''}`);
+    } else {
+      const addr = trim(s.address);
+      if (addr) lines.push(`ที่อยู่จัดส่ง: ${addr}`);
+      const mapUrl = trim(s.mapUrl);
+      if (mapUrl) lines.push(`พิกัด: ${mapUrl}`);
+    }
     const shirt = trim(s.shirtSize);
     if (shirt && shirt !== 'ไม่รับ') lines.push(`ไซส์เสื้อแถม: ${shirt}`);
     if (s.hasVat) {
@@ -242,11 +296,11 @@
       .trim();
     if (!clean) return '';
     const parenLabeled = clean.match(
-      /(?:เ?สื้อ(?:\s*(?:แถม(?:ได้เลย(?:ครับ|ค่ะ|คะ)?)?|ไซ[ซสคต]์|size))?|ไซ[ซสคต]์(?:\s*เ?สื้อ)?|size)[^\n]{0,35}?\(\s*(5XL|4XL|3XL|2XL|XL|XS|[SML])\s*\)/i
+      /(?:เ?สื้อ(?:\s*(?:แถม(?:ได้เลย(?:ครับ|ค่ะ|คะ)?)?|ไซ(?:[ซสคต]์?)?|size))?|ไซ(?:[ซสคต]์?)?(?:\s*เ?สื้อ)?|size)[^\n]{0,35}?\(\s*(5XL|4XL|3XL|2XL|XL|XS|[SML])\s*\)/i
     );
     if (parenLabeled && parenLabeled[1]) return parenLabeled[1].toUpperCase();
     const labeled = clean.match(
-      /(?:เ?สื้อ(?:\s*(?:ไซ[ซสคต]์|size))?|ไซ[ซสคต]์(?:\s*เ?สื้อ)?|size)\s*[:：]?\s*(5XL|4XL|3XL|2XL|XL|XS|[SML])(?=$|\s|,|\)|ครับ|ค่ะ|คะ|\.)/i
+      /(?:เ?สื้อ(?:\s*(?:แถม(?:ได้เลย(?:ครับ|ค่ะ|คะ)?)?|ไซ(?:[ซสคต]์?)?|size))?|ไซ(?:[ซสคต]์?)?(?:\s*เ?สื้อ)?|size)\s*[:：]?\s*(5XL|4XL|3XL|2XL|XL|XS|[SML])(?=$|\s|,|\)|ครับ|ค่ะ|คะ|\.)/i
     );
     if (labeled && labeled[1]) return labeled[1].toUpperCase();
     const standaloneLine = clean
@@ -276,7 +330,7 @@
       )
       .join('\n');
     const notes = [];
-    const pickupMatch = clean.match(/(?:รับสินค้า(?:เอง)?ที่สาขา|รับที่สาขา|รับหน้าร้าน(?:สาขา)?)\s*[:：]?\s*([^\n,]{1,40})/i);
+    const pickupMatch = clean.match(/(?:รับสินค้า(?:เอง)?(?:ที่)?สาขา|รับ(?:เอง)?(?:ที่)?สาขา|รับหน้าร้าน(?:สาขา)?)\s*[:：]?\s*([^\n,]{1,40})/i);
     if (pickupMatch) {
       const branchTxt = pickupMatch[1].replace(/(?:ครับ|ค่ะ|คะ|ได้เลย).*$/i, '').trim();
       notes.push(branchTxt ? `รับสินค้าที่สาขา ${branchTxt}` : 'รับสินค้าที่หน้าร้าน');
@@ -289,17 +343,79 @@
     return notes.join(' / ');
   }
 
+  function extractPickupDateNote(text) {
+    const clean = normalizeThaiDigits(normalizeThai(text || ''));
+    const m = clean.match(
+      /(?:นัดรับ|รับ(?:สินค้า)?(?:\s*วัน(?:จันทร์|อังคาร|พุธ|พฤหัส(?:บดี)?|ศุกร์|เสาร์|อาทิตย์))?\s*(?:ที่)?\s*\d{1,2}\s*(?:\/\s*\d{1,2}(?:\s*\/\s*\d{2,4})?|(?:ม\.?ค\.?|ก\.?พ\.?|มี\.?ค\.?|เม\.?ย\.?|พ\.?ค\.?|มิ\.?ย\.?|ก\.?ค\.?|ส\.?ค\.?|ก\.?ย\.?|ต\.?ค\.?|พ\.?ย\.?|ธ\.?ค\.?|มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม)(?:\s*\d{2,4})?))/i
+    );
+    if (!m) return '';
+    return m[0].replace(/\s*(?:ครับ|ค่ะ|คะ|นะครับ|นะคะ|จ้า|ครับผม)$/i, '').replace(/\s{2,}/g, ' ').trim();
+  }
+
+  // จำแนกแต่ละบับเบิล (แยกด้วยบรรทัดว่าง) กรณีลูกค้าส่ง VAT มาก่อนที่อยู่จัดส่ง (เช่น บับเบิล 1 = เลขผู้เสียภาษี + ที่อยู่ VAT, บับเบิล 2 = ส่ง ... ที่อยู่จัดส่ง + เสื้อ, บับเบิล 3 = อีเมล)
+  function reorderMultiBubbleShippingBeforeVat(rawText) {
+    const blocks = String(rawText || '')
+      .split(/\n{2,}/)
+      .map(b => b.trim())
+      .filter(Boolean);
+    if (blocks.length < 2) return rawText;
+
+    const hasExplicitVatHeaderLine = (b) =>
+      /(?:^|\n)\s*(?![^\n]*ไม่(?:เอา|รับ|ออก|ต้องการ))(?:ที่อยู่ออกใบกำกับภาษี|ที่อยู่ใบกำกับภาษี|ข้อมูลออกใบกำกับภาษี|ข้อมูลใบกำกับภาษี|ขอออกใบกำกับภาษี|ขอใบกำกับภาษี|ออกใบกำกับภาษี|ใบกำกับภาษีเต็มรูปแบบ|(?:ส่วน)?(?:บิล)?ใบกำกับภาษี[^\n:：]{0,60}|VAT|TAX\s*INVOICE)(?:\s*[:：]?\s*(?:\n|$)|\s*[:：]\s*)/i.test(b);
+
+    const shipBlocks = [];
+    const vatBlocks = [];
+    let firstVatIdx = -1;
+    let lastShipIdx = -1;
+
+    blocks.forEach((b, idx) => {
+      const hasNoVat = /ไม่(?:เอา|รับ|ออก|ต้องการ)\s*ใบกำกับภาษี/i.test(b);
+      const hasTaxId13 = /(?:^|[^\d])\d(?:[- \t]?\d){12}(?!\d)/.test(b);
+      const hasVatCue = !hasNoVat && (
+        hasExplicitVatHeaderLine(b) ||
+        /(?:เลขประจำตัวผู้เสียภาษี|หมายเลขประจำตัวผู้เสียภาษี|หมายเลขผู้เสียภาษี|เลขผู้เสียภาษี|เลขที่เสียภาษี|TAX\s*ID|นิติบุคคล|บุคคลธรรมดา)/i.test(b)
+      );
+      const hasEmail = typeof extractEmailAddress === 'function' ? Boolean(extractEmailAddress(b)) : /@/.test(b);
+      const hasZip = /\b\d{5}\b/.test(b);
+      const hasPhone = Boolean(extractPhoneNumber(b));
+      const isEmailOnly = hasEmail && !hasZip && !hasPhone && b.split('\n').length <= 2;
+      const hasShipCue = /(?:^|\n)\s*(?:จัด)?ส่ง\s+|ที่อยู่(?:ในการจัดส่ง|จัดส่ง)|เ?สื้อ(?:\s*(?:แถม|ไซ(?:[ซสคต]์?)?|size))?/i.test(b);
+      const hasOrderHeader = /(?:ยอดรวมสุทธิ|รายการปรับแต่ง|\bSB-\d{4}-\d{3,6}\b)/i.test(b);
+
+      if (!hasOrderHeader && (isEmailOnly || ((hasTaxId13 || hasVatCue) && !hasShipCue))) {
+        if (firstVatIdx === -1) firstVatIdx = idx;
+        vatBlocks.push(b);
+      } else {
+        lastShipIdx = idx;
+        shipBlocks.push(b);
+      }
+    });
+
+    // จัดลำดับใหม่เมื่อมีทั้งฝั่งจัดส่ง (ที่มีที่อยู่จัดส่งจริง) และฝั่ง VAT แยกกล่องกัน และกล่อง VAT โผล่มาก่อนกล่องจัดส่ง
+    const shipHasAddress = shipBlocks.some(b =>
+      /\b\d{5}\b/.test(b) || /(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|ที่อยู่|หมู่|ซอย|ถนน)/.test(b)
+    );
+    if (shipHasAddress && vatBlocks.length > 0 && firstVatIdx !== -1 && firstVatIdx < lastShipIdx) {
+      const vatCombined = vatBlocks.join('\n');
+      const needsHeader = !hasExplicitVatHeaderLine(vatCombined);
+      return `${shipBlocks.join('\n\n')}\n\n${needsHeader ? 'ใบกำกับภาษี:\n' : ''}${vatCombined}`;
+    }
+    return rawText;
+  }
+
   function parseRawCustomerTextToForm(rawText) {
-    const clean = normalizeThaiDigits(normalizeThai(rawText || '')).trim();
-    if (!clean) return null;
+    const cleanRaw = normalizeThaiDigits(normalizeThai(rawText || '')).trim();
+    if (!cleanRaw) return null;
+    const clean = reorderMultiBubbleShippingBeforeVat(cleanRaw);
 
     const mapUrl = extractGoogleMapsUrl(clean);
     const withoutMap = stripGoogleMapsUrl(clean)
       .split('\n')
       .map(l =>
         l
-          .replace(/^[-–—•·∙●○▪▫*]\s*(?=(?:ลูกค้า|ชื่อลูกค้า|ชื่อจริง|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้รับ|ผู้รับ|ชื่อ\s*[:：]|ที่อยู่(?:ในการจัดส่ง|จัดส่ง)?|เบอร์โทรศัพท์|เบอร์โทรติดต่อ|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|T\.|Phone|เ?สื้อ|ไซ[ซสคต]์|Size))/i, '')
+          .replace(/^[-–—•·∙●○▪▫*]\s*(?=(?:ลูกค้า|ชื่อลูกค้า|ชื่อจริง|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้รับ|ผู้รับ|ชื่อ\s*[:：]|ที่อยู่(?:ในการจัดส่ง|จัดส่ง)?|เบอร์?โทรศัพท์|เบอร์?โทรติดต่อ|เบอร์?โทร\.?|เบอร์?ติดต่อ|เบอร์?มือถือ|เบอร์?|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|T\.|Phone|เ?สื้อ|ไซ(?:[ซสคต]์?)?|Size))/i, '')
           .replace(/^จัดส่ง(?=(?:บริษัท|บจก\.?|บมจ\.?|หจก\.?|ห้างหุ้นส่วน|ร้าน))/i, '')
+          .replace(/^(?:จัด)?ส่ง\s+(?=(?!\d)[\u0E00-\u0E7F]{2,}\s+[\u0E00-\u0E7F]{2,})/i, '')
       )
       .filter(l =>
         !/^(?:ครับ|ค่ะ|คะ|นะครับ|นะคะ|จ้า|ขอบคุณครับ|ขอบคุณค่ะ|ขอบคุณมากครับ|ขอบคุณมากค่ะ|ครับผม)$/i.test(l.trim()) &&
@@ -337,16 +453,23 @@
       const nameLine = shipScanText
         .split('\n')
         .map(l => l.trim())
-        .find(l => /^(?:ชื่อจริง|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อ)\s*[:：]?\s*\S+/i.test(l));
+        .find(l => /^(?:ชื่อจริง|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้รับ|ผู้รับ|ชื่อ)\s*[:：]?\s*\S+/i.test(l));
       if (nameLine) {
         const cleanedName = nameLine
-          .replace(/^(?:ชื่อจริง|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อ)\s*[:：]?\s*/i, '')
-          .replace(/(?:เบอร์โทรศัพท์|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|โทรศัพท์|โทร\.?|ที่อยู่(?:จัดส่ง)?)\s*[:：]?.*$/i, '')
+          .replace(/^(?:ชื่อจริง|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้รับ|ผู้รับ|ชื่อ)\s*[:：]?\s*/i, '')
+          .replace(/(?:เบอร์?โทรศัพท์|เบอร์?โทร\.?|เบอร์?ติดต่อ|เบอร์?มือถือ|โทรศัพท์|โทร\.?|ที่อยู่(?:จัดส่ง)?)\s*[:：]?.*$/i, '')
           .replace(/\s+0\d[\d-\s]{7,11}.*$/, '')
+          .replace(/^\(\s*|\s*\)$/g, '')
           .trim();
-        const parts = cleanedName.split(/\s+/).filter(Boolean);
-        firstName = parts[0] || '';
-        lastName = parts.slice(1).join(' ');
+        const sp = splitThaiPersonName ? splitThaiPersonName(cleanedName) : null;
+        if (sp) {
+          firstName = sp.firstName || '';
+          lastName = sp.lastName || '';
+        } else {
+          const parts = cleanedName.split(/\s+/).filter(Boolean);
+          firstName = parts[0] || '';
+          lastName = parts.slice(1).join(' ');
+        }
       }
     }
     if (!firstName) {
@@ -431,9 +554,19 @@
     }
 
     const deliveryNote = detectDeliveryNoteFromText(hasSeparateVatSection ? shipSectionText : clean);
-    const isPickupAddr = /รับสินค้า(?:เอง)?ที่สาขา|รับที่สาขา|รับที่ร้าน|รับหน้าร้าน/i.test(`${address} ${deliveryNote}`);
+    const isPickupAddr = /รับสินค้า(?:เอง)?(?:ที่)?สาขา|รับ(?:เอง)?(?:ที่)?สาขา|รับที่ร้าน|รับหน้าร้าน/i.test(`${address} ${deliveryNote}`);
+    let deliveryMode = 'shipping';
+    let pickupBranch = '';
+    let pickupNote = '';
     if (!address && /รับสินค้าที่สาขา|รับสินค้าที่หน้าร้าน/.test(deliveryNote)) {
       address = deliveryNote.split(' / ')[0];
+      deliveryMode = 'pickup';
+      pickupBranch = matchBranchFromText(deliveryNote) || matchBranchFromText(hasSeparateVatSection ? shipSectionText : clean);
+      pickupNote = extractPickupDateNote(hasSeparateVatSection ? shipSectionText : clean);
+    } else if (isPickupAddr && !/\b\d{5}\b/.test(address)) {
+      deliveryMode = 'pickup';
+      pickupBranch = matchBranchFromText(`${address} ${deliveryNote}`);
+      pickupNote = extractPickupDateNote(hasSeparateVatSection ? shipSectionText : clean);
     } else if (address && !isPickupAddr && IHC.thaiAddressDb?.enrichAddressString) {
       const enrichedShip = IHC.thaiAddressDb.enrichAddressString(address);
       if (enrichedShip?.changed && enrichedShip.enriched) {
@@ -507,6 +640,9 @@
     const detectedVatPhones = hasSeparateVatSection ? vatSectionPhones : allPhones;
 
     return {
+      deliveryMode,
+      pickupBranch,
+      pickupNote,
       shirtSize,
       singleNameMode,
       detectedPhones,
@@ -556,6 +692,111 @@
     return out;
   }
 
+  function validateThaiAddressCompleteness(address, field, contextLabel, { requireHouseNumber = true } = {}) {
+    const errs = [];
+    const clean = normalizeThaiDigits(normalizeThai(address || '')).replace(/\s+/g, ' ').trim();
+    if (!clean) return errs;
+
+    const zipMatch = clean.match(/\b(\d{5})\b/);
+    const zip = zipMatch ? zipMatch[1] : '';
+    const db = IHC.thaiAddressDb;
+    const zipCandidates = zip && db?.lookupByPostalCode ? db.lookupByPostalCode(zip) : [];
+
+    if (!zip) {
+      errs.push({ field, label: `รหัสไปรษณีย์${contextLabel}`, reason: `ไม่พบรหัสไปรษณีย์ 5 หลักในที่อยู่${contextLabel}` });
+    } else if (db?.isValidPostalCode && !db.isValidPostalCode(zip)) {
+      errs.push({
+        field,
+        label: field === 'address' ? 'รหัสไปรษณีย์ไม่ถูกต้อง' : `รหัสไปรษณีย์${contextLabel}ไม่ถูกต้อง`,
+        reason: `ไม่พบรหัสไปรษณีย์ ${zip} ในระบบไปรษณีย์ไทย`
+      });
+    } else {
+      const zipMismatch = checkPostalCodeProvinceMatch(clean);
+      if (zipMismatch) {
+        errs.push({
+          field,
+          label: field === 'address' ? 'รหัสไปรษณีย์ไม่ตรงจังหวัด' : `รหัสไปรษณีย์${contextLabel}ไม่ตรงจังหวัด`,
+          reason: `ปณ. ${zipMismatch.zip} ไม่ตรงกับจังหวัด${zipMismatch.province} (ปกติขึ้นต้นด้วย ${zipMismatch.expectedPrefix})`
+        });
+      }
+    }
+
+    if (requireHouseNumber && !hasHouseNumberInAddress(clean)) {
+      errs.push({ field, label: field === 'address' ? 'บ้านเลขที่' : `บ้านเลขที่${contextLabel}`, reason: `ไม่พบบ้านเลขที่ / เลขที่ห้องในที่อยู่${contextLabel}` });
+    }
+
+    // ตรวจเครื่องหมาย : ค้างหลัง ต./อ./จ. หรือคำนำหน้าที่ไม่มีชื่อตามหลัง (เช่น ต.:เทพกระษัตรี, อ.:)
+    const emptyAmphoeLabel = /(?:^|[\s,])(?:อำเภอ|เขต|อ\.)\s*[:：\-=]*(?=\s*(?:$|จังหวัด|จ\.|รหัสไปรษณีย์|\d{5}))/.test(clean);
+    const emptyTambonLabel = /(?:^|[\s,])(?:ตำบล|แขวง|ต\.)\s*[:：\-=]*(?=\s*(?:$|อำเภอ|เขต|อ\.|จังหวัด|จ\.|รหัสไปรษณีย์|\d{5}))/.test(clean);
+    const emptyProvLabel = /(?:^|[\s,])(?:จังหวัด|จ\.)\s*[:：\-=]*(?=\s*(?:$|รหัสไปรษณีย์|\d{5}))/.test(clean);
+    const strayAdminColon = /(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.)\s*[:：]/.test(clean);
+
+    const explicitTambonMatch = clean.match(/(?:ตำบล|แขวง|(?:^|[\s,0-9])ต\.)\s*(?!(?:อำเภอ|เขต|อ\.|จังหวัด|จ\.|รหัสไปรษณีย์))([\u0E00-\u0E7F]{2,})/);
+    const explicitAmphoeMatch = clean.match(/(?:อำเภอ|เขต|(?:^|[\s,0-9])อ\.)\s*(?!(?:จังหวัด|จ\.|รหัสไปรษณีย์))([\u0E00-\u0E7F]{2,})/);
+    const explicitProvMatch = clean.match(/(?:จังหวัด|(?:^|[\s,0-9])จ\.)\s*([\u0E00-\u0E7F]{2,})/);
+    const hasBkkText = /(?:กรุงเทพมหานคร|กรุงเทพฯ?|กทม\.?)/.test(clean);
+
+    const hasTambon = !emptyTambonLabel && (
+      Boolean(explicitTambonMatch) ||
+      zipCandidates.some(c => c.tambon && clean.includes(c.tambon))
+    );
+    const hasAmphoe = !emptyAmphoeLabel && (
+      Boolean(explicitAmphoeMatch) ||
+      zipCandidates.some(c => c.amphoe && clean.includes(c.amphoe))
+    );
+    const hasProvince = !emptyProvLabel && (
+      Boolean(explicitProvMatch) ||
+      hasBkkText ||
+      zipCandidates.some(c => c.province && clean.includes(c.province))
+    );
+
+    if (!hasTambon) {
+      errs.push({
+        field,
+        label: `ตำบล/แขวง${contextLabel}`,
+        reason: `ไม่พบชื่อตำบล/แขวงในที่อยู่${contextLabel} (กรุณาตรวจสอบหรือกด "เติม ต./อ./จ.")`
+      });
+    }
+    if (!hasAmphoe) {
+      errs.push({
+        field,
+        label: `อำเภอ/เขต${contextLabel}`,
+        reason: `ไม่พบชื่ออำเภอ/เขตในที่อยู่${contextLabel} (ข้อมูลอำเภอหาย กรุณาตรวจสอบหรือกด "เติม ต./อ./จ.")`
+      });
+    } else if (explicitAmphoeMatch && zipCandidates.length > 0) {
+      const ampVal = explicitAmphoeMatch[1].replace(/^(?:อำเภอ|เขต|อ\.)/, '').trim();
+      const amphoeMatchesZip = zipCandidates.some(c =>
+        c.amphoe === ampVal ||
+        (ampVal === 'เมือง' && c.amphoe.startsWith('เมือง')) ||
+        (ampVal.startsWith('เมือง') && c.amphoe === 'เมือง' + c.province)
+      );
+      if (!amphoeMatchesZip) {
+        const expectedAmps = Array.from(new Set(zipCandidates.map(c => c.amphoe))).slice(0, 3).join(' / ');
+        errs.push({
+          field,
+          label: `อำเภอไม่ตรง ปณ.${contextLabel}`,
+          reason: `อำเภอ "${ampVal}" ไม่ตรงกับ ปณ. ${zip} (ปณ.นี้คือ ${expectedAmps})`
+        });
+      }
+    }
+    if (!hasProvince) {
+      errs.push({
+        field,
+        label: `จังหวัด${contextLabel}`,
+        reason: `ไม่พบชื่อจังหวัดในที่อยู่${contextLabel} (กรุณาตรวจสอบหรือกด "เติม ต./อ./จ.")`
+      });
+    }
+    if (strayAdminColon && !emptyAmphoeLabel && !emptyTambonLabel && !emptyProvLabel) {
+      errs.push({
+        field,
+        label: `รูปแบบที่อยู่${contextLabel}`,
+        reason: `พบเครื่องหมาย ":" ค้างหลัง ต./อ./จ. ในที่อยู่${contextLabel} (กรุณาลบออก)`
+      });
+    }
+
+    return errs;
+  }
+
   function validateFormState(state) {
     const errors = [];
     const s = state || {};
@@ -568,7 +809,8 @@
     const address = trim(s.address);
     const mapUrl = trim(s.mapUrl);
     const isSingleName = Boolean(s.singleNameMode || (isCompanyEntityName && isCompanyEntityName(firstName)));
-    const isPickup = /รับสินค้า(?:เอง)?ที่สาขา|รับที่สาขา|รับที่ร้าน|รับหน้าร้าน/i.test(address);
+    const isPickupMode = s.deliveryMode === 'pickup';
+    const isPickup = isPickupMode || /รับสินค้า(?:เอง)?ที่สาขา|รับที่สาขา|รับที่ร้าน|รับหน้าร้าน/i.test(address);
 
     if (!firstName) errors.push({ field: 'firstName', label: isSingleName ? 'ชื่อบริษัท / ผู้รับ' : 'ชื่อผู้รับ', reason: 'ยังไม่ได้กรอกชื่อผู้รับ' });
     if (!isSingleName && !lastName) errors.push({ field: 'lastName', label: 'นามสกุลผู้รับ', reason: 'ยังไม่ได้กรอกนามสกุลผู้รับ' });
@@ -580,33 +822,16 @@
         errors.push({ field: 'phone', label: 'เบอร์โทรศัพท์', reason: `เบอร์ "${badPhone}" ต้องมี 9–10 หลักขึ้นต้นด้วย 0` });
       }
     }
-    if (!address) {
+    if (isPickupMode) {
+      if (!trim(s.pickupBranch)) {
+        errors.push({ field: 'pickupBranch', label: 'สาขารับสินค้า', reason: 'กรุณาเลือกสาขา iHAVECPU ที่ลูกค้าจะเข้ารับสินค้า' });
+      }
+    } else if (!address) {
       errors.push({ field: 'address', label: 'ที่อยู่จัดส่ง', reason: 'ยังไม่ได้กรอกที่อยู่จัดส่ง' });
     } else if (!isPickup) {
-      const shipZipMatch = address.match(/\b(\d{5})\b/);
-      if (!shipZipMatch) {
-        errors.push({ field: 'address', label: 'รหัสไปรษณีย์จัดส่ง', reason: 'ไม่พบรหัสไปรษณีย์ 5 หลักในที่อยู่จัดส่ง' });
-      } else if (IHC.thaiAddressDb?.isValidPostalCode && !IHC.thaiAddressDb.isValidPostalCode(shipZipMatch[1])) {
-        errors.push({
-          field: 'address',
-          label: 'รหัสไปรษณีย์ไม่ถูกต้อง',
-          reason: `ไม่พบรหัสไปรษณีย์ ${shipZipMatch[1]} ในระบบไปรษณีย์ไทย`
-        });
-      } else {
-        const zipMismatch = checkPostalCodeProvinceMatch(address);
-        if (zipMismatch) {
-          errors.push({
-            field: 'address',
-            label: 'รหัสไปรษณีย์ไม่ตรงจังหวัด',
-            reason: `ปณ. ${zipMismatch.zip} ไม่ตรงกับจังหวัด${zipMismatch.province} (ปกติขึ้นต้นด้วย ${zipMismatch.expectedPrefix})`
-          });
-        }
-      }
-      if (!hasHouseNumberInAddress(address)) {
-        errors.push({ field: 'address', label: 'บ้านเลขที่', reason: 'ไม่พบบ้านเลขที่ / เลขที่ห้องในที่อยู่จัดส่ง' });
-      }
+      errors.push(...validateThaiAddressCompleteness(address, 'address', 'จัดส่ง', { requireHouseNumber: true }));
     }
-    if (mapUrl && !/^https?:\/\//i.test(mapUrl)) {
+    if (!isPickupMode && mapUrl && !/^https?:\/\//i.test(mapUrl)) {
       errors.push({ field: 'mapUrl', label: 'Location Google Map', reason: 'ลิงก์แผนที่ควรขึ้นต้นด้วย https://' });
     }
 
@@ -656,17 +881,8 @@
 
       if (!vatAddress) {
         errors.push({ field: 'vatAddress', label: 'ที่อยู่ (VAT)', reason: 'ยังไม่ได้กรอกที่อยู่ใบกำกับภาษี' });
-      } else if (!/\b\d{5}\b/.test(vatAddress)) {
-        errors.push({ field: 'vatAddress', label: 'รหัสไปรษณีย์ (VAT)', reason: 'ไม่พบรหัสไปรษณีย์ 5 หลักในที่อยู่ใบกำกับภาษี' });
       } else {
-        const vatZipMismatch = checkPostalCodeProvinceMatch(vatAddress);
-        if (vatZipMismatch) {
-          errors.push({
-            field: 'vatAddress',
-            label: 'รหัสไปรษณีย์ VAT ไม่ตรงจังหวัด',
-            reason: `ปณ. ${vatZipMismatch.zip} ไม่ตรงกับจังหวัด${vatZipMismatch.province} (ปกติขึ้นต้นด้วย ${vatZipMismatch.expectedPrefix})`
-          });
-        }
+        errors.push(...validateThaiAddressCompleteness(vatAddress, 'vatAddress', ' (VAT)', { requireHouseNumber: false }));
       }
     }
 
@@ -691,14 +907,22 @@
       lines.push(`ลูกค้า: ${[fullName, phone].filter(Boolean).join(' ')}`);
     }
 
-    const address = trim(s.address);
-    if (address) {
-      lines.push(`ที่อยู่: ${address}`);
-    }
+    if (s.deliveryMode === 'pickup') {
+      const branch = trim(s.pickupBranch);
+      const pNote = trim(s.pickupNote);
+      if (branch) {
+        lines.push(`รับสินค้าหน้าร้าน: สาขา${branch}${pNote ? ` (${pNote})` : ''}`);
+      }
+    } else {
+      const address = trim(s.address);
+      if (address) {
+        lines.push(`ที่อยู่: ${address}`);
+      }
 
-    const mapUrl = trim(s.mapUrl);
-    if (mapUrl) {
-      lines.push(`Location: ${mapUrl}`);
+      const mapUrl = trim(s.mapUrl);
+      if (mapUrl) {
+        lines.push(`Location: ${mapUrl}`);
+      }
     }
 
     if (s.hasVat) {
@@ -823,6 +1047,16 @@
   }
 
   function removeDrawer() {
+    if (activeDrawerController?.drawer) {
+      try {
+        if (typeof activeDrawerController.drawer.__ihcDragCleanup === 'function') {
+          activeDrawerController.drawer.__ihcDragCleanup();
+        }
+        activeDrawerController.drawer.remove();
+      } catch (_) {}
+    }
+    activeDrawerController = null;
+    isAnyPickModeActive = false;
     const old = document.getElementById(DRAWER_ID);
     if (old) {
       if (typeof old.__ihcDragCleanup === 'function') old.__ihcDragCleanup();
@@ -831,7 +1065,7 @@
   }
 
   function toggleDrawer() {
-    if (document.getElementById(DRAWER_ID)) {
+    if (activeDrawerController?.drawer?.isConnected || document.getElementById(DRAWER_ID)) {
       removeDrawer();
       return;
     }
@@ -909,12 +1143,15 @@
     }
   }
 
-  function openDrawer() {
+  function openDrawer(options = {}) {
     removeDrawer();
     if (!document.body) return;
     ensureAppleCleanStyles();
 
     const defaultState = {
+      deliveryMode: 'shipping',
+      pickupBranch: '',
+      pickupNote: '',
       shirtSize: 'ไม่รับ',
       singleNameMode: false,
       detectedPhones: [],
@@ -1026,45 +1263,10 @@
 
       <!-- Body -->
       <div id="ihc-drw-body" style="flex:1;overflow-y:auto;padding:13px 15px;display:flex;flex-direction:column;gap:11px;">
-        <!-- แถบโหมดจิ้มเลือกข้อความในแชท (แสดงเฉพาะตอนเปิดโหมด) -->
-        <div id="ihc-drw-pick-bar" style="display:none;background:#e8f3ff;border:1px solid rgba(0,113,227,0.35);border-radius:14px;padding:10px 12px;flex-direction:column;gap:8px;box-shadow:0 4px 12px rgba(0,113,227,0.12);">
-          <div style="font-size:12px;font-weight:700;color:#005bb5;">👆 คลิกเลือกกล่องข้อความในแชท (เลือกได้หลายกล่อง)</div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <span id="ihc-drw-pick-count" style="font-size:11.5px;font-weight:700;color:#1d1d1f;">เลือกแล้ว 0 กล่อง</span>
-            <div style="display:flex;gap:6px;">
-              <button type="button" id="ihc-drw-pick-apply" class="ihc-abtn" style="border:none;background:#0071e3;color:#ffffff;padding:5px 12px;border-radius:999px;font-size:11.5px;font-weight:700;cursor:pointer;">ดึงที่เลือก</button>
-              <button type="button" id="ihc-drw-pick-cancel" class="ihc-abtn" style="border:none;background:#ffffff;color:#6e6e73;padding:5px 11px;border-radius:999px;font-size:11.5px;font-weight:700;cursor:pointer;">ยกเลิก</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- ส่วนที่ 1: ดึงข้อมูลจากแชท -->
-        <div class="ihc-acard" style="gap:8px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <span style="${secTitleStyle}">ดึงข้อมูลจากแชท</span>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <button type="button" id="ihc-drw-autopull-toggle" title="เปิด/ปิด การดึงข้อมูลอัตโนมัติทันทีเมื่อเปิดหรือสลับแชท" style="border:none;background:rgba(52,199,89,0.14);color:#1d7a36;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">⚡ ดึงออโต้: เปิด</button>
-              <button type="button" id="ihc-drw-toggle-raw" style="border:none;background:transparent;color:#0071e3;font-size:11.5px;font-weight:700;cursor:pointer;padding:0;">วางข้อความเอง</button>
-            </div>
-          </div>
-          <div style="display:grid;grid-template-columns:1.45fr 1fr;gap:7px;">
-            <button type="button" id="ihc-drw-pull-chat" class="ihc-abtn" style="border:none;background:#0071e3;color:#ffffff;padding:10px 12px;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 3px 12px rgba(0,113,227,0.28);">
-              ดึงข้อมูลอัตโนมัติ
-            </button>
-            <button type="button" id="ihc-drw-pick-chat" class="ihc-abtn" title="คลิกเลือกกล่องข้อความในแชทด้วยตัวเอง" style="border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:10px 10px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;">
-              จิ้มเลือกจากแชท
-            </button>
-          </div>
-          <div id="ihc-drw-raw-wrap" style="display:none;flex-direction:column;gap:7px;padding-top:6px;border-top:1px solid rgba(0,0,0,0.06);">
-            <textarea id="ihc-drw-raw" rows="3" placeholder="วางข้อความดิบที่ลูกค้าส่งมา แล้วกด แยกข้อมูลใส่ฟอร์ม..." style="${inputStyle}resize:vertical;min-height:54px;"></textarea>
-            <button type="button" id="ihc-drw-parse-btn" class="ihc-abtn" style="align-self:flex-end;border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:6px 14px;border-radius:999px;font-size:11.5px;font-weight:700;cursor:pointer;">แยกข้อมูลใส่ฟอร์ม</button>
-          </div>
-        </div>
-
         <!-- กล่องแจ้งเตือนข้อมูลไม่ครบ -->
         <div id="ihc-drw-warn" style="display:none;background:#fff5f5;border:1px solid rgba(255,59,48,0.32);border-radius:14px;padding:11px 13px;color:#b91c1c;font-size:11.5px;line-height:1.55;box-shadow:0 4px 12px rgba(255,59,48,0.08);"></div>
 
-        <!-- ส่วนที่ 2: ข้อมูลจัดส่ง -->
+        <!-- ส่วนที่ 2: ข้อมูลจัดส่ง / รับหน้าร้านสาขา -->
         <div class="ihc-acard">
           <div style="${secHeadStyle}">
             <span style="${secTitleStyle}">ข้อมูลจัดส่ง</span>
@@ -1072,6 +1274,12 @@
               <button type="button" id="ihc-drw-pull-ship-only" title="ดึงเฉพาะข้อมูลจัดส่งจากแชท (ไม่ทับส่วน VAT)" style="border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">ดึงจัดส่ง</button>
               <button type="button" id="ihc-drw-single-name-btn" title="เปิดเมื่อส่งในนามบริษัทหรือผู้รับมีแค่ชื่อเดียว (ไม่บังคับนามสกุล)" style="border:none;background:#f5f5f7;color:#6e6e73;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">ชื่อบริษัท / ชื่อเดียว</button>
             </div>
+          </div>
+
+          <!-- สลับโหมด จัดส่งถึงบ้าน / รับหน้าร้านสาขา -->
+          <div style="display:grid;grid-template-columns:1fr 1fr;background:#f1f3f6;padding:3px;border-radius:999px;gap:3px;">
+            <button type="button" id="ihc-mode-shipping" style="padding:5px 8px;border-radius:999px;border:none;background:#1d1d1f;color:#ffffff;font-size:11px;font-weight:700;cursor:pointer;transition:all 0.14s;">จัดส่งถึงบ้าน</button>
+            <button type="button" id="ihc-mode-pickup" style="padding:5px 8px;border-radius:999px;border:none;background:transparent;color:#6e6e73;font-size:11px;font-weight:700;cursor:pointer;transition:all 0.14s;">รับหน้าร้านสาขา</button>
           </div>
 
           <div>
@@ -1101,7 +1309,7 @@
             <div id="ihc-ship-phone-chips" style="display:none;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px;"></div>
           </div>
 
-          <div>
+          <div id="ihc-ship-address-wrap">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;gap:6px;">
               <label style="font-size:11px;font-weight:700;color:#6e6e73;margin:0;">ที่อยู่จัดส่ง (รวม ตำบล อำเภอ จังหวัด ปณ. 5 หลัก) *</label>
               <div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">
@@ -1118,7 +1326,34 @@
             <div id="ihc-ship-addr-suggest" style="display:none;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px;"></div>
           </div>
 
-          <div>
+          <!-- โซนรับหน้าร้านสาขา iHAVECPU (แสดงเฉพาะโหมด รับหน้าร้านสาขา) -->
+          <div id="ihc-pickup-wrap" style="display:none;flex-direction:column;gap:8px;">
+            <div>
+              <label style="${labelStyle}">เลือกสาขา iHAVECPU *</label>
+              <select id="ihc-f-pickupBranch" style="${inputStyle}cursor:pointer;">
+                <option value="">-- เลือกสาขาที่ลูกค้าเข้ารับ --</option>
+                ${IHAVECPU_BRANCHES.map(b => `<option value="${escapeHtml(b.name)}">สาขา${escapeHtml(b.name)}</option>`).join('')}
+              </select>
+              <div id="ihc-pickup-branch-pills" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">
+                ${QUICK_PICKUP_BRANCHES.map(name => {
+                  const found = IHAVECPU_BRANCHES.find(b => b.name === name);
+                  return `<button type="button" data-pbranch="${escapeHtml(name)}" style="border:none;padding:3px 8px;border-radius:999px;background:#f5f5f7;color:#1d1d1f;font-size:10.5px;font-weight:700;cursor:pointer;">${escapeHtml(found ? found.short : name)}</button>`;
+                }).join('')}
+              </div>
+            </div>
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+                <label style="font-size:10.5px;font-weight:700;color:#6e6e73;margin:0;">วัน/เวลานัดรับ <span style="font-weight:400;color:#86868b;">(ไม่บังคับ)</span></label>
+                <div style="display:flex;gap:5px;">
+                  <button type="button" id="ihc-pickup-today" style="border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;cursor:pointer;">รับวันนี้</button>
+                  <button type="button" id="ihc-pickup-tomorrow" style="border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;cursor:pointer;">รับพรุ่งนี้</button>
+                </div>
+              </div>
+              <input id="ihc-f-pickupNote" type="text" placeholder="เช่น รับ 28/12/69 ช่วงบ่าย" style="${inputStyle}">
+            </div>
+          </div>
+
+          <div id="ihc-drw-map-wrap" style="display:none;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
               <label style="font-size:11px;font-weight:700;color:#6e6e73;margin:0;">Location Google Map <span style="font-weight:400;color:#86868b;">(ไม่บังคับ)</span></label>
               <button type="button" id="ihc-drw-open-map" style="display:none;border:none;background:transparent;color:#0071e3;font-size:10.5px;font-weight:700;cursor:pointer;padding:0;">เปิด Map ↗</button>
@@ -1147,9 +1382,10 @@
               <button type="button" id="ihc-vat-type-ind" style="padding:4px 12px;border-radius:999px;border:none;background:#1d1d1f;color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;">บุคคลธรรมดา</button>
               <button type="button" id="ihc-vat-type-jur" style="padding:4px 12px;border-radius:999px;border:none;background:transparent;color:#6e6e73;font-size:11.5px;font-weight:700;cursor:pointer;">นิติบุคคล</button>
             </div>
-            <div style="display:flex;align-items:center;gap:5px;">
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               <button type="button" id="ihc-drw-pull-vat-only" title="ดึงเฉพาะข้อมูลใบกำกับภาษีจากแชท (ไม่ทับส่วนจัดส่ง)" style="border:none;background:rgba(52,199,89,0.14);color:#1d7a36;padding:5px 9px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">ดึง VAT</button>
               <button type="button" id="ihc-vat-copy-ship" style="border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:5px 9px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">ก๊อปจากจัดส่ง</button>
+              <button type="button" id="ihc-vat-swap-addr" title="สลับที่อยู่จัดส่งกับที่อยู่ VAT ในคลิกเดียว" style="border:none;background:#f5f5f7;color:#1d1d1f;padding:5px 9px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">⇄ สลับที่อยู่</button>
             </div>
           </div>
 
@@ -1227,16 +1463,61 @@
         </div>
       </div>
 
-      <!-- Footer (Apple Liquid Depth Glass) -->
-      <div id="ihc-drw-footer" style="padding:12px 15px 14px;border-top:1px solid rgba(255,255,255,0.75);background:rgba(255,255,255,0.72);display:flex;flex-direction:column;gap:8px;">
+      <!-- Footer (Apple Titanium Blue — เรียง 4 ปุ่มหลักที่ใช้บ่อย + แยกปุ่มเล็ก Zaapi/Admeta ด้านล่าง) -->
+      <div id="ihc-drw-footer" style="padding:10px 14px 11px;border-top:1px solid rgba(255,255,255,0.75);background:rgba(255,255,255,0.78);display:flex;flex-direction:column;gap:8px;">
         <div id="ihc-drw-toast" style="display:none;font-size:11.5px;font-weight:700;text-align:center;padding:5px 10px;border-radius:999px;"></div>
-        <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:8px;">
-          <button type="button" id="ihc-drw-insert" class="ihc-abtn" style="border:none;background:linear-gradient(180deg,#0a84ff 0%,#0071e3 100%);color:#ffffff;padding:9px 12px;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 6px 16px rgba(0,113,227,0.32),inset 0 1px 0 rgba(255,255,255,0.28);">วางลงช่องแชท Zaapi</button>
-          <button type="button" id="ihc-drw-copy" class="ihc-abtn" style="border:none;background:linear-gradient(180deg,#2c2c2e 0%,#1d1d1f 100%);color:#ffffff;padding:9px 12px;border-radius:999px;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 5px 14px rgba(0,0,0,0.22),inset 0 1px 0 rgba(255,255,255,0.14);">คัดลอกข้อความ</button>
+        <!-- แถบโหมดจิ้มเลือกข้อความในแชท (Apple Liquid Depth Glass — แยกปุ่ม ข้อมูลจัดส่ง / ใบกำกับภาษี / ดึงทั้งหมด) -->
+        <div id="ihc-drw-pick-bar" style="display:none;background:linear-gradient(180deg,rgba(255,255,255,0.94) 0%,rgba(242,246,252,0.90) 100%);border:1px solid rgba(0,113,227,0.22);border-radius:16px;padding:10px 11px;flex-direction:column;gap:8px;box-shadow:0 10px 24px -6px rgba(15,23,42,0.12),inset 0 1px 0 #ffffff;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+              <span style="width:7px;height:7px;border-radius:50%;background:#0071e3;box-shadow:0 0 0 3px rgba(0,113,227,0.16);flex-shrink:0;"></span>
+              <span style="font-size:11px;font-weight:800;color:#1d1d1f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">เลือกกล่องข้อความในแชท</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <span id="ihc-drw-pick-count" style="font-size:10px;font-weight:700;color:#0071e3;background:rgba(0,113,227,0.10);padding:2px 8px;border-radius:999px;">เลือกแล้ว 0 กล่อง</span>
+              <button type="button" id="ihc-drw-pick-cancel" class="ihc-abtn" style="border:none;background:transparent;color:#86868b;padding:2px 4px;font-size:10.5px;font-weight:700;cursor:pointer;">ยกเลิก</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 0.9fr;gap:6px;">
+            <button type="button" id="ihc-drw-pick-ship" class="ihc-abtn" title="นำกล่องที่จิ้มไปใส่เฉพาะฝั่งข้อมูลจัดส่ง (ไม่ทับใบกำกับภาษี)" style="border:none;background:linear-gradient(180deg,#0a84ff 0%,#0071e3 100%);color:#ffffff;padding:7px 6px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 4px 10px rgba(0,113,227,0.26),inset 0 1px 0 rgba(255,255,255,0.26);">ข้อมูลจัดส่ง</button>
+            <button type="button" id="ihc-drw-pick-vat" class="ihc-abtn" title="นำกล่องที่จิ้มไปใส่เฉพาะฝั่งใบกำกับภาษี (ไม่ทับข้อมูลจัดส่ง)" style="border:none;background:linear-gradient(180deg,#6361e8 0%,#4f46e5 100%);color:#ffffff;padding:7px 6px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 4px 10px rgba(79,70,229,0.24),inset 0 1px 0 rgba(255,255,255,0.22);">ใบกำกับภาษี</button>
+            <button type="button" id="ihc-drw-pick-apply" class="ihc-abtn" title="ดึงและแยกทั้งข้อมูลจัดส่ง + ใบกำกับภาษีอัตโนมัติ" style="border:none;background:linear-gradient(180deg,#2c2c2e 0%,#1d1d1f 100%);color:#ffffff;padding:7px 6px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,0.18),inset 0 1px 0 rgba(255,255,255,0.14);">ดึงทั้งหมด</button>
+          </div>
         </div>
-        <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:8px;">
-          <button type="button" id="ihc-drw-admeta" class="ihc-abtn" style="border:none;background:rgba(0,113,227,0.10);color:#0071e3;padding:7px 10px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;">ส่งวางหน้า Admeta</button>
-          <button type="button" id="ihc-drw-clear" class="ihc-abtn" style="border:none;background:rgba(245,245,247,0.9);color:#6e6e73;padding:7px 10px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;">ล้างข้อมูล</button>
+        <!-- โซนหลัก 1: ดึงข้อมูล + จิ้มเลือกจากแชท -->
+        <div style="background:rgba(0,113,227,0.06);border:1px solid rgba(0,113,227,0.16);border-radius:14px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span style="font-weight:800;font-size:11px;color:#005bb5;letter-spacing:0.01em;">ดึงข้อมูลจากแชท</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" id="ihc-drw-autopull-toggle" title="เปิด/ปิด การดึงข้อมูลอัตโนมัติทันทีเมื่อเปิดหรือสลับแชท" style="border:none;background:rgba(52,199,89,0.14);color:#1d7a36;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;cursor:pointer;">⚡ ดึงออโต้: เปิด</button>
+              <button type="button" id="ihc-drw-toggle-raw" style="border:none;background:transparent;color:#0071e3;font-size:10.5px;font-weight:700;cursor:pointer;padding:0;">วางข้อความเอง</button>
+            </div>
+          </div>
+          <div id="ihc-drw-raw-wrap" style="display:none;flex-direction:column;gap:6px;">
+            <textarea id="ihc-drw-raw" rows="2" placeholder="วางข้อความดิบที่ลูกค้าส่งมา แล้วกด แยกข้อมูลใส่ฟอร์ม..." style="${inputStyle}resize:vertical;min-height:46px;"></textarea>
+            <button type="button" id="ihc-drw-parse-btn" class="ihc-abtn" style="align-self:flex-end;border:none;background:rgba(0,113,227,0.12);color:#005bb5;padding:5px 12px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;">แยกข้อมูลใส่ฟอร์ม</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:7px;">
+            <button type="button" id="ihc-drw-pull-chat" class="ihc-abtn" style="border:none;background:linear-gradient(180deg,#0a84ff 0%,#0071e3 100%);color:#ffffff;padding:8px 11px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(0,113,227,0.28),inset 0 1px 0 rgba(255,255,255,0.24);">
+              ดึงข้อมูล
+            </button>
+            <button type="button" id="ihc-drw-pick-chat" class="ihc-abtn" title="คลิกเลือกกล่องข้อความในแชทด้วยตัวเอง" style="border:none;background:rgba(0,113,227,0.13);color:#005bb5;padding:8px 10px;border-radius:999px;font-size:11.5px;font-weight:700;cursor:pointer;">
+              จิ้มเลือกจากแชท
+            </button>
+          </div>
+        </div>
+        <!-- โซนหลัก 2: คัดลอกข้อความ + ล้างข้อมูล -->
+        <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:7px;">
+          <button type="button" id="ihc-drw-copy" class="ihc-abtn" style="border:none;background:linear-gradient(180deg,#2c2c2e 0%,#1d1d1f 100%);color:#ffffff;padding:8px 11px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 4px 10px rgba(0,0,0,0.18),inset 0 1px 0 rgba(255,255,255,0.14);">คัดลอกข้อความ</button>
+          <button type="button" id="ihc-drw-clear" class="ihc-abtn" style="border:none;background:linear-gradient(180deg,#ff5e3a 0%,#ea3829 100%);color:#ffffff;padding:8px 10px;border-radius:999px;font-size:11.5px;font-weight:700;cursor:pointer;box-shadow:0 4px 10px rgba(234,56,41,0.24),inset 0 1px 0 rgba(255,255,255,0.22);">ล้างข้อมูล</button>
+        </div>
+        <!-- โซนรอง: ปุ่มเล็กแยกสำหรับวางแชท Zaapi / ส่ง Admeta -->
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:6px;border-top:1px solid rgba(0,0,0,0.06);">
+          <span style="font-size:10px;font-weight:700;color:#86868b;white-space:nowrap;">ส่งต่อด่วน</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" id="ihc-drw-insert" class="ihc-abtn" title="วางข้อความลงช่องแชท Zaapi" style="border:1px solid rgba(0,0,0,0.10);background:#ffffff;color:#1d1d1f;padding:4px 10px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">วางแชท Zaapi</button>
+            <button type="button" id="ihc-drw-admeta" class="ihc-abtn" title="ส่งข้อมูลไปวางหน้า Admeta" style="border:1px solid rgba(0,113,227,0.22);background:#ffffff;color:#0071e3;padding:4px 10px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;">ส่ง Admeta</button>
+          </div>
         </div>
       </div>
     `;
@@ -1245,7 +1526,7 @@
 
     const $d = (sel) => drawer.querySelector(sel);
     const fieldIds = [
-      'firstName', 'lastName', 'phone', 'address', 'mapUrl',
+      'firstName', 'lastName', 'phone', 'address', 'mapUrl', 'pickupBranch', 'pickupNote',
       'vatFirstName', 'vatLastName', 'vatCompanyName', 'vatBranch', 'vatTaxId', 'vatPhone', 'vatEmail', 'vatAddress'
     ];
 
@@ -1539,9 +1820,33 @@
       $d('#ihc-drw-add-vat-btn').style.display = state.hasVat ? 'none' : 'block';
       $d('#ihc-drw-vat-card').style.display = state.hasVat ? 'flex' : 'none';
 
+      const isPickupMode = state.deliveryMode === 'pickup';
+      const shipWrap = $d('#ihc-ship-address-wrap');
+      const pickupWrap = $d('#ihc-pickup-wrap');
+      if (shipWrap) shipWrap.style.display = isPickupMode ? 'none' : 'block';
+      if (pickupWrap) pickupWrap.style.display = isPickupMode ? 'flex' : 'none';
+      const modeShipBtn = $d('#ihc-mode-shipping');
+      const modePickBtn = $d('#ihc-mode-pickup');
+      if (modeShipBtn && modePickBtn) {
+        modeShipBtn.style.background = isPickupMode ? 'transparent' : '#1d1d1f';
+        modeShipBtn.style.color = isPickupMode ? '#6e6e73' : '#ffffff';
+        modePickBtn.style.background = isPickupMode ? '#0071e3' : 'transparent';
+        modePickBtn.style.color = isPickupMode ? '#ffffff' : '#6e6e73';
+      }
+      drawer.querySelectorAll('button[data-pbranch]').forEach(btn => {
+        const active = btn.dataset.pbranch === state.pickupBranch;
+        btn.style.background = active ? '#0071e3' : '#f5f5f7';
+        btn.style.color = active ? '#ffffff' : '#1d1d1f';
+      });
+
+      const mapWrap = $d('#ihc-drw-map-wrap');
+      const mapVal = String(state.mapUrl || '').trim();
+      if (mapWrap) {
+        mapWrap.style.display = (!isPickupMode && mapVal) ? 'block' : 'none';
+      }
       const openMapBtn = $d('#ihc-drw-open-map');
       if (openMapBtn) {
-        openMapBtn.style.display = /^https?:\/\//i.test(String(state.mapUrl || '').trim()) ? 'inline-block' : 'none';
+        openMapBtn.style.display = /^https?:\/\//i.test(mapVal) ? 'inline-block' : 'none';
       }
       const vatDiffBadge = $d('#ihc-vat-diff-badge');
       if (vatDiffBadge) {
@@ -1562,7 +1867,51 @@
         btn.style.color = active ? '#ffffff' : '#1d1d1f';
       });
 
-      // ปุ่มสลับโหมด "ชื่อบริษัท / ชื่อเดียว"
+      // สลับโหมด จัดส่งถึงบ้าน / รับหน้าร้านสาขา + ปุ่มเลือกสาขาและวันนัดรับด่วน
+    $d('#ihc-mode-shipping').onclick = () => {
+      state.deliveryMode = 'shipping';
+      syncDomFromState();
+      updatePreview(false);
+    };
+    $d('#ihc-mode-pickup').onclick = () => {
+      state.deliveryMode = 'pickup';
+      syncDomFromState();
+      updatePreview(false);
+    };
+    const pickupBranchSel = $d('#ihc-f-pickupBranch');
+    if (pickupBranchSel) {
+      pickupBranchSel.addEventListener('change', () => {
+        state.pickupBranch = pickupBranchSel.value;
+        syncDomFromState();
+        updatePreview(false);
+      });
+    }
+    drawer.querySelectorAll('button[data-pbranch]').forEach(btn => {
+      btn.onclick = () => {
+        state.deliveryMode = 'pickup';
+        state.pickupBranch = btn.dataset.pbranch;
+        syncDomFromState();
+        updatePreview(false);
+      };
+    });
+    const todayBtn = $d('#ihc-pickup-today');
+    if (todayBtn) {
+      todayBtn.onclick = () => {
+        state.pickupNote = `รับ ${formatThaiShortDate(0)}`;
+        syncDomFromState();
+        updatePreview(false);
+      };
+    }
+    const tomorrowBtn = $d('#ihc-pickup-tomorrow');
+    if (tomorrowBtn) {
+      tomorrowBtn.onclick = () => {
+        state.pickupNote = `รับ ${formatThaiShortDate(1)}`;
+        syncDomFromState();
+        updatePreview(false);
+      };
+    }
+
+    // ปุ่มสลับโหมด "ชื่อบริษัท / ชื่อเดียว"
       const singleBtn = $d('#ihc-drw-single-name-btn');
       if (singleBtn) {
         const activeSingle = Boolean(state.singleNameMode);
@@ -1853,44 +2202,111 @@
       }
     }
 
-    const applyParsedData = (rawText) => {
-      const parsed = parseRawCustomerTextToForm(rawText);
+    const applyParsedData = (rawText, mode = 'all') => {
+      const inputText =
+        mode === 'vat' &&
+        !/(?:^|\n)\s*(?:ที่อยู่ออกใบกำกับภาษี|ที่อยู่ใบกำกับภาษี|ข้อมูลออกใบกำกับภาษี|ข้อมูลใบกำกับภาษี|ขอออกใบกำกับภาษี|ขอใบกำกับภาษี|ออกใบกำกับภาษี|ใบกำกับภาษี|VAT|TAX\s*INVOICE)/i.test(rawText || '')
+          ? `ใบกำกับภาษี:\n${rawText}`
+          : rawText;
+      const parsed = parseRawCustomerTextToForm(inputText);
       if (!parsed) {
         showDrawerToast('ไม่พบข้อความสำหรับแยกข้อมูล', true);
         return;
       }
-      if (parsed.shirtSize) state.shirtSize = parsed.shirtSize;
-      if (parsed.singleNameMode) state.singleNameMode = true;
-      if (Array.isArray(parsed.detectedPhones) && parsed.detectedPhones.length > 0) {
-        state.detectedPhones = parsed.detectedPhones;
+      if (mode === 'all' || mode === 'shipping') {
+        if (parsed.deliveryMode === 'pickup') {
+          state.deliveryMode = 'pickup';
+          if (parsed.pickupBranch) state.pickupBranch = parsed.pickupBranch;
+          if (parsed.pickupNote) state.pickupNote = parsed.pickupNote;
+        } else if (parsed.address && /\b\d{5}\b/.test(parsed.address)) {
+          state.deliveryMode = 'shipping';
+        }
+        if (parsed.shirtSize) state.shirtSize = parsed.shirtSize;
+        if (parsed.singleNameMode) state.singleNameMode = true;
+        if (Array.isArray(parsed.detectedPhones) && parsed.detectedPhones.length > 0) {
+          state.detectedPhones = parsed.detectedPhones;
+        }
+        if (parsed.firstName) state.firstName = parsed.firstName;
+        if (parsed.lastName) state.lastName = parsed.lastName;
+        if (parsed.phone) state.phone = parsed.phone;
+        if (parsed.address) state.address = parsed.address;
+        if (parsed.mapUrl) state.mapUrl = parsed.mapUrl;
       }
-      if (Array.isArray(parsed.detectedVatPhones) && parsed.detectedVatPhones.length > 0) {
-        state.detectedVatPhones = parsed.detectedVatPhones;
+      if (mode === 'all' || mode === 'vat') {
+        if (parsed.hasVat || mode === 'vat') {
+          state.hasVat = true;
+          const hasEntityOrTax = Boolean(
+            parsed.vatTaxId || parsed.vatCompanyName || parsed.vatFirstName || parsed.vatLastName
+          );
+          if (mode === 'all' || hasEntityOrTax) {
+            state.vatType = parsed.vatType;
+          }
+          if (Array.isArray(parsed.detectedVatPhones) && parsed.detectedVatPhones.length > 0) {
+            state.detectedVatPhones = parsed.detectedVatPhones;
+          }
+          if (parsed.vatFirstName) state.vatFirstName = parsed.vatFirstName;
+          if (parsed.vatLastName) state.vatLastName = parsed.vatLastName;
+          if (parsed.vatCompanyName) state.vatCompanyName = parsed.vatCompanyName;
+          if (parsed.vatBranch) state.vatBranch = parsed.vatBranch;
+          if (parsed.vatTaxId) state.vatTaxId = parsed.vatTaxId;
+          if (parsed.vatPhone) state.vatPhone = parsed.vatPhone;
+          if (parsed.vatEmail) state.vatEmail = parsed.vatEmail;
+          if (parsed.vatAddress) state.vatAddress = parsed.vatAddress;
+        }
       }
-      if (parsed.firstName) state.firstName = parsed.firstName;
-      if (parsed.lastName) state.lastName = parsed.lastName;
-      if (parsed.phone) state.phone = parsed.phone;
-      if (parsed.address) state.address = parsed.address;
-      if (parsed.mapUrl) state.mapUrl = parsed.mapUrl;
-      if (parsed.hasVat) {
-        state.hasVat = true;
-        state.vatType = parsed.vatType;
-        if (parsed.vatFirstName) state.vatFirstName = parsed.vatFirstName;
-        if (parsed.vatLastName) state.vatLastName = parsed.vatLastName;
-        if (parsed.vatCompanyName) state.vatCompanyName = parsed.vatCompanyName;
-        if (parsed.vatBranch) state.vatBranch = parsed.vatBranch;
-        if (parsed.vatTaxId) state.vatTaxId = parsed.vatTaxId;
-        if (parsed.vatPhone) state.vatPhone = parsed.vatPhone;
-        if (parsed.vatEmail) state.vatEmail = parsed.vatEmail;
-        if (parsed.vatAddress) state.vatAddress = parsed.vatAddress;
-      }
+      if (isMinimized) setMinimized(false);
       syncDomFromState();
       const errs = updatePreview(true);
+      const modeLabel = mode === 'shipping' ? 'ใส่ข้อมูลจัดส่งแล้ว' : (mode === 'vat' ? 'ใส่ข้อมูลใบกำกับภาษีแล้ว' : 'ดึงข้อมูลแล้ว');
       showDrawerToast(
-        errs.length > 0 ? `ดึงข้อมูลแล้ว — ยังขาดอีก ${errs.length} จุด` : '✓ ดึงข้อมูลครบทุกช่องแล้ว',
+        errs.length > 0 ? `${modeLabel} — ยังขาดอีก ${errs.length} จุด` : `✓ ${modeLabel} ครบทุกช่อง`,
         errs.length > 0
       );
     };
+
+    // สลับโหมด จัดส่งถึงบ้าน / รับหน้าร้านสาขา + ปุ่มเลือกสาขาและวันนัดรับด่วน
+    $d('#ihc-mode-shipping').onclick = () => {
+      state.deliveryMode = 'shipping';
+      syncDomFromState();
+      updatePreview(false);
+    };
+    $d('#ihc-mode-pickup').onclick = () => {
+      state.deliveryMode = 'pickup';
+      syncDomFromState();
+      updatePreview(false);
+    };
+    const pickupBranchSel = $d('#ihc-f-pickupBranch');
+    if (pickupBranchSel) {
+      pickupBranchSel.addEventListener('change', () => {
+        state.pickupBranch = pickupBranchSel.value;
+        syncDomFromState();
+        updatePreview(false);
+      });
+    }
+    drawer.querySelectorAll('button[data-pbranch]').forEach(btn => {
+      btn.onclick = () => {
+        state.deliveryMode = 'pickup';
+        state.pickupBranch = btn.dataset.pbranch;
+        syncDomFromState();
+        updatePreview(false);
+      };
+    });
+    const todayBtn = $d('#ihc-pickup-today');
+    if (todayBtn) {
+      todayBtn.onclick = () => {
+        state.pickupNote = `รับ ${formatThaiShortDate(0)}`;
+        syncDomFromState();
+        updatePreview(false);
+      };
+    }
+    const tomorrowBtn = $d('#ihc-pickup-tomorrow');
+    if (tomorrowBtn) {
+      tomorrowBtn.onclick = () => {
+        state.pickupNote = `รับ ${formatThaiShortDate(1)}`;
+        syncDomFromState();
+        updatePreview(false);
+      };
+    }
 
     // ปุ่มสลับโหมด "ชื่อบริษัท / ชื่อเดียว"
     $d('#ihc-drw-single-name-btn').onclick = () => {
@@ -1996,6 +2412,7 @@
     const exitPickMode = () => {
       if (!pickModeActive) return;
       pickModeActive = false;
+      isAnyPickModeActive = false;
       if (hoveredPickEl && !pickedBubbles.has(hoveredPickEl)) {
         stylePickEl(hoveredPickEl, 'clear');
       }
@@ -2022,6 +2439,7 @@
         return;
       }
       pickModeActive = true;
+      isAnyPickModeActive = true;
       pickedBubbles.clear();
       updatePickCountLabel();
       const bar = $d('#ihc-drw-pick-bar');
@@ -2037,9 +2455,7 @@
       showDrawerToast('คลิกเลือกกล่องข้อความในแชท แล้วกด "ดึงที่เลือก"');
     };
 
-    $d('#ihc-drw-pick-chat').onclick = enterPickMode;
-    $d('#ihc-drw-pick-cancel').onclick = exitPickMode;
-    $d('#ihc-drw-pick-apply').onclick = () => {
+    const applyPickedBubbles = (mode) => {
       if (pickedBubbles.size === 0) {
         showDrawerToast('กรุณาคลิกเลือกอย่างน้อย 1 กล่องในแชท', true);
         return;
@@ -2050,13 +2466,33 @@
         .filter(Boolean);
       const combined = ordered.join('\n\n');
       exitPickMode();
-      Object.assign(state, defaultState, { detectedPhones: [], detectedVatPhones: [] });
+      if (mode === 'all') {
+        Object.assign(state, defaultState, { detectedPhones: [], detectedVatPhones: [] });
+      }
       clearFieldBorders();
       $d('#ihc-drw-warn').style.display = 'none';
       const rawBox = $d('#ihc-drw-raw');
       if (rawBox) rawBox.value = combined;
-      applyParsedData(combined);
+      applyParsedData(combined, mode);
     };
+
+    $d('#ihc-drw-pick-chat').onclick = enterPickMode;
+    $d('#ihc-drw-pick-cancel').onclick = exitPickMode;
+    $d('#ihc-drw-pick-ship').onclick = () => applyPickedBubbles('shipping');
+    $d('#ihc-drw-pick-vat').onclick = () => applyPickedBubbles('vat');
+    $d('#ihc-drw-pick-apply').onclick = () => applyPickedBubbles('all');
+
+    const swapAddrBtn = $d('#ihc-vat-swap-addr');
+    if (swapAddrBtn) {
+      swapAddrBtn.onclick = () => {
+        const tmp = state.address;
+        state.address = state.vatAddress;
+        state.vatAddress = tmp;
+        syncDomFromState();
+        updatePreview(true);
+        showDrawerToast('⇄ สลับที่อยู่จัดส่งกับที่อยู่ VAT แล้ว');
+      };
+    }
 
     // ระบบ Zero-Click Auto-Pull (เปิด/ปิดได้) + สลับข้อมูลอัตโนมัติเมื่อเปลี่ยนแชทลูกค้าบน Zaapi
     let autoPullEnabled = loadAutoPullPref();
@@ -2108,9 +2544,9 @@
       }, delayMs);
     };
 
-    // ดึงอัตโนมัติทันทีเมื่อเปิดหน้าต่างครั้งแรกหากยังไม่มี Draft ค้างไว้
+    // ดึงอัตโนมัติทันทีเมื่อเปิดหน้าต่างครั้งแรกหากยังไม่มี Draft ค้างไว้ (เว้นแต่เปิดจากปุ่ม 1-Click บนกล่องแชท)
     const hasInitialData = Boolean(state.firstName || state.phone || state.address);
-    if (autoPullEnabled && !hasInitialData) {
+    if (!options?.skipAutoPull && autoPullEnabled && !hasInitialData) {
       scheduleAutoPull(220);
     }
 
@@ -2366,14 +2802,284 @@
       updatePreview(false);
     };
 
+    activeDrawerController = {
+      drawer,
+      applyBubbleText: (rawText, mode = 'shipping') => {
+        clearFieldBorders();
+        $d('#ihc-drw-warn').style.display = 'none';
+        applyParsedData(rawText, mode);
+      }
+    };
+
     syncDomFromState();
     updatePreview(false);
+  }
+
+  // ==================== 1-Click Hover Pill บนกล่องแชท Zaapi (+ จัดส่ง / + ใบกำกับภาษี) ====================
+  function isHoverActionableBubbleText(rawText) {
+    const txt = normalizeThai(rawText || '').trim();
+    if (!txt || txt.length < 3 || txt.length > 2600) return false;
+    if (/^(?:เพิ่มที่อยู่|เปิดทิกเก็ต|สร้างทิกเก็ต|ดูประวัติ|ข้อความไม่รองรับ|รบกวนลูกค้าแจ้งข้อมูลจัดส่งได้เลยครับผม$)/i.test(txt)) {
+      return false;
+    }
+    if (/รบกวนลูกค้าแจ้งข้อมูลจัดส่ง/i.test(txt) && /บ้านเลขที่\s*,\s*หมู่/i.test(txt)) {
+      return false;
+    }
+    if (/S\s*\/\s*M\s*\/\s*L\s*\/\s*XL/i.test(txt) && !extractPhoneNumber(txt) && !/\b\d{5}\b/.test(txt)) {
+      return false;
+    }
+    return Boolean(
+      extractPhoneNumber(txt) ||
+      /\b\d{5}\b/.test(txt) ||
+      /(?:^|[^\d])\d(?:[- \t]?\d){12}(?!\d)/.test(txt) ||
+      (extractEmailAddress && extractEmailAddress(txt)) ||
+      extractGoogleMapsUrl(txt) ||
+      extractShirtSizeFromText(txt) ||
+      /(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|ที่อยู่|บ้านเลขที่|ใบกำกับภาษี|เลขผู้เสียภาษี|TAX\s*ID|นิติบุคคล|บุคคลธรรมดา)/i.test(txt)
+    );
+  }
+
+  function applyExternalBubbleText(rawText, mode = 'shipping') {
+    const clean = normalizeThai(rawText || '').trim();
+    if (!clean) return false;
+    if (!activeDrawerController || !activeDrawerController.drawer?.isConnected) {
+      openDrawer({ skipAutoPull: true });
+    }
+    if (!activeDrawerController) return false;
+    activeDrawerController.applyBubbleText(clean, mode);
+    return true;
+  }
+
+  let hoverPillInitialized = false;
+  let hoverPillEl = null;
+  let hoverTargetEl = null;
+  let hoverHideTimer = null;
+
+  function resolveHoverChatBubble(startEl) {
+    if (!startEl || startEl.nodeType !== 1) return null;
+    if (startEl.closest?.(`#${DRAWER_ID}, #${HOVER_PILL_ID}, #chat-order-helper-box, #chat-form-paste-box, button, input, textarea, [contenteditable="true"]`)) {
+      return null;
+    }
+    const vw = window.innerWidth || 1280;
+    let cur = startEl;
+    let best = null;
+    for (let depth = 0; cur && depth < 7; depth++) {
+      if (cur === document.body || cur === document.documentElement) break;
+      const r = cur.getBoundingClientRect ? cur.getBoundingClientRect() : null;
+      if (!r || r.width < 40 || r.height < 16 || r.width > 760 || r.height > 680) {
+        cur = cur.parentElement;
+        continue;
+      }
+      if (r.top < 45 || r.left < vw * 0.16) {
+        cur = cur.parentElement;
+        continue;
+      }
+      const txt = normalizeThai(cur.innerText || '').trim();
+      if (isHoverActionableBubbleText(txt)) {
+        best = cur;
+        break;
+      }
+      cur = cur.parentElement;
+    }
+    return best;
+  }
+
+  function hideHoverPillNow() {
+    if (hoverPillEl) hoverPillEl.style.display = 'none';
+    hoverTargetEl = null;
+  }
+
+  function scheduleHideHoverPill(delay = 200) {
+    clearTimeout(hoverHideTimer);
+    hoverHideTimer = setTimeout(hideHoverPillNow, delay);
+  }
+
+  function positionHoverPill(bubbleEl) {
+    if (!hoverPillEl || !bubbleEl) return;
+    const r = bubbleEl.getBoundingClientRect();
+    if (!r || r.width <= 0 || r.height <= 0) {
+      hideHoverPillNow();
+      return;
+    }
+    const pillW = 248;
+    const top = Math.max(52, r.top - 30);
+    const left = Math.max(8, Math.min((window.innerWidth || 1280) - pillW - 12, r.right - pillW));
+    hoverPillEl.style.top = `${Math.round(top)}px`;
+    hoverPillEl.style.left = `${Math.round(left)}px`;
+    hoverPillEl.style.display = 'flex';
+  }
+
+  function onDocMouseOverForHoverPill(e) {
+    if (isAnyPickModeActive) {
+      hideHoverPillNow();
+      return;
+    }
+    if (hoverPillEl && (e.target === hoverPillEl || hoverPillEl.contains(e.target))) {
+      clearTimeout(hoverHideTimer);
+      return;
+    }
+    const bubble = resolveHoverChatBubble(e.target);
+    if (!bubble) {
+      if (hoverTargetEl) scheduleHideHoverPill(220);
+      return;
+    }
+    clearTimeout(hoverHideTimer);
+    hoverTargetEl = bubble;
+    positionHoverPill(bubble);
+  }
+
+  let floatingToastEl = null;
+  let floatingToastTimer = null;
+
+  function showFloatingMiniToast(message, isWarn = false) {
+    if (!document.body) return;
+    if (!floatingToastEl || !floatingToastEl.isConnected) {
+      floatingToastEl = document.createElement('div');
+      floatingToastEl.id = 'ihc-hover-mini-toast';
+      floatingToastEl.dataset.erpHelper = '1';
+      floatingToastEl.style.cssText = `
+        position: fixed;
+        top: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 2147483646;
+        padding: 8px 16px;
+        border-radius: 999px;
+        font-family: 'LINE Seed Sans TH', -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+        font-size: 12px;
+        font-weight: 700;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+        pointer-events: none;
+        max-width: min(520px, calc(100vw - 32px));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        transition: opacity 0.18s ease;
+      `;
+      document.body.appendChild(floatingToastEl);
+    }
+    floatingToastEl.textContent = message;
+    floatingToastEl.style.background = isWarn ? '#fff7ed' : 'rgba(24, 24, 27, 0.92)';
+    floatingToastEl.style.color = isWarn ? '#c2410c' : '#ffffff';
+    floatingToastEl.style.border = isWarn ? '1px solid #fdba74' : '1px solid rgba(255,255,255,0.14)';
+    floatingToastEl.style.display = 'block';
+    floatingToastEl.style.opacity = '1';
+    clearTimeout(floatingToastTimer);
+    floatingToastTimer = setTimeout(() => {
+      if (floatingToastEl) floatingToastEl.style.display = 'none';
+    }, isWarn ? 4200 : 2400);
+  }
+
+  function buildBubbleSummaryResult(rawText) {
+    const parsed = parseRawCustomerTextToForm(rawText);
+    if (!parsed) return { ok: false, text: '', errors: [], parsed: null };
+    const text = formatShippingVatText(parsed);
+    const errors = validateFormState(parsed);
+    return { ok: Boolean(text), text, errors, parsed };
+  }
+
+  function ensureBubbleHoverPill() {
+    if (!document.body || hoverPillInitialized) return;
+    hoverPillInitialized = true;
+
+    const pill = document.createElement('div');
+    pill.id = HOVER_PILL_ID;
+    pill.dataset.erpHelper = '1';
+    pill.style.cssText = `
+      position: fixed;
+      top: -999px;
+      left: -999px;
+      z-index: 2147483644;
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16), inset 0 1px 0 #ffffff;
+      font-family: 'LINE Seed Sans TH', -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    `;
+    pill.innerHTML = `
+      <button type="button" data-hmode="shipping" title="คลิกเพื่อส่งกล่องนี้เข้าส่วนข้อมูลจัดส่งทันที" style="border:none;background:linear-gradient(180deg,#0a84ff 0%,#0071e3 100%);color:#ffffff;padding:4px 10px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 2px 6px rgba(0,113,227,0.28);">+ จัดส่ง</button>
+      <button type="button" data-hmode="vat" title="คลิกเพื่อส่งกล่องนี้เข้าส่วนใบกำกับภาษีทันที (ไม่ทับจัดส่ง)" style="border:none;background:linear-gradient(180deg,#6361e8 0%,#4f46e5 100%);color:#ffffff;padding:4px 10px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 2px 6px rgba(79,70,229,0.26);">+ ใบกำกับภาษี</button>
+      <button type="button" data-hmode="copy_summary" title="สรุปข้อความจัดส่ง/VAT ให้สะอาดแล้วคัดลอกทันที (ไม่ต้องเปิดหน้าต่างฟอร์ม)" style="border:none;background:linear-gradient(180deg,#2c2c2e 0%,#1d1d1f 100%);color:#ffffff;padding:4px 10px;border-radius:999px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.20);">คัดลอกสรุป</button>
+    `;
+    pill.addEventListener('mouseenter', () => clearTimeout(hoverHideTimer));
+    pill.addEventListener('mouseleave', () => scheduleHideHoverPill(180));
+    pill.querySelectorAll('button[data-hmode]').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const target = hoverTargetEl;
+        if (!target) return;
+        const txt = normalizeThai(target.innerText || '').trim();
+        const mode = btn.dataset.hmode;
+        if (!txt) return;
+
+        if (mode === 'copy_summary') {
+          const res = buildBubbleSummaryResult(txt);
+          if (!res.ok) {
+            showFloatingMiniToast('⚠️ ไม่พบข้อมูลสำหรับสรุปในกล่องนี้', true);
+            return;
+          }
+          const copied = await copyToClipboard(res.text, document);
+          if (!copied) {
+            showFloatingMiniToast('⚠️ คัดลอกไม่สำเร็จ กรุณาลองอีกครั้ง', true);
+            return;
+          }
+          const orig = btn.textContent;
+          btn.textContent = '✓ แล้ว';
+          setTimeout(() => { btn.textContent = orig; }, 900);
+          if (res.errors.length > 0) {
+            const labels = res.errors.map(er => er.label).slice(0, 3).join(', ');
+            showFloatingMiniToast(`⚠️ คัดลอกสรุปแล้ว แต่พบจุดขาด/ผิด ${res.errors.length} จุด: ${labels}`, true);
+          } else {
+            const namePreview = [res.parsed?.firstName, res.parsed?.lastName].filter(Boolean).join(' ');
+            showFloatingMiniToast(`✓ คัดลอกสรุปแล้ว${namePreview ? `: ${namePreview}` : ''}`);
+          }
+          return;
+        }
+
+        applyExternalBubbleText(txt, mode);
+        const orig = btn.textContent;
+        btn.textContent = '✓ แล้ว';
+        setTimeout(() => { btn.textContent = orig; }, 900);
+      });
+    });
+
+    document.body.appendChild(pill);
+    hoverPillEl = pill;
+    document.addEventListener('mouseover', onDocMouseOverForHoverPill, true);
+    document.addEventListener('scroll', hideHoverPillNow, true);
+  }
+
+  function removeBubbleHoverPill() {
+    if (!hoverPillInitialized) return;
+    hoverPillInitialized = false;
+    clearTimeout(hoverHideTimer);
+    document.removeEventListener('mouseover', onDocMouseOverForHoverPill, true);
+    document.removeEventListener('scroll', hideHoverPillNow, true);
+    if (hoverPillEl) {
+      hoverPillEl.remove();
+      hoverPillEl = null;
+    }
+    hoverTargetEl = null;
   }
 
   IHC.zaapiFormDrawer = {
     openDrawer,
     toggleDrawer,
     removeDrawer,
+    applyExternalBubbleText,
+    buildBubbleSummaryResult,
+    matchBranchFromText,
+    IHAVECPU_BRANCHES,
+    ensureBubbleHoverPill,
+    removeBubbleHoverPill,
+    isHoverActionableBubbleText,
     getDraftStorageKey,
     isValidThaiTaxId13,
     hasHouseNumberInAddress,

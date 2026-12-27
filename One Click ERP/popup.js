@@ -11,7 +11,9 @@
   };
   const DEFAULT_ERP_SETTINGS = {
     admetaLiveFocus: false,
-    autoReturnAfterSave: false
+    autoReturnAfterSave: false,
+    enableShippingForm: true,
+    enableBubbleHoverPill: true
   };
 
   const normalizeThai = IHC.normalizeThai || function (str) {
@@ -49,6 +51,8 @@
   const btnClearCompleted = document.getElementById('btnClearCompleted');
   const optAdmetaLiveFocus = document.getElementById('optAdmetaLiveFocus');
   const optAutoReturnAfterSave = document.getElementById('optAutoReturnAfterSave');
+  const optEnableShippingForm = document.getElementById('optEnableShippingForm');
+  const optEnableBubbleHoverPill = document.getElementById('optEnableBubbleHoverPill');
 
   if (versionBadge) {
     versionBadge.textContent = EXT_VERSION;
@@ -204,6 +208,16 @@
         ? Boolean(saved.autoReturnAfterSave)
         : DEFAULT_ERP_SETTINGS.autoReturnAfterSave;
     }
+    if (optEnableShippingForm) {
+      optEnableShippingForm.checked = saved.enableShippingForm !== undefined
+        ? Boolean(saved.enableShippingForm)
+        : DEFAULT_ERP_SETTINGS.enableShippingForm;
+    }
+    if (optEnableBubbleHoverPill) {
+      optEnableBubbleHoverPill.checked = saved.enableBubbleHoverPill !== undefined
+        ? Boolean(saved.enableBubbleHoverPill)
+        : DEFAULT_ERP_SETTINGS.enableBubbleHoverPill;
+    }
   }
 
   function saveSettings() {
@@ -212,13 +226,17 @@
     chrome.storage.local.set({
       [settingsKey]: {
         admetaLiveFocus: Boolean(optAdmetaLiveFocus?.checked),
-        autoReturnAfterSave: Boolean(optAutoReturnAfterSave?.checked)
+        autoReturnAfterSave: Boolean(optAutoReturnAfterSave?.checked),
+        enableShippingForm: optEnableShippingForm ? Boolean(optEnableShippingForm.checked) : true,
+        enableBubbleHoverPill: optEnableBubbleHoverPill ? Boolean(optEnableBubbleHoverPill.checked) : true
       }
     });
   }
 
   if (optAdmetaLiveFocus) optAdmetaLiveFocus.addEventListener('change', saveSettings);
   if (optAutoReturnAfterSave) optAutoReturnAfterSave.addEventListener('change', saveSettings);
+  if (optEnableShippingForm) optEnableShippingForm.addEventListener('change', saveSettings);
+  if (optEnableBubbleHoverPill) optEnableBubbleHoverPill.addEventListener('change', saveSettings);
 
   function loadPopupState() {
     if (typeof chrome === 'undefined' || !chrome.storage?.local) return;

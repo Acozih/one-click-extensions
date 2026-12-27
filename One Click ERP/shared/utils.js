@@ -2,7 +2,7 @@
 (function () {
   const IHC = (window.IHC_EXT = window.IHC_EXT || {});
 
-  const EXT_VERSION = 'v3.16.2';
+  const EXT_VERSION = 'v3.19.1';
   const STORAGE_KEYS = {
     LATEST_CHAT_ORDER: 'latestChatOrder',
     PENDING_AUTO_PASTE: 'pendingChatAutoPaste',
@@ -132,7 +132,7 @@
   const PHONE_REGEX = new RegExp(`(?:^|[^\\dA-Za-z-])(${PHONE_CORE_PATTERN})(?!\\d)`);
   const PHONE_REGEX_GLOBAL = new RegExp(`(?:^|[^\\dA-Za-z-])(${PHONE_CORE_PATTERN})(?!\\d)`, 'g');
   const PHONE_LABEL_STRIP_REGEX = new RegExp(
-    `(?:เบอร์โทรศัพท์|เบอร์โทรติดต่อ|เบอร์โทร\\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\\.?|มือถือ|Tel\\.?|Phone)\\s*:?\\s*(?:${PHONE_CORE_PATTERN})(?!\\d)`,
+    `(?:เบอร์?โทรศัพท์|เบอร์?โทรติดต่อ|เบอร์?โทร\\.?|เบอร์?ติดต่อ|เบอร์?มือถือ|เบอร์?|โทรศัพท์|โทร\\.?|มือถือ|Tel\\.?|Phone)\\s*[:：]?\\s*(?:${PHONE_CORE_PATTERN})(?!\\d)`,
     'gi'
   );
 
@@ -195,14 +195,20 @@
       .replace(/\bT\.\s*(?=0\d)/gi, ' ')
       .replace(PHONE_REGEX_GLOBAL, (full, p1) => full.slice(0, full.length - p1.length) + ' ')
       .replace(/\(\s*\)|\[\s*\]|\{\s*\}/g, ' ')
-      .replace(/^(?:เบอร์โทรศัพท์|เบอร์โทรติดต่อ|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|T\.|Phone)\s*[:：]?\s*$/i, '')
+      .replace(/^(?:เบอร์?โทรศัพท์|เบอร์?โทรติดต่อ|เบอร์?โทร\.?|เบอร์?ติดต่อ|เบอร์?มือถือ|เบอร์?|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|T\.|Phone)\s*[:：]?\s*$/i, '')
       .replace(/^[,;/\s\-–—|*~^•▪▫●○]+$/, '')
       .replace(/\s{2,}/g, ' ')
       .trim();
   }
 
   function splitThaiPersonName(fullName) {
-    const cleaned = normalizeThai(fullName || '').replace(/\s{2,}/g, ' ').trim();
+    let cleaned = normalizeThai(fullName || '')
+      .replace(/^[\s\-–—•·∙●○▪▫*]+/, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    if (/^\(\s*[^()]+\s*\)$/.test(cleaned)) {
+      cleaned = cleaned.replace(/^\(\s*|\s*\)$/g, '').trim();
+    }
     if (!cleaned) return { firstName: '', lastName: '' };
     const parts = cleaned.split(/\s+/).filter(Boolean);
     if (parts.length === 1) return { firstName: parts[0], lastName: '' };
@@ -240,7 +246,7 @@
       .filter(l => !/^(?:เลขประจำตัวผู้เสียภาษี|หมายเลขประจำตัวผู้เสียภาษี|หมายเลขผู้เสียภาษี|เลขผู้เสียภาษี|เลขที่เสียภาษี|TAX\s*ID)\s*[:：]?\s*\d/i.test(l))
       .map(l =>
         l
-          .replace(/^[-–—•·∙●○▪▫*]\s*(?=ที่อยู่)/i, '')
+          .replace(/^[-–—•·∙●○▪▫*]\s*/, '')
           .replace(/^ที่อยู่(?:ในการจัดส่ง|จัดส่ง)?\s*[:：]?\s*/i, '')
           .replace(/^(?:จัด)?ส่ง(?:\s+|(?=บริษัท|บจก|บมจ|หจก|ห้างหุ้นส่วน|ร้าน|\d))/i, '')
           .replace(/^(?:(?:รหัสไปรษณีย์|ปณ\.?)\s*[:：]?\s*)?(\d{5})\s*(?:ครับ|ค่ะ|คะ|นะครับ|นะคะ|จ้า|ครับผม)$/i, '$1')
@@ -258,15 +264,25 @@
     const lastPostalMatch = postalMatches.length > 0 ? postalMatches[postalMatches.length - 1] : null;
     const postalCode = lastPostalMatch ? lastPostalMatch[1] : "";
     const postalIndex = lastPostalMatch ? lastPostalMatch.index : -1;
-    const tambon = fullAddr.match(/(?:แขวง|ตำบล|(?:^|[\s,0-9])ต\.)\s*([^\s,]+)/)?.[1] || "";
-    const amphoe = fullAddr.match(/(?:เขต|อำเภอ|(?:^|[\s,0-9])อ\.)\s*([^\s,]+)/)?.[1] || "";
-    const hasBangkokAdminKeyword = /(?:^|[\s,0-9])(?:แขวง|เขต)\s*[^\s,]+/.test(fullAddr);
+    const cleanAdminVal = (v) =>
+      String(v || '')
+        .replace(/^[\s:：\-–—=.,]+|[\s:：\-–—=,]+$/g, '')
+        .trim();
+    const tambonRaw = fullAddr.match(/(?:แขวง|ตำบล|(?:^|[\s,0-9])ต\.)\s*[:：\-=]?\s*([^\s,:：]+)/)?.[1] || "";
+    const amphoeRaw = fullAddr.match(/(?:เขต|อำเภอ|(?:^|[\s,0-9])อ\.)\s*[:：\-=]?\s*([^\s,:：]+)/)?.[1] || "";
+    const tambonClean = cleanAdminVal(tambonRaw);
+    const amphoeClean = cleanAdminVal(amphoeRaw);
+    const tambon = /[\u0E00-\u0E7FA-Za-z]/.test(tambonClean) && !/^(?:อำเภอ|เขต|อ\.|จังหวัด|จ\.|รหัสไปรษณีย์)$/i.test(tambonClean) ? tambonClean : "";
+    const amphoe = /[\u0E00-\u0E7FA-Za-z]/.test(amphoeClean) && !/^(?:จังหวัด|จ\.|รหัสไปรษณีย์)$/i.test(amphoeClean) ? amphoeClean : "";
+    const hasBangkokAdminKeyword = /(?:^|[\s,0-9])(?:แขวง|เขต)\s*[:：\-=]?\s*[\u0E00-\u0E7F]/.test(fullAddr);
 
     let province = "";
-    const provExplicit = fullAddr.match(/(?:จังหวัด|(?:^|[\s,0-9])จ\.)\s*([^\s,\d]+)/);
+    const provExplicit = fullAddr.match(/(?:จังหวัด|(?:^|[\s,0-9])จ\.)\s*[:：\-=]?\s*([^\s,\d:：]+)/);
     if (provExplicit) {
-      const explicitVal = provExplicit[1].trim();
-      province = /^(?:กรุงเทพ|กทม)/.test(explicitVal) ? 'กรุงเทพมหานคร' : explicitVal;
+      const explicitVal = cleanAdminVal(provExplicit[1]);
+      if (/[\u0E00-\u0E7FA-Za-z]/.test(explicitVal)) {
+        province = /^(?:กรุงเทพ|กทม)/.test(explicitVal) ? 'กรุงเทพมหานคร' : explicitVal;
+      }
     } else if (fullAddr.includes('กรุงเทพ') || fullAddr.includes('กทม') || hasBangkokAdminKeyword) {
       province = 'กรุงเทพมหานคร';
     } else if (postalCode && postalIndex > 0) {
@@ -302,6 +318,25 @@
         streetAddress = streetAddress.replace(/^\(\s*/, '').trim();
       }
     }
+    // กรณีมีรายละเอียดสถานที่/อาคาร/ห้องต่อท้ายหลังรหัสไปรษณีย์ (เช่น "72180, โรงพยาบาลด่านช้าง flat เก่าข้างบ่อน้ำ ห้อง 35/402A")
+    if (postalIndex >= 0 && cutIndex >= 0) {
+      const afterZipClean = fullAddr
+        .slice(postalIndex + 5)
+        .replace(/^[\s,.\-–—)]+/, '')
+        .replace(/\s*(?:ครับ|ค่ะ|คะ|นะครับ|นะคะ|จ้า|ขอบคุณครับ|ขอบคุณค่ะ|ครับผม)$/i, '')
+        .trim();
+      if (
+        afterZipClean &&
+        afterZipClean.length >= 2 &&
+        !/^(?:สำนักงานใหญ่|บุคคลธรรมดา|นิติบุคคล)$/i.test(afterZipClean) &&
+        !/(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|กรุงเทพ|กทม|เลขประจำตัว|ผู้เสียภาษี|@)/.test(afterZipClean) &&
+        /(?:ห้อง|ชั้น|ตึก|อาคาร|คอนโด|หมู่บ้าน|ซอย|ถนน|เลขที่|โรงพยาบาล|โรงเรียน|บริษัท|ร้าน|ตลาด|แฟลต|flat|หอพัก|ข้าง|ตรงข้าม|ฝั่ง)/i.test(afterZipClean)
+      ) {
+        if (!streetAddress.includes(afterZipClean)) {
+          streetAddress = [streetAddress, afterZipClean].filter(Boolean).join(' ').replace(/\s{2,}/g, ' ').trim();
+        }
+      }
+    }
     // กรณีบรรทัดถัดจากบรรทัดที่มีแขวง/เขต/จังหวัด เป็นรายละเอียดคอนโด/ห้อง/ชั้น/อาคาร ให้เก็บต่อท้ายที่อยู่ด้วย
     if (cleanLines.length >= 2 && cutIndex >= 0) {
       const adminLineRe = /(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|กรุงเทพ|กทม|\b\d{5}\b)/;
@@ -309,7 +344,7 @@
       if (firstAdminIdx !== -1 && firstAdminIdx < cleanLines.length - 1) {
         const trailingDetails = cleanLines
           .slice(firstAdminIdx + 1)
-          .filter(l => !adminLineRe.test(l) && /(?:ห้อง|ชั้น|ตึก|อาคาร|คอนโด|หมู่บ้าน|ซอย|ถนน|เลขที่)/i.test(l));
+          .filter(l => !adminLineRe.test(l) && /(?:ห้อง|ชั้น|ตึก|อาคาร|คอนโด|หมู่บ้าน|ซอย|ถนน|เลขที่)/i.test(l) && !streetAddress.includes(l));
         if (trailingDetails.length > 0) {
           streetAddress = [streetAddress, ...trailingDetails].filter(Boolean).join(' ').replace(/\s{2,}/g, ' ').trim();
         }

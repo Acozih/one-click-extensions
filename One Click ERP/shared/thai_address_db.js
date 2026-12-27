@@ -90,9 +90,11 @@
 
     const esc = (v) => String(v).replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
     for (const tok of tokens) {
-      const re = new RegExp('(?:^|[\\s,])(?:(?:ตำบล|แขวง|ต\\.|อำเภอ|เขต|อ\\.|จังหวัด|จ\\.)\\s*)?' + esc(tok) + '(?=[\\s,]|$)', 'g');
+      const re = new RegExp('(?:^|[\\s,])(?:(?:ตำบล|แขวง|ต\\.|อำเภอ|เขต|อ\\.|จังหวัด|จ\\.)\\s*[:：\\-=]?\\s*)?' + esc(tok) + '(?=[\\s,]|$)', 'g');
       s = s.replace(re, ' ');
     }
+    // ลบคำนำหน้า ต./อ./จ. ที่ว่างเปล่าหรือค้างเฉพาะเครื่องหมาย :
+    s = s.replace(/(?:^|[\s,])(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.)\s*[:：\-=]*(?=(?:[\s,]|$))/g, ' ');
     return s.replace(/\s*,\s*$/g, '').replace(/\s{2,}/g, ' ').trim();
   }
 
@@ -104,9 +106,9 @@
     const zipMatch = clean.match(/\b(\d{5})\b/);
     const zip = zipMatch ? zipMatch[1] : '';
 
-    const hasTambonLabel = /(?:ตำบล|แขวง|ต\.)\s*[^\s,]+/.test(clean);
-    const hasAmphoeLabel = /(?:อำเภอ|เขต|อ\.)\s*[^\s,]+/.test(clean);
-    const hasProvLabel = /(?:จังหวัด|จ\.|กรุงเทพมหานคร|กรุงเทพฯ?|กทม\.?)/.test(clean);
+    const hasTambonLabel = /(?:ตำบล|แขวง|ต\.)\s*(?!(?:อำเภอ|เขต|อ\.|จังหวัด|จ\.|รหัสไปรษณีย์))[\u0E00-\u0E7F]{2,}/.test(clean);
+    const hasAmphoeLabel = /(?:อำเภอ|เขต|อ\.)\s*(?!(?:จังหวัด|จ\.|รหัสไปรษณีย์))[\u0E00-\u0E7F]{2,}/.test(clean);
+    const hasProvLabel = /(?:(?:จังหวัด|จ\.)\s*[\u0E00-\u0E7F]{2,}|กรุงเทพมหานคร|กรุงเทพฯ?|กทม\.?)/.test(clean);
 
     // กรณี 1: มีรหัสไปรษณีย์ 5 หลัก
     if (zip) {

@@ -139,7 +139,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.16.2, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.19.1, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -151,7 +151,7 @@ async function runTest(name, fn) {
       'platforms/zaapi_form_drawer.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.16.2');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.19.1');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -3168,6 +3168,239 @@ VAT
     // Validation must NOT fail when vatPhone is empty (optional)
     const errs = IHC.zaapiFormDrawer.validateFormState({ ...p, singleNameMode: true });
     assert.strictEqual(errs.length, 0, `Expected 0 errors with empty vatPhone, got ${JSON.stringify(errs)}`);
+  });
+
+  // 63. v3.16.3 Colonless bulleted "- ชื่อ นันทวัฒน์ เต็มศักดิ์สง่า" & parenless "เสื้อแถมได้เลยครับ XL" (B-Nun)
+  await runTest('63. v3.16.3 Parses colonless bulleted "- ชื่อ ..." and parenless "เสื้อแถมได้เลยครับ XL" (B-Nun)', () => {
+    const { IHC } = createBaseEnv();
+    const bnunText = `รบกวนลูกค้าแจ้งข้อมูลจัดส่งได้เลยครับผม
+- ชื่อ นันทวัฒน์ เต็มศักดิ์สง่า
+- ที่อยู่จัดส่ง 1422-1422/1 เขตคลองเตย แขวงคลองเตย ถนนพระรามที่ 4 กทม. 10110
+- เบอร์โทรติดต่อ 0809881278
+
+ซื้อเครื่องประกอบแจ้งไซซ์เสื้อแถมได้เลยครับ XL
+----------------------------------------------------------
+ขอบคุณที่ใช้บริการ "iHAVECPU" ครับ`;
+    const p = IHC.zaapiFormDrawer.parseRawCustomerTextToForm(bnunText);
+    assert.strictEqual(p.firstName, 'นันทวัฒน์');
+    assert.strictEqual(p.lastName, 'เต็มศักดิ์สง่า');
+    assert.strictEqual(p.phone, '0809881278');
+    assert.strictEqual(p.shirtSize, 'XL');
+    assert.ok(p.address.includes('1422-1422/1') && p.address.includes('10110'), `Got address: ${p.address}`);
+    assert.strictEqual(IHC.zaapiFormDrawer.validateFormState(p).length, 0);
+  });
+
+  // 64. v3.16.4 Colon after ตำบล/อำเภอ/จังหวัด ("ตำบล :เทพกระษัตรี / อำเภอ : ถลาง / จังหวัด :ภูเก็ต") + strict address validation for missing amphoe/tambon/province
+  await runTest('64. v3.16.4 Parses colon-labeled ตำบล/อำเภอ/จังหวัด cleanly (Chonchanok) and alerts when amphoe/tambon/province is missing', () => {
+    const { IHC } = createBaseEnv();
+    const chonText = `ชนม์ชนก เมืองชู
+เบอร์โทร : 093 583 4696
+
+ที่อยู่ : 188/52 หมู่บ้าน ศุภาลัย เบลล่าถลาง หมู่ 7 ตำบล :เทพกระษัตรี
+อำเภอ : ถลาง   จังหวัด :ภูเก็ต
+รหัสไปรษณีย์ :83110`;
+    const p = IHC.zaapiFormDrawer.parseRawCustomerTextToForm(chonText);
+    assert.strictEqual(p.firstName, 'ชนม์ชนก');
+    assert.strictEqual(p.lastName, 'เมืองชู');
+    assert.strictEqual(p.phone, '0935834696');
+    assert.ok(p.address.includes('ต.เทพกระษัตรี'), `Expected ต.เทพกระษัตรี in ${p.address}`);
+    assert.ok(p.address.includes('อ.ถลาง'), `Expected อ.ถลาง in ${p.address}`);
+    assert.ok(p.address.includes('จ.ภูเก็ต'), `Expected จ.ภูเก็ต in ${p.address}`);
+    assert.ok(!/ต\.:|อ\.:|จ\.:/.test(p.address), `Should not have stray colon in ${p.address}`);
+    assert.strictEqual(IHC.zaapiFormDrawer.validateFormState(p).length, 0);
+
+    // Broken address with missing amphoe (exact screenshot bug) MUST trigger alert
+    const brokenErrs = IHC.zaapiFormDrawer.validateFormState({
+      ...p,
+      address: '188/52 หมู่บ้าน ศุภาลัย เบลล่าถลาง หมู่ 7 ต.:เทพกระษัตรี อ.: จ.:ภูเก็ต 83110'
+    });
+    assert.ok(brokenErrs.some(e => e.reason.includes('อำเภอ')), `Expected missing amphoe error, got ${JSON.stringify(brokenErrs)}`);
+
+    // Missing amphoe completely (even without "อ.:") MUST trigger alert
+    const noAmphErrs = IHC.zaapiFormDrawer.validateFormState({
+      ...p,
+      address: '188/52 หมู่ 7 ต.เทพกระษัตรี จ.ภูเก็ต 83110'
+    });
+    assert.ok(noAmphErrs.some(e => e.reason.includes('อำเภอ')), `Expected missing amphoe error, got ${JSON.stringify(noAmphErrs)}`);
+
+    // Missing tambon MUST trigger alert
+    const noTambonErrs = IHC.zaapiFormDrawer.validateFormState({
+      ...p,
+      address: '188/52 หมู่ 7 อ.ถลาง จ.ภูเก็ต 83110'
+    });
+    assert.ok(noTambonErrs.some(e => e.reason.includes('ตำบล')), `Expected missing tambon error, got ${JSON.stringify(noTambonErrs)}`);
+  });
+
+  // 65. v3.16.7 Typo shirt label "เอาเสื้อไซ L ครับ" (Nattawoot Phonyiam)
+  await runTest('65. v3.16.7 Parses "เอาเสื้อไซ L ครับ" without final ซ์/ส์ (Nattawoot Phonyiam)', () => {
+    const { IHC } = createBaseEnv();
+    const text = `ณัฐวุฒิ พลเยี่ยม
+(แฟรตตำรวจห้องที่ 10 ฝั่งโรงพยาบาล) 309/7 หมู่ 12 ต.โพนสวรรค์ อ.โพนสวรรค์ จ.นครพนม 48190
+เบอร์ 0648864951
+
+เอาเสื้อไซ L ครับ`;
+    const p = IHC.zaapiFormDrawer.parseRawCustomerTextToForm(text);
+    assert.strictEqual(p.firstName, 'ณัฐวุฒิ');
+    assert.strictEqual(p.lastName, 'พลเยี่ยม');
+    assert.strictEqual(p.phone, '0648864951');
+    assert.strictEqual(p.shirtSize, 'L');
+    assert.strictEqual(IHC.zaapiFormDrawer.validateFormState(p).length, 0);
+  });
+
+  // 66. v3.17.0 Bubble-level Smart Split: VAT bubble sent BEFORE shipping bubble + separate email bubble (yok)
+  await runTest('66. v3.17.0 Separates VAT-first bubble (17 ม.8) from shipping bubble (19 ม.8 + เสื้อ L) + email bubble (yok)', () => {
+    const { IHC } = createBaseEnv();
+    const yokText = `ชมพูนุท คล้ายวรรณ เลขผู้เสียภาษี 1729900215917
+17 ม.8 ต.วังยาง อ.ศรีประจันต์ จ.สุพรรณบุรี 72140
+โทร.088-6204504 ค่ะ
+
+ส่ง ชมพูนุท คล้ายวรรณ
+ที่อยู่ 19 ม.8 ต.วังยาง อ.ศรีประจันต์ จ.สุพรรณบุรี 72140
+โทร.088-6204504 ค่ะ
+เสื้อ ไซส์ L
+
+อีเมล Chomphoonut2535@gmail.com`;
+    const p = IHC.zaapiFormDrawer.parseRawCustomerTextToForm(yokText);
+    assert.strictEqual(p.firstName, 'ชมพูนุท');
+    assert.strictEqual(p.lastName, 'คล้ายวรรณ');
+    assert.strictEqual(p.phone, '0886204504');
+    assert.strictEqual(p.shirtSize, 'L');
+    assert.ok(p.address.includes('19 ม.8') && !p.address.includes('17 ม.8'), `Expected shipping 19 ม.8, got: ${p.address}`);
+
+    assert.strictEqual(p.hasVat, true);
+    assert.strictEqual(p.vatType, 'individual');
+    assert.strictEqual(p.vatFirstName, 'ชมพูนุท');
+    assert.strictEqual(p.vatLastName, 'คล้ายวรรณ');
+    assert.strictEqual(p.vatTaxId, '1729900215917');
+    assert.strictEqual(p.vatEmail, 'Chomphoonut2535@gmail.com');
+    assert.ok(p.vatAddress.includes('17 ม.8') && !p.vatAddress.includes('19 ม.8'), `Expected VAT 17 ม.8, got: ${p.vatAddress}`);
+    assert.strictEqual(IHC.zaapiFormDrawer.validateFormState(p).length, 0);
+  });
+
+  // 67. v3.17.1 Typo phone label "เบอรโทร 0804149545" without การันต์ (Sxñse Zi)
+  await runTest('67. v3.17.1 Handles typo phone label "เบอรโทร" without การันต์ so real name above is parsed (Sxñse Zi)', () => {
+    const { IHC } = createBaseEnv();
+    const text = `ณัฐวัฒน์ จิตรวัฒนะนนท์
+บ้านเลขที่ 82/153 ม.7 ซ.กระบอกวิศวะ บ้านเลขที่ 82/153 ฝั่งซ้าย มบ.แฮปปี้โฮม ซ.ตรงข้าม warehouse ปต.4 ตำบลท่าโพธิ์ อำเภอเมือง จังหวัดพิษณุโลก 65000
+เบอรโทร 0804149545`;
+    const p = IHC.zaapiFormDrawer.parseRawCustomerTextToForm(text);
+    assert.strictEqual(p.firstName, 'ณัฐวัฒน์');
+    assert.strictEqual(p.lastName, 'จิตรวัฒนะนนท์');
+    assert.strictEqual(p.phone, '0804149545');
+    assert.ok(p.address.includes('82/153') && p.address.includes('65000'));
+    assert.strictEqual(IHC.zaapiFormDrawer.validateFormState(p).length, 0);
+  });
+
+  // 68. v3.17.3 Bulleted name without label ("- นายปวริศ ศิริโกมล") & place/room details after postal code (Toon2)
+  await runTest('68. v3.17.3 Strips leading bullet on unlabeled name and keeps place/room details after zip (Toon2)', () => {
+    const { IHC } = createBaseEnv();
+    const toonText = `- นายปวริศ ศิริโกมล
+- 94 หมู่ 1 ตำบลด่านช้าง อำเภอด่านช้าง จังหวัดสุพรรณบุรี 72180, โรงพยาบาลด่านช้าง flat เก่าข้างบ่อน้ำ
+ห้อง 35/402A
+- 084-3244711
+- size M ครับ`;
+    const p = IHC.zaapiFormDrawer.parseRawCustomerTextToForm(toonText);
+    assert.strictEqual(p.firstName, 'นายปวริศ');
+    assert.strictEqual(p.lastName, 'ศิริโกมล');
+    assert.strictEqual(p.phone, '0843244711');
+    assert.strictEqual(p.shirtSize, 'M');
+    assert.ok(p.address.includes('94 หมู่ 1'), `Expected 94 หมู่ 1 in ${p.address}`);
+    assert.ok(p.address.includes('โรงพยาบาลด่านช้าง'), `Expected โรงพยาบาลด่านช้าง in ${p.address}`);
+    assert.ok(p.address.includes('ห้อง 35/402A'), `Expected ห้อง 35/402A in ${p.address}`);
+    assert.ok(p.address.includes('72180'), `Expected 72180 in ${p.address}`);
+    assert.strictEqual(IHC.zaapiFormDrawer.validateFormState(p).length, 0);
+  });
+
+  // 69. v3.18.0 1-Click Hover Pill actionable filter & external bubble push API
+  await runTest('69. v3.18.0 Filters actionable chat bubbles for 1-Click Hover Pill (+ จัดส่ง / + ใบกำกับภาษี)', () => {
+    const { IHC } = createBaseEnv();
+    assert.strictEqual(typeof IHC.zaapiFormDrawer.applyExternalBubbleText, 'function');
+    assert.strictEqual(typeof IHC.zaapiFormDrawer.ensureBubbleHoverPill, 'function');
+    assert.strictEqual(IHC.zaapiFormDrawer.isHoverActionableBubbleText('ส่ง ชมพูนุท คล้ายวรรณ\nที่อยู่ 19 ม.8 ต.วังยาง อ.ศรีประจันต์ จ.สุพรรณบุรี 72140\nโทร.088-6204504 ค่ะ'), true);
+    assert.strictEqual(IHC.zaapiFormDrawer.isHoverActionableBubbleText('อีเมล Chomphoonut2535@gmail.com'), true);
+    assert.strictEqual(IHC.zaapiFormDrawer.isHoverActionableBubbleText('เอาเสื้อไซ L ครับ'), true);
+    assert.strictEqual(IHC.zaapiFormDrawer.isHoverActionableBubbleText('รบกวนลูกค้าแจ้งข้อมูลจัดส่งได้เลยครับผม\n- ชื่อ-นามสกุล\n- ที่อยู่จัดส่ง (บ้านเลขที่, หมู่, ตำบล, อำเภอ, จังหวัด, รหัสไปรษณีย์)'), false);
+    assert.strictEqual(IHC.zaapiFormDrawer.isHoverActionableBubbleText('เพิ่มที่อยู่ สำหรับลูกค้ารายนี้'), false);
+    assert.strictEqual(IHC.zaapiFormDrawer.isHoverActionableBubbleText('โอเคครับ ขอบคุณครับ'), false);
+  });
+
+  // 70. v3.18.2 1-Click Hover Pill "คัดลอกสรุป" formats bubble directly to clean summary without opening drawer
+  await runTest('70. v3.18.2 buildBubbleSummaryResult formats raw bubble into clean summary text cleanly', () => {
+    const { IHC } = createBaseEnv();
+    const rawBubble = `รบกวนลูกค้าแจ้งข้อมูลจัดส่งได้เลยครับผม
+
+ชื่อ - สกุล : ธนาภรณ์ แซ่ตั้ง
+เบอร์โทรติดต่อ : 0998199967
+ที่อยู่จัดส่ง : หอพัก domeplace เลขที่ 98/16 ห้องเลขที่ 401 หมู่18 ถนนเชียงราก ตำบลคลองหนึ่ง อำเภอคลองหลวง จังหวัดปทุมธานี 12120
+
+ซื้อเครื่องประกอบแจ้งไซซ์ เสื้อแถมได้เลยครับ: xl`;
+    const res = IHC.zaapiFormDrawer.buildBubbleSummaryResult(rawBubble);
+    assert.strictEqual(res.ok, true);
+    assert.strictEqual(res.errors.length, 0, `Expected 0 errors, got ${JSON.stringify(res.errors)}`);
+    assert.strictEqual(
+      res.text,
+      'เสื้อ: XL\nลูกค้า: ธนาภรณ์ แซ่ตั้ง 0998199967\nที่อยู่: หอพัก domeplace เลขที่ 98/16 ห้องเลขที่ 401 หมู่18 ถนนเชียงราก ต.คลองหนึ่ง อ.คลองหลวง จ.ปทุมธานี 12120'
+    );
+  });
+
+  // 71. v3.19.0 Branch Pickup Mode (22 iTec branches, auto-match aliases, validation & Type B output)
+  await runTest('71. v3.19.0 Branch pickup mode matches 22 iTec branches, skips postal check, and formats แบบ B output', () => {
+    const { IHC } = createBaseEnv();
+    assert.strictEqual(IHC.zaapiFormDrawer.IHAVECPU_BRANCHES.length, 22);
+    assert.strictEqual(IHC.zaapiFormDrawer.matchBranchFromText('รับที่สาขา พระราม 2'), 'พระราม2');
+    assert.strictEqual(IHC.zaapiFormDrawer.matchBranchFromText('รับหน้าร้านนครราชสีมา'), 'โคราช');
+    assert.strictEqual(IHC.zaapiFormDrawer.matchBranchFromText('รับเองที่เดอะโฟร์ท'), 'the fourth');
+    assert.strictEqual(IHC.zaapiFormDrawer.matchBranchFromText('รับสินค้าสาขาอุดรธานี'), 'อุดร');
+
+    // Missing branch in pickup mode must warn
+    const missingBr = IHC.zaapiFormDrawer.validateFormState({
+      deliveryMode: 'pickup',
+      pickupBranch: '',
+      firstName: 'สมชาย',
+      lastName: 'ใจดี',
+      phone: '0812345678',
+      address: '',
+      hasVat: false
+    });
+    assert.ok(missingBr.some(e => e.field === 'pickupBranch'), `Expected pickupBranch error, got ${JSON.stringify(missingBr)}`);
+
+    // Complete pickup state -> 0 errors (no postal code needed) & Type B output
+    const okPickup = {
+      deliveryMode: 'pickup',
+      pickupBranch: 'รังสิต',
+      pickupNote: 'รับ 28/12/69',
+      shirtSize: 'L',
+      firstName: 'สมชาย',
+      lastName: 'ใจดี',
+      phone: '0812345678',
+      address: '',
+      hasVat: false
+    };
+    assert.strictEqual(IHC.zaapiFormDrawer.validateFormState(okPickup).length, 0);
+    const out = IHC.zaapiFormDrawer.formatShippingVatText(okPickup);
+    assert.strictEqual(out, 'เสื้อ: L\nลูกค้า: สมชาย ใจดี 0812345678\nรับสินค้าหน้าร้าน: สาขารังสิต (รับ 28/12/69)');
+  });
+
+  // 72. v3.19.1 Parenthesized "- ผู้รับ ( ธีรนันท์ ผัดเขียว )", "- รับเองสาขา เชียงใหม่", & pickup date bubble (Thiranan Padkhiao)
+  await runTest('72. v3.19.1 Parses "- ผู้รับ ( ... )", "- รับเองสาขา เชียงใหม่", and pickup date bubble (Thiranan)', () => {
+    const { IHC } = createBaseEnv();
+    const text = `เสื้อ 2XL
+- ผู้รับ ( ธีรนันท์ ผัดเขียว )
+- 0956765796
+- รับเองสาขา เชียงใหม่
+
+รับวันจันทร์ ที่ 28 ธันวาคม ครับ`;
+    const p = IHC.zaapiFormDrawer.parseRawCustomerTextToForm(text);
+    assert.strictEqual(p.shirtSize, '2XL');
+    assert.strictEqual(p.firstName, 'ธีรนันท์');
+    assert.strictEqual(p.lastName, 'ผัดเขียว');
+    assert.strictEqual(p.phone, '0956765796');
+    assert.strictEqual(p.deliveryMode, 'pickup');
+    assert.strictEqual(p.pickupBranch, 'เชียงใหม่');
+    assert.ok(p.pickupNote.includes('28 ธันวาคม'), `Expected pickup date in ${p.pickupNote}`);
+    assert.strictEqual(IHC.zaapiFormDrawer.validateFormState(p).length, 0);
+    const out = IHC.zaapiFormDrawer.formatShippingVatText(p);
+    assert.ok(out.includes('รับสินค้าหน้าร้าน: สาขาเชียงใหม่'), `Got output:\n${out}`);
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

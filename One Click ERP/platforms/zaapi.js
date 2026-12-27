@@ -21,6 +21,48 @@
 
   let highlightedBubbleEl = null;
   let highlightedPrevStyles = null;
+  const zaapiUiSettings = {
+    enableShippingForm: true,
+    enableBubbleHoverPill: true
+  };
+  let zaapiSettingsWired = false;
+
+  function applyZaapiUiSettings(rawSettings) {
+    const s = rawSettings && typeof rawSettings === 'object' ? rawSettings : {};
+    zaapiUiSettings.enableShippingForm = s.enableShippingForm !== undefined ? Boolean(s.enableShippingForm) : true;
+    zaapiUiSettings.enableBubbleHoverPill = s.enableBubbleHoverPill !== undefined ? Boolean(s.enableBubbleHoverPill) : true;
+    if (!zaapiUiSettings.enableShippingForm) {
+      IHC.zaapiFormDrawer?.removeDrawer?.();
+    }
+    if (!zaapiUiSettings.enableShippingForm || !zaapiUiSettings.enableBubbleHoverPill) {
+      IHC.zaapiFormDrawer?.removeBubbleHoverPill?.();
+    } else if (isChatPage()) {
+      IHC.zaapiFormDrawer?.ensureBubbleHoverPill?.();
+    }
+  }
+
+  function initZaapiUiSettingsListener() {
+    if (zaapiSettingsWired) return;
+    zaapiSettingsWired = true;
+    try {
+      const settingsKey = STORAGE_KEYS.ERP_SETTINGS || 'erpSettings';
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        chrome.storage.local.get([settingsKey], (res) => {
+          applyZaapiUiSettings(res?.[settingsKey]);
+          if (isChatPage()) manageChatCopyButton();
+        });
+      }
+      if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+        chrome.storage.onChanged.addListener((changes, areaName) => {
+          if (areaName !== 'local') return;
+          if (Object.prototype.hasOwnProperty.call(changes, settingsKey)) {
+            applyZaapiUiSettings(changes[settingsKey].newValue);
+            if (isChatPage()) manageChatCopyButton();
+          }
+        });
+      }
+    } catch (_) {}
+  }
 
   // ราคาที่ขึ้นต้นด้วย ฿ หรือ B (ยอมรับ B เฉพาะรูปแบบราคา เช่น B1,500, B650.-, B650 บาท เพื่อไม่ชนรุ่นเมนบอร์ด/การ์ดจอ B650, B760)
   const BAHT_AMOUNT_PATTERN =
@@ -1316,16 +1358,16 @@
     }
 
     const isFinancialOrMetaLine = (l) =>
-      /^(?:ยอดรวมสุทธิ|จ่ายมัดจำ|โอนมัดจำ|มัดจำ|ยอดคงเหลือ|คงเหลือ|เก็บเงินปลายทาง|เก็บปลายทาง|ปลายทาง|COD\b|เ?สื้อ(?:\s*(?:ไซ[ซสคต]์|size)|:|\s|$)|เลขที่จัดสเป[กค]|รายการปรับแต่ง|อุปกรณ์เสริม|SKU-|Size\s*:|ไซ[ซสคต]์\s*:|ซื้อเครื่องประกอบแจ้งไซ[ซสคต]์|รบกวนลูกค้าแจ้งข้อมูลจัดส่ง)/i.test(l) ||
+      /^(?:ยอดรวมสุทธิ|จ่ายมัดจำ|โอนมัดจำ|มัดจำ|ยอดคงเหลือ|คงเหลือ|เก็บเงินปลายทาง|เก็บปลายทาง|ปลายทาง|COD\b|เ?สื้อ(?:\s*(?:ไซ(?:[ซสคต]์?)?|size)|:|\s|$)|เลขที่จัดสเป[กค]|รายการปรับแต่ง|อุปกรณ์เสริม|SKU-|Size\s*:|ไซ(?:[ซสคต]์?)?\s*:|ซื้อเครื่องประกอบแจ้งไซ(?:[ซสคต]์?)?|รบกวนลูกค้าแจ้งข้อมูลจัดส่ง)/i.test(l) ||
       /^=\s*[฿B]?\s*[\d,]+/.test(l) ||
-      BULLET_PRICE_LINE_REGEX.test(l);
+      (BULLET_PRICE_LINE_REGEX.test(l) && !/(?:หมู่|ซอย|ถนน|ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|\b\d{5}\b)/.test(l));
 
     const CUSTOMER_LABEL_MATCH_REGEX =
       /^(?:ลูกค้า(?:\s*:|\s|$)|(?:ชื่อลูกค้า|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้รับ|ผู้รับ|ชื่อ)\s*:)/i;
     const CUSTOMER_LABEL_STRIP_REGEX =
-      /^(?:ข้อมูลติดต่อ\s*)?(?:ลูกค้า|ชื่อลูกค้า|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้รับ|ผู้รับ|ชื่อ)(?:\s*[:：]\s*|\s+|$)/i;
+      /^(?:[-–—•·∙●○▪▫*]\s*)?(?:ข้อมูลติดต่อ\s*)?(?:ลูกค้า|ชื่อลูกค้า|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้รับ|ผู้รับ|ชื่อ)(?:\s*[:：]\s*|\s+|$)/i;
     const LABELED_PHONE_LINE_REGEX =
-      /^(?:เบอร์โทรศัพท์|เบอร์โทรติดต่อ|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|T\.|Phone)\s*:?/i;
+      /^(?:[-–—•·∙●○▪▫*]\s*)?(?:เบอร์?โทรศัพท์|เบอร์?โทรติดต่อ|เบอร์?โทร\.?|เบอร์?ติดต่อ|เบอร์?มือถือ|เบอร์?|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|T\.|Phone)\s*[:：]?/i;
     const STANDALONE_POSTAL_LINE_REGEX =
       /^(?:(?:รหัสไปรษณีย์|ปณ\.?)\s*[:：]?\s*)?(\d{5})(?:\s*(?:ครับ|ค่ะ|คะ|นะครับ|นะคะ|จ้า|ครับผม))?$/i;
 
@@ -1345,8 +1387,8 @@
       const s = normalizeThai(line || '').trim();
       if (!s) return false;
       return (
-        /^(?:(?:จัด)?ส่ง\s*)?\d+(?:\/\d+)?(?:\s+|[\u0E00-\u0E7F]|$)/.test(s) ||
-        /(?:บ้านเลขที่|เลขที่\s*\d|หมู่บ้าน|หมู่\s*\d|ซอย|(?:\s|^)ซ\.|ถนน|(?:\s|^)ถ\.|อาคาร|คอนโด|แฟลต|อพาร์ตเมนต์|อพาร์ทเม้นท์|หอพัก)/i.test(s)
+        /^(?:[-–—•·∙●○▪▫*]\s*)?(?:(?:จัด)?ส่ง\s*)?\d+(?:\/\d+)?(?:\s+|[\u0E00-\u0E7F]|$)/.test(s) ||
+        /(?:บ้านเลขที่|เลขที่\s*\d|หมู่บ้าน|หมู่\s*\d|ซอย|(?:\s|^)ซ\.|ถนน|(?:\s|^)ถ\.|อาคาร|คอนโด|แฟลต|flat\b|อพาร์ตเมนต์|อพาร์ทเม้นท์|หอพัก|ห้อง\s*[A-Za-z0-9]|ชั้น\s*[A-Za-z0-9]|ตึก)/i.test(s)
       );
     };
 
@@ -2106,7 +2148,8 @@
         /(?:^|[^\d])\d(?:[- \t]?\d){12}(?!\d)/.test(txt) ||
         Boolean(extractEmailAddress ? extractEmailAddress(txt) : /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/.test(txt)) ||
         GOOGLE_MAPS_URL_REGEX.test(txt) ||
-        /(?:เ?สื้อ(?:\s*(?:แถม[^\n]{0,20}|ไซ[ซสคต]์|size))?|ไซ[ซสคต]์(?:\s*เ?สื้อ)?|size)\s*[:：(]?\s*(?:5XL|4XL|3XL|2XL|XL|XS|[SML])(?=$|\s|,|\)|ครับ|ค่ะ|คะ|\.)/i.test(txt) ||
+        /(?:รับ(?:สินค้า)?(?:เอง)?(?:ที่)?สาขา|รับหน้าร้าน|รับ(?:วัน(?:จันทร์|อังคาร|พุธ|พฤหัส(?:บดี)?|ศุกร์|เสาร์|อาทิตย์)?)?\s*(?:ที่)?\s*\d{1,2}\s*(?:\/|ม\.?ค\.?|ก\.?พ\.?|มี\.?ค\.?|เม\.?ย\.?|พ\.?ค\.?|มิ\.?ย\.?|ก\.?ค\.?|ส\.?ค\.?|ก\.?ย\.?|ต\.?ค\.?|พ\.?ย\.?|ธ\.?ค\.?|มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม))/i.test(txt) ||
+        /(?:เ?สื้อ(?:\s*(?:แถม[^\n]{0,20}|ไซ(?:[ซสคต]์?)?|size))?|ไซ(?:[ซสคต]์?)?(?:\s*เ?สื้อ)?|size)\s*[:：(]?\s*(?:5XL|4XL|3XL|2XL|XL|XS|[SML])(?=$|\s|,|\)|ครับ|ค่ะ|คะ|\.)/i.test(txt) ||
         /\bSB-\d{4}-\d{3,6}\b/i.test(txt) ||
         /(?:ยอดรวมสุทธิ|มัดจำ|ยอดคงเหลือ)\s*[:：]?\s*[฿B]?\s*\d/i.test(txt)
       );
@@ -2209,11 +2252,22 @@
     const uiBar = IHC.uiBar;
     if (!uiBar) return;
 
+    initZaapiUiSettingsListener();
     if (!isChatPage()) {
       clearHighlightedBubble();
       uiBar.removeBar('chat-order-helper-box');
       IHC.zaapiFormDrawer?.removeDrawer();
+      IHC.zaapiFormDrawer?.removeBubbleHoverPill?.();
       return;
+    }
+
+    if (zaapiUiSettings.enableShippingForm && zaapiUiSettings.enableBubbleHoverPill) {
+      IHC.zaapiFormDrawer?.ensureBubbleHoverPill?.();
+    } else {
+      IHC.zaapiFormDrawer?.removeBubbleHoverPill?.();
+    }
+    if (!zaapiUiSettings.enableShippingForm) {
+      IHC.zaapiFormDrawer?.removeDrawer?.();
     }
 
     // สแกนช่องแชทกลางรอบเดียวแล้วส่งต่อให้ทุกฟังก์ชัน (ลด CPU/reflow ~75%)
@@ -2250,9 +2304,11 @@
         const fresh = findLatestCustomerInfoEntry();
         await uiBar.copyCustomerInfoForAdmeta(fresh?.info || customerEntry?.info || null);
       },
-      onOpenShippingForm: () => {
-        IHC.zaapiFormDrawer?.toggleDrawer();
-      },
+      onOpenShippingForm: zaapiUiSettings.enableShippingForm
+        ? () => {
+            IHC.zaapiFormDrawer?.toggleDrawer();
+          }
+        : null,
       onHoverCustomer: () => {
         if (customerEntry?.el) highlightBubbleElement(customerEntry.el);
       },
