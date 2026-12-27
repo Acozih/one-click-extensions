@@ -737,7 +737,8 @@
     const custSig = customerEntry?.info
       ? `${customerEntry.info.name || ''}:${customerEntry.info.phone || ''}:${customerEntry.info.postalCode || ''}`
       : '';
-    const signature = `${EXT_VERSION}|C:${custSig}|` + parsedOrders
+    const btnFlags = `${typeof onCopyCustomer === 'function' ? 1 : 0}:${typeof onOpenShippingForm === 'function' ? 1 : 0}`;
+    const signature = `${EXT_VERSION}|B:${btnFlags}|C:${custSig}|` + parsedOrders
       .map(o => `${o.index}:${o.data.firstName || o.data.contactName}:${o.data.totalAmount}:${o.data.sbCode || ''}:${o.data.fingerprint || ''}`)
       .join('|');
 

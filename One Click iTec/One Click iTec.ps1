@@ -22,8 +22,10 @@ $bridgeUrl = "http://127.0.0.1:$bridgePort/"
 $csharpCode = @"
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Automation;
 using System.Windows.Forms;
@@ -96,6 +98,9 @@ public static class ITecNative
     public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
 
     [DllImport("user32.dll")]
+    public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
     public static extern bool IsIconic(IntPtr hWnd);
 
     [DllImport("user32.dll")]
@@ -110,9 +115,95 @@ public static class ITecNative
     [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int vKey);
 
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextLength(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetParent(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, string lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, StringBuilder lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetFocus(IntPtr hWnd);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+        public int Width { get { return Right - Left; } }
+        public int Height { get { return Bottom - Top; } }
+    }
+
+    private class ChildWinInfo
+    {
+        public IntPtr Hwnd;
+        public IntPtr Parent;
+        public string ClassName;
+        public string Text;
+        public RECT Rect;
+        public bool Visible;
+    }
+
+    private const uint WM_SETTEXT = 0x000C;
+    private const uint WM_GETTEXT = 0x000D;
+    private const uint WM_GETTEXTLENGTH = 0x000E;
+    private const uint WM_KEYDOWN = 0x0100;
+    private const uint WM_KEYUP = 0x0101;
+    private const uint WM_LBUTTONDOWN = 0x0201;
+    private const uint WM_LBUTTONUP = 0x0202;
+
     private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
     private const uint MOUSEEVENTF_LEFTUP = 0x0004;
     private const uint KEYEVENTF_KEYUP = 0x0002;
+    private const byte VK_TAB = 0x09;
     private const byte VK_SHIFT = 0x10;
     private const byte VK_CONTROL = 0x11;
     private const byte VK_MENU = 0x12;
@@ -120,7 +211,117 @@ public static class ITecNative
     private const byte VK_DOWN = 0x28;
     private const byte VK_HOME = 0x24;
     private const byte VK_F12 = 0x7B;
+    private const int SW_MINIMIZE = 6;
     private const int SW_RESTORE = 9;
+
+    private static IntPtr MakeLParam(int loWord, int hiWord)
+    {
+        return (IntPtr)(((hiWord & 0xFFFF) << 16) | (loWord & 0xFFFF));
+    }
+
+    private static string GetWinText(IntPtr hWnd)
+    {
+        if (hWnd == IntPtr.Zero) return "";
+        int len = GetWindowTextLength(hWnd);
+        if (len <= 0) return "";
+        var sb = new StringBuilder(len + 2);
+        GetWindowText(hWnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    private static string GetEditTextWin32(IntPtr hWnd)
+    {
+        if (hWnd == IntPtr.Zero || !IsWindow(hWnd)) return "";
+        int len = (int)SendMessage(hWnd, WM_GETTEXTLENGTH, IntPtr.Zero, IntPtr.Zero);
+        if (len <= 0) return "";
+        var sb = new StringBuilder(len + 2);
+        SendMessage(hWnd, WM_GETTEXT, (IntPtr)sb.Capacity, sb);
+        return sb.ToString();
+    }
+
+    private static string GetWinClass(IntPtr hWnd)
+    {
+        if (hWnd == IntPtr.Zero) return "";
+        var sb = new StringBuilder(256);
+        int n = GetClassName(hWnd, sb, sb.Capacity);
+        return n > 0 ? sb.ToString() : "";
+    }
+
+    private static void FocusControlWin32(IntPtr topHwnd, IntPtr childHwnd)
+    {
+        if (childHwnd == IntPtr.Zero || !IsWindow(childHwnd)) return;
+        uint pid;
+        uint targetTid = GetWindowThreadProcessId(topHwnd != IntPtr.Zero ? topHwnd : childHwnd, out pid);
+        uint curTid = GetCurrentThreadId();
+        bool attached = false;
+        try
+        {
+            if (targetTid != 0 && targetTid != curTid)
+            {
+                attached = AttachThreadInput(curTid, targetTid, true);
+            }
+            SetFocus(childHwnd);
+        }
+        finally
+        {
+            if (attached)
+            {
+                AttachThreadInput(curTid, targetTid, false);
+            }
+        }
+    }
+
+    private static bool ForceForegroundWindow(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+        if (IsIconic(hwnd))
+        {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        IntPtr fg = GetForegroundWindow();
+        if (fg == hwnd) return true;
+        uint pid1, pid2;
+        uint fgTid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out pid1) : 0;
+        uint targetTid = GetWindowThreadProcessId(hwnd, out pid2);
+        uint curTid = GetCurrentThreadId();
+        bool attFg = false, attTarget = false;
+        try
+        {
+            if (fgTid != 0 && fgTid != curTid) attFg = AttachThreadInput(curTid, fgTid, true);
+            if (targetTid != 0 && targetTid != curTid && targetTid != fgTid) attTarget = AttachThreadInput(curTid, targetTid, true);
+            return SetForegroundWindow(hwnd);
+        }
+        finally
+        {
+            if (attTarget) AttachThreadInput(curTid, targetTid, false);
+            if (attFg) AttachThreadInput(curTid, fgTid, false);
+        }
+    }
+
+    public static bool FocusICheckWindow()
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
+        {
+            if (!IsWindowVisible(hWnd)) return true;
+            string title = GetWinText(hWnd);
+            if (string.IsNullOrEmpty(title)) return true;
+            if (title.IndexOf("iCheck", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                title.IndexOf("One Click iTec", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                found = hWnd;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+
+        if (found != IntPtr.Zero)
+        {
+            ForceForegroundWindow(found);
+            return true;
+        }
+        return false;
+    }
 
     public static void WaitForModifiersReleased(int maxWaitMs = 450)
     {
@@ -171,10 +372,319 @@ public static class ITecNative
     private static AutomationElement cachedStockCatEdit = null;
     private static AutomationElement cachedStockSearchBtn = null;
 
-    private static int cachedBillHwnd = 0;
-    private static AutomationElement cachedBillCusEdit = null;
-    private static AutomationElement cachedBillBranchEdit = null;
-    private static AutomationElement cachedBillPayLbl = null;
+    private static IntPtr cachedBillTopHwnd = IntPtr.Zero;
+    private static IntPtr cachedBillCusEditHwnd = IntPtr.Zero;
+    private static IntPtr cachedBillCusNameStaticHwnd = IntPtr.Zero;
+    private static IntPtr cachedBillBranchEditHwnd = IntPtr.Zero;
+    private static IntPtr cachedBillPayGridHwnd = IntPtr.Zero;
+    private static IntPtr cachedBillListGridHwnd = IntPtr.Zero;
+    private static IntPtr cachedBillProdGridHwnd = IntPtr.Zero;
+
+    private static IntPtr FindSellBillHwnd()
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
+        {
+            string title = GetWinText(hWnd);
+            if (string.IsNullOrEmpty(title)) return true;
+            if (title.IndexOf("Sell Bill View", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                title.IndexOf("แสดงรายการขายสินค้าแบบบิล", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                found = hWnd;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    private static bool IsDescendantOf(IntPtr hwnd, IntPtr ancestor)
+    {
+        IntPtr cur = hwnd;
+        for (int depth = 0; depth < 12 && cur != IntPtr.Zero; depth++)
+        {
+            if (cur == ancestor) return true;
+            cur = GetParent(cur);
+        }
+        return false;
+    }
+
+    private static void EnsureBillControlsCached(IntPtr billHwnd)
+    {
+        if (cachedBillTopHwnd == billHwnd &&
+            IsWindow(billHwnd) &&
+            cachedBillCusEditHwnd != IntPtr.Zero && IsWindow(cachedBillCusEditHwnd) &&
+            cachedBillListGridHwnd != IntPtr.Zero && IsWindow(cachedBillListGridHwnd) &&
+            cachedBillProdGridHwnd != IntPtr.Zero && IsWindow(cachedBillProdGridHwnd) &&
+            cachedBillPayGridHwnd != IntPtr.Zero && IsWindow(cachedBillPayGridHwnd) &&
+            (cachedBillBranchEditHwnd == IntPtr.Zero || IsWindow(cachedBillBranchEditHwnd)))
+        {
+            return;
+        }
+
+        cachedBillTopHwnd = billHwnd;
+        cachedBillCusEditHwnd = IntPtr.Zero;
+        cachedBillCusNameStaticHwnd = IntPtr.Zero;
+        cachedBillBranchEditHwnd = IntPtr.Zero;
+        cachedBillPayGridHwnd = IntPtr.Zero;
+        cachedBillListGridHwnd = IntPtr.Zero;
+        cachedBillProdGridHwnd = IntPtr.Zero;
+
+        var children = new List<ChildWinInfo>();
+        EnumChildWindows(billHwnd, delegate(IntPtr hChild, IntPtr lParam)
+        {
+            RECT r;
+            GetWindowRect(hChild, out r);
+            children.Add(new ChildWinInfo
+            {
+                Hwnd = hChild,
+                Parent = GetParent(hChild),
+                ClassName = GetWinClass(hChild),
+                Text = GetWinText(hChild),
+                Rect = r,
+                Visible = IsWindowVisible(hChild)
+            });
+            return true;
+        }, IntPtr.Zero);
+
+        ChildWinInfo cusLbl = null;
+        ChildWinInfo branchLbl = null;
+        ChildWinInfo payLbl = null;
+
+        foreach (var c in children)
+        {
+            if (!c.Visible) continue;
+            string clean = (c.Text ?? "").Replace("&", "").Trim();
+            if (string.IsNullOrEmpty(clean)) continue;
+            if (cusLbl == null && clean.Equals("Customer Code", StringComparison.OrdinalIgnoreCase))
+            {
+                cusLbl = c;
+            }
+            else if (branchLbl == null && clean.Equals("Branch", StringComparison.OrdinalIgnoreCase))
+            {
+                branchLbl = c;
+            }
+            else if (payLbl == null && clean.IndexOf("รายละเอียดการชำระเงิน", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                payLbl = c;
+            }
+        }
+
+        // 1) Customer Code EDIT right of Customer &Code label
+        if (cusLbl != null)
+        {
+            double lblMidY = cusLbl.Rect.Top + cusLbl.Rect.Height / 2.0;
+            int bestDx = int.MaxValue;
+            ChildWinInfo bestEdit = null;
+            foreach (var c in children)
+            {
+                if (!c.Visible || c.ClassName.IndexOf("EDIT", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (c.Rect.Width < 20 || c.Rect.Height < 10) continue;
+                double midY = c.Rect.Top + c.Rect.Height / 2.0;
+                if (Math.Abs(midY - lblMidY) > 18) continue;
+                int dx = c.Rect.Left - cusLbl.Rect.Right;
+                if (dx < -8 || dx > 260) continue;
+                if (dx < bestDx)
+                {
+                    bestDx = dx;
+                    bestEdit = c;
+                }
+            }
+            if (bestEdit != null)
+            {
+                cachedBillCusEditHwnd = bestEdit.Hwnd;
+                // Find Customer Name static right of cusEdit for fast polling after Enter
+                double edMidY = bestEdit.Rect.Top + bestEdit.Rect.Height / 2.0;
+                int bestNameDx = int.MaxValue;
+                foreach (var c in children)
+                {
+                    if (!c.Visible || c.Hwnd == bestEdit.Hwnd) continue;
+                    if (c.ClassName.IndexOf("STATIC", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (c.Rect.Width < 60 || c.Rect.Height < 10) continue;
+                    double midY = c.Rect.Top + c.Rect.Height / 2.0;
+                    if (Math.Abs(midY - edMidY) > 18) continue;
+                    int dx = c.Rect.Left - bestEdit.Rect.Right;
+                    if (dx < -4 || dx > 160) continue;
+                    if (dx < bestNameDx)
+                    {
+                        bestNameDx = dx;
+                        cachedBillCusNameStaticHwnd = c.Hwnd;
+                    }
+                }
+            }
+        }
+
+        // 2) Branch EDIT right of &Branch label
+        if (branchLbl != null)
+        {
+            double lblMidY = branchLbl.Rect.Top + branchLbl.Rect.Height / 2.0;
+            int bestDx = int.MaxValue;
+            foreach (var c in children)
+            {
+                if (!c.Visible || c.ClassName.IndexOf("EDIT", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (c.Rect.Width < 15 || c.Rect.Height < 10) continue;
+                double midY = c.Rect.Top + c.Rect.Height / 2.0;
+                if (Math.Abs(midY - lblMidY) > 18) continue;
+                int dx = c.Rect.Left - branchLbl.Rect.Right;
+                if (dx < -8 || dx > 160) continue;
+                if (dx < bestDx)
+                {
+                    bestDx = dx;
+                    cachedBillBranchEditHwnd = c.Hwnd;
+                }
+            }
+        }
+
+        // 3) Visible direct-child GridEX panes of Sell Bill View
+        var directGrids = new List<ChildWinInfo>();
+        foreach (var c in children)
+        {
+            if (!c.Visible || c.Parent != billHwnd) continue;
+            if (c.ClassName.IndexOf("Window.8", StringComparison.OrdinalIgnoreCase) < 0) continue;
+            if (c.Rect.Width < 120 || c.Rect.Height < 60) continue;
+            if (cachedBillCusEditHwnd != IntPtr.Zero && IsDescendantOf(cachedBillCusEditHwnd, c.Hwnd)) continue;
+            if (cachedBillBranchEditHwnd != IntPtr.Zero && IsDescendantOf(cachedBillBranchEditHwnd, c.Hwnd)) continue;
+            directGrids.Add(c);
+        }
+
+        // 3a) Payment Details grid directly below "รายละเอียดการชำระเงิน"
+        ChildWinInfo payGrid = null;
+        if (payLbl != null)
+        {
+            int bestDy = int.MaxValue;
+            foreach (var g in directGrids)
+            {
+                int dy = g.Rect.Top - payLbl.Rect.Bottom;
+                if (dy < -12 || dy > 80) continue;
+                if (g.Rect.Right < payLbl.Rect.Left || g.Rect.Left > payLbl.Rect.Right + 150) continue;
+                int absDy = Math.Abs(dy);
+                if (absDy < bestDy)
+                {
+                    bestDy = absDy;
+                    payGrid = g;
+                }
+            }
+        }
+        if (payGrid != null)
+        {
+            cachedBillPayGridHwnd = payGrid.Hwnd;
+        }
+
+        // 3b) Remaining two large visible direct-child GridEX panes, ordered by Y (top = Bill List, bottom = Products)
+        var remaining = new List<ChildWinInfo>();
+        foreach (var g in directGrids)
+        {
+            if (payGrid != null && g.Hwnd == payGrid.Hwnd) continue;
+            if (g.Rect.Width >= 180 && g.Rect.Height >= 80)
+            {
+                remaining.Add(g);
+            }
+        }
+
+        // If more than 2 remain, prefer panes with largest area (GridEX panes dominate the viewport)
+        if (remaining.Count > 2)
+        {
+            remaining.Sort(delegate(ChildWinInfo a, ChildWinInfo b)
+            {
+                long areaA = (long)a.Rect.Width * a.Rect.Height;
+                long areaB = (long)b.Rect.Width * b.Rect.Height;
+                return areaB.CompareTo(areaA);
+            });
+            remaining = remaining.GetRange(0, 2);
+        }
+
+        remaining.Sort(delegate(ChildWinInfo a, ChildWinInfo b)
+        {
+            return a.Rect.Top.CompareTo(b.Rect.Top);
+        });
+
+        if (remaining.Count >= 1) cachedBillListGridHwnd = remaining[0].Hwnd;
+        if (remaining.Count >= 2) cachedBillProdGridHwnd = remaining[1].Hwnd;
+    }
+
+    private static bool SetEditTextWin32(IntPtr topHwnd, IntPtr editHwnd, string text)
+    {
+        if (editHwnd == IntPtr.Zero || !IsWindow(editHwnd)) return false;
+        string val = text ?? "";
+        SendMessage(editHwnd, WM_SETTEXT, IntPtr.Zero, val);
+        string after = GetEditTextWin32(editHwnd);
+        if (after == val)
+        {
+            FocusControlWin32(topHwnd, editHwnd);
+            return true;
+        }
+
+        // Fallback: UIA ValuePattern.SetValue (still zero-mouse)
+        try
+        {
+            var el = AutomationElement.FromHandle(editHwnd);
+            if (el != null)
+            {
+                object patObj;
+                if (el.TryGetCurrentPattern(ValuePattern.Pattern, out patObj))
+                {
+                    var vp = (ValuePattern)patObj;
+                    if (!vp.Current.IsReadOnly)
+                    {
+                        vp.SetValue(val);
+                        after = GetEditTextWin32(editHwnd);
+                        if (after == val)
+                        {
+                            FocusControlWin32(topHwnd, editHwnd);
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    private static void ActivateGridByHwnd(IntPtr topHwnd, IntPtr gridHwnd)
+    {
+        if (gridHwnd == IntPtr.Zero || !IsWindow(gridHwnd)) return;
+        IntPtr lParam = MakeLParam(40, 40);
+        SendMessage(gridHwnd, WM_LBUTTONDOWN, (IntPtr)1, lParam);
+        SendMessage(gridHwnd, WM_LBUTTONUP, IntPtr.Zero, lParam);
+        FocusControlWin32(topHwnd, gridHwnd);
+    }
+
+    private static string CopyGridByHwnd(IntPtr topHwnd, IntPtr gridHwnd)
+    {
+        if (gridHwnd == IntPtr.Zero || !IsWindow(gridHwnd)) return "";
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                Clipboard.Clear();
+                break;
+            }
+            catch { Thread.Sleep(10); }
+        }
+        ActivateGridByHwnd(topHwnd, gridHwnd);
+        Thread.Sleep(20);
+        SendCtrlKey(0x41); // Ctrl+A
+        Thread.Sleep(25);
+        SendCtrlKey(0x43); // Ctrl+C
+        for (int i = 0; i < 30; i++)
+        {
+            Thread.Sleep(10);
+            try
+            {
+                if (Clipboard.ContainsText())
+                {
+                    string txt = Clipboard.GetText() ?? "";
+                    if (!string.IsNullOrWhiteSpace(txt))
+                    {
+                        return txt.Replace("\r\n", "\n").Replace("\r", "\n");
+                    }
+                }
+            }
+            catch { }
+        }
+        return "";
+    }
 
     private static bool IsElementAlive(AutomationElement el)
     {
@@ -725,7 +1235,7 @@ public static class ITecNative
         return list;
     }
 
-    public static SellBillResult FetchSellBill(string query, int billIndex = 0, bool skipSearch = false, string branchCode = "")
+    public static SellBillResult FetchSellBill(string query, int billIndex = 0, bool skipSearch = false, string branchCode = "", bool restorePrevWindow = true)
     {
         var res = new SellBillResult
         {
@@ -738,161 +1248,173 @@ public static class ITecNative
             selectedBillIndex = Math.Max(0, billIndex),
             bills = new List<SellBillSummary>()
         };
-        var win = FindSellBillWindow();
-        if (win == null)
+        IntPtr billHwnd = FindSellBillHwnd();
+        if (billHwnd == IntPtr.Zero || !IsWindow(billHwnd))
         {
             res.error = "ไม่พบหน้าต่าง iTec \"แสดงรายการขายสินค้าแบบบิล (Sell Bill View)\" กรุณาเปิดหน้านี้ใน iTec ก่อนครับ";
             return res;
         }
 
-        FocusWindow(win);
-
-        int hwnd = 0;
-        try { hwnd = win.Current.NativeWindowHandle; } catch { }
-        if (hwnd != cachedBillHwnd)
-        {
-            cachedBillHwnd = hwnd;
-            cachedBillCusEdit = null;
-            cachedBillBranchEdit = null;
-            cachedBillPayLbl = null;
-        }
+        IntPtr prevFg = GetForegroundWindow();
+        bool wasIconic = IsIconic(billHwnd);
 
         string prevClip = null;
         try { if (Clipboard.ContainsText()) prevClip = Clipboard.GetText(); } catch { }
 
         try
         {
+            if (wasIconic)
+            {
+                ShowWindow(billHwnd, SW_RESTORE);
+                var swRestore = Stopwatch.StartNew();
+                while (swRestore.ElapsedMilliseconds < 240)
+                {
+                    RECT wr;
+                    if (GetWindowRect(billHwnd, out wr) && wr.Left > -10000 && wr.Width > 200) break;
+                    Thread.Sleep(15);
+                }
+            }
+            ForceForegroundWindow(billHwnd);
+            Thread.Sleep(25);
+
+            EnsureBillControlsCached(billHwnd);
+
             if (!skipSearch && !string.IsNullOrWhiteSpace(branchCode))
             {
-                if (!IsElementAlive(cachedBillBranchEdit)) cachedBillBranchEdit = FindEditRightOfLabel(win, "Branch", 120);
-                if (cachedBillBranchEdit != null && GetEditValue(cachedBillBranchEdit) != branchCode.Trim())
+                if (cachedBillBranchEditHwnd != IntPtr.Zero && IsWindow(cachedBillBranchEditHwnd))
                 {
-                    SetEditValue(cachedBillBranchEdit, branchCode.Trim());
-                    SendKeys.SendWait("{TAB}");
-                    Thread.Sleep(40);
+                    string targetBr = branchCode.Trim();
+                    if (GetEditTextWin32(cachedBillBranchEditHwnd).Trim() != targetBr)
+                    {
+                        SetEditTextWin32(billHwnd, cachedBillBranchEditHwnd, targetBr);
+                        SendSingleKey(VK_TAB);
+                        Thread.Sleep(30);
+                    }
                 }
             }
 
-            if (!IsElementAlive(cachedBillCusEdit)) cachedBillCusEdit = FindEditRightOfLabel(win, "Customer Code", 180);
-            var cusEdit = cachedBillCusEdit;
             if (!skipSearch)
             {
-                if (cusEdit == null)
+                if (cachedBillCusEditHwnd == IntPtr.Zero || !IsWindow(cachedBillCusEditHwnd))
                 {
                     res.error = "ไม่พบช่อง Customer Code ในหน้า Sell Bill View";
                     return res;
                 }
 
-                // 1) พิมพ์ชื่อลูกค้า / เบอร์โทร / เลขคำสั่งซื้อ ลงช่อง Customer Code แล้วกด Enter
-                var cr = cusEdit.Current.BoundingRectangle;
-                if (!SetEditValue(cusEdit, query.Trim()))
+                // 1) พิมพ์ชื่อลูกค้า / เบอร์โทร / เลขคำสั่งซื้อ ลงช่อง Customer Code แบบ Zero-Mouse แล้วกด Enter
+                string cleanQuery = (query ?? "").Trim();
+                string beforeName = cachedBillCusNameStaticHwnd != IntPtr.Zero ? GetWinText(cachedBillCusNameStaticHwnd).Trim() : "";
+
+                if (!SetEditTextWin32(billHwnd, cachedBillCusEditHwnd, cleanQuery))
                 {
                     res.error = "ไม่สามารถกรอกช่อง Customer Code ได้ (หยุดค้นหาเพื่อกัน iTec ค้าง)";
                     return res;
                 }
-                string typedCode = GetEditValue(cusEdit);
+                string typedCode = GetEditTextWin32(cachedBillCusEditHwnd).Trim();
                 if (string.IsNullOrWhiteSpace(typedCode))
                 {
                     res.error = "ช่อง Customer Code ยังว่างหลังวางข้อความ (หยุดค้นหาเพื่อกัน iTec ค้าง)";
                     return res;
                 }
-                if (IsValidRect(cr))
-                {
-                    ClickPoint((int)(cr.Left + Math.Min(30, cr.Width / 2.0)), (int)(cr.Top + cr.Height / 2.0));
-                    Thread.Sleep(20);
-                }
-                SendSingleKey(VK_RETURN);
-                Thread.Sleep(240);
 
-                // Safety Guard เด็ดขาด: ห้ามกด Search เด็ดขาดถ้าช่อง Customer Code ว่าง (ป้องกัน iTec ค้นหาบิลทั้งหมด 4 แสนรายการจนค้าง)
-                string afterCode = GetEditValue(cusEdit);
+                FocusControlWin32(billHwnd, cachedBillCusEditHwnd);
+                SendSingleKey(VK_RETURN);
+
+                // Smart polling ทุก 15ms สูงสุด 220ms รอ iTec แปลงรหัสลูกค้า/ชื่อลูกค้า
+                var swEnter = Stopwatch.StartNew();
+                while (swEnter.ElapsedMilliseconds < 220)
+                {
+                    Thread.Sleep(15);
+                    string curCode = GetEditTextWin32(cachedBillCusEditHwnd).Trim();
+                    string curName = cachedBillCusNameStaticHwnd != IntPtr.Zero ? GetWinText(cachedBillCusNameStaticHwnd).Trim() : "";
+                    if (curCode != typedCode || (!string.IsNullOrEmpty(curName) && curName != beforeName))
+                    {
+                        Thread.Sleep(15);
+                        break;
+                    }
+                }
+
+                if (cachedBillCusNameStaticHwnd != IntPtr.Zero)
+                {
+                    res.customerLabel = GetWinText(cachedBillCusNameStaticHwnd).Trim();
+                }
+
+                // Safety Guard เด็ดขาด: ห้ามกด F12 เด็ดขาดถ้าช่อง Customer Code ว่างหรือสั้นกว่า 3 ตัวอักษร (ป้องกัน iTec ค้นหาบิลทั้งหมดจนค้าง)
+                string afterCode = GetEditTextWin32(cachedBillCusEditHwnd).Trim();
                 if (string.IsNullOrWhiteSpace(afterCode) || afterCode.Length < 3)
                 {
-                    res.error = "ไม่พบ \"" + query.Trim() + "\" ในช่อง Customer Code ของ iTec (หยุดค้นหาอัตโนมัติเพื่อไม่ให้ iTec ค้าง)";
+                    res.error = "ไม่พบ \"" + cleanQuery + "\" ในช่อง Customer Code ของ iTec (หยุดค้นหาอัตโนมัติเพื่อไม่ให้ iTec ค้าง)";
                     return res;
                 }
 
-                // 2) กด F12 แทนการคลิกปุ่ม Search (ไวกว่า ไม่ต้องหาปุ่มผ่าน UIA)
+                // 2) กด F12 เพื่อค้นหา
                 SendSingleKey(VK_F12);
-                Thread.Sleep(380);
+                Thread.Sleep(240);
             }
 
-            // 3) หาตำแหน่งตาราง 3 ส่วน (กลาง = บิล, ล่างซ้าย = สินค้า, ล่างขวา = การชำระเงิน)
-            var wr = win.Current.BoundingRectangle;
-            if (!IsValidRect(wr))
+            // 3) ตรวจสอบว่าพบ HWND ของตาราง GridEX ทั้ง 3 ส่วน
+            if (cachedBillListGridHwnd == IntPtr.Zero || cachedBillProdGridHwnd == IntPtr.Zero)
             {
-                res.error = "ไม่สามารถอ่านขนาดหน้าต่าง Sell Bill View ได้";
+                cachedBillTopHwnd = IntPtr.Zero;
+                EnsureBillControlsCached(billHwnd);
+            }
+            if (cachedBillListGridHwnd == IntPtr.Zero || cachedBillProdGridHwnd == IntPtr.Zero)
+            {
+                res.error = "ไม่พบตารางบิลหรือตารางสินค้าในหน้า Sell Bill View";
                 return res;
             }
 
-            int billClickX = (int)(wr.Left + wr.Width * 0.25);
-            int billClickY = (int)(wr.Top + wr.Height * 0.35);
-
-            int prodClickX = (int)(wr.Left + wr.Width * 0.22);
-            int prodClickY = (int)(wr.Top + wr.Height * 0.78);
-
-            int payClickX = (int)(wr.Left + wr.Width * 0.68);
-            int payClickY = (int)(wr.Top + wr.Height * 0.78);
-
-            // ปรับพิกัดจากแคชป้าย "รายละเอียดการชำระเงิน"
-            if (!IsElementAlive(cachedBillPayLbl)) cachedBillPayLbl = FindLabelElement(win, "รายละเอียดการชำระเงิน");
-            if (cachedBillPayLbl != null)
+            // ดึงรายชื่อบิลทั้งหมดในตารางกลาง (Zero-Mouse)
+            string billsRaw = CopyGridByHwnd(billHwnd, cachedBillListGridHwnd);
+            res.bills = ParseBillSummaries(billsRaw);
+            if (!skipSearch && res.bills.Count == 0)
             {
-                var pr = cachedBillPayLbl.Current.BoundingRectangle;
-                if (IsValidRect(pr))
-                {
-                    payClickX = (int)(pr.Left + Math.Min(120, Math.Max(40, pr.Width * 0.35)));
-                    payClickY = (int)(pr.Bottom + 72);
-                    prodClickY = payClickY;
-                    prodClickX = (int)(wr.Left + Math.Max(80, (pr.Left - wr.Left) * 0.35));
-                }
+                Thread.Sleep(180);
+                billsRaw = CopyGridByHwnd(billHwnd, cachedBillListGridHwnd);
+                res.bills = ParseBillSummaries(billsRaw);
             }
 
-            // ดึงรายชื่อบิลทั้งหมดในตารางกลาง (สำหรับให้เลือกบิลเมื่อมีหลายบิล)
-            string billsRaw = CopyGridAtPoint(billClickX, billClickY);
-            res.bills = ParseBillSummaries(billsRaw);
-
-            // เลือกแถวบิลที่ต้องการ (ค่าเริ่มต้น = แถวแรก index 0)
+            // เลือกแถวบิลที่ต้องการ (ค่าเริ่มต้น = แถวแรก index 0) แบบ Zero-Mouse
             int targetIdx = 0;
             if (res.bills.Count > 1)
             {
-                ClickPoint(billClickX, billClickY);
-                Thread.Sleep(70);
+                ActivateGridByHwnd(billHwnd, cachedBillListGridHwnd);
+                Thread.Sleep(25);
                 SendCtrlKey(VK_HOME);
-                Thread.Sleep(40);
+                Thread.Sleep(20);
                 targetIdx = Math.Max(0, Math.Min(billIndex, res.bills.Count - 1));
                 res.selectedBillIndex = targetIdx;
                 for (int k = 0; k < targetIdx; k++)
                 {
                     SendSingleKey(VK_DOWN);
-                    Thread.Sleep(35);
+                    Thread.Sleep(25);
                 }
-                Thread.Sleep(140);
+                Thread.Sleep(100);
             }
 
-            // 4) คัดลอกตารางสินค้าด้านล่างซ้าย (Ctrl+A -> Ctrl+C)
-            string prodText = CopyGridAtPoint(prodClickX, prodClickY);
+            // 4) คัดลอกตารางสินค้าด้านล่างซ้าย (Zero-Mouse Ctrl+A -> Ctrl+C)
+            string prodText = CopyGridByHwnd(billHwnd, cachedBillProdGridHwnd);
             if (string.IsNullOrWhiteSpace(prodText) || prodText.IndexOf('\t') < 0)
             {
-                Thread.Sleep(280);
-                ClickPoint(billClickX, billClickY);
+                Thread.Sleep(180);
+                ActivateGridByHwnd(billHwnd, cachedBillListGridHwnd);
                 if (res.bills.Count > 1)
                 {
-                    Thread.Sleep(50);
+                    Thread.Sleep(25);
                     SendCtrlKey(VK_HOME);
-                    Thread.Sleep(35);
+                    Thread.Sleep(20);
                     for (int k = 0; k < targetIdx; k++)
                     {
                         SendSingleKey(VK_DOWN);
-                        Thread.Sleep(30);
+                        Thread.Sleep(25);
                     }
                 }
-                Thread.Sleep(150);
-                prodText = CopyGridAtPoint(prodClickX, prodClickY);
+                Thread.Sleep(100);
+                prodText = CopyGridByHwnd(billHwnd, cachedBillProdGridHwnd);
             }
 
             // 5) คัดลอกตารางรายละเอียดการชำระเงินด้านล่างขวา (Create Time)
-            string payText = CopyGridAtPoint(payClickX, payClickY);
+            string payText = cachedBillPayGridHwnd != IntPtr.Zero ? CopyGridByHwnd(billHwnd, cachedBillPayGridHwnd) : "";
 
             if (string.IsNullOrWhiteSpace(prodText))
             {
@@ -910,6 +1432,14 @@ public static class ITecNative
             if (prevClip != null)
             {
                 try { Clipboard.SetText(prevClip); } catch { }
+            }
+            if (wasIconic && IsWindow(billHwnd))
+            {
+                ShowWindow(billHwnd, SW_MINIMIZE);
+            }
+            if (restorePrevWindow && prevFg != IntPtr.Zero && prevFg != billHwnd && IsWindow(prevFg))
+            {
+                ForceForegroundWindow(prevFg);
             }
         }
     }
@@ -1152,7 +1682,7 @@ $runClipboardBill = {
             try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F9)', $script:latestAutoBill.error, [System.Windows.Forms.ToolTipIcon]::Info) } catch {}
             return
         }
-        $billRes = [ITecNative]::FetchSellBill($clean, 0, $false)
+        $billRes = [ITecNative]::FetchSellBill($clean, 0, $false, '', $true)
         $script:autoBillSeq++
         $script:latestAutoBill = @{
             seq = $script:autoBillSeq
@@ -1165,7 +1695,11 @@ $runClipboardBill = {
             selectedBillIndex = $billRes.selectedBillIndex
             bills = $billRes.bills
         }
-        if (-not $billRes.ok -and $billRes.error) {
+        if ($billRes.ok) {
+            if (-not [ITecNative]::FocusICheckWindow()) {
+                Start-Process $bridgeUrl
+            }
+        } elseif ($billRes.error) {
             try { $trayIcon.ShowBalloonTip(2500, 'One Click iTec (F9)', $billRes.error, [System.Windows.Forms.ToolTipIcon]::Warning) } catch {}
         }
     } finally {
