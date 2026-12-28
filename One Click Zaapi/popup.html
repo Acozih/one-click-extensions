@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>One Click Zaapi</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      width: 310px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 13px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #4f46e5;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .version-badge {
+      background: #e0e7ff;
+      color: #4338ca;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    }
+    .card-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #64748b;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 0;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .toggle-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .toggle-label strong { display: block; font-size: 12.5px; color: #0f172a; }
+    .toggle-label span { font-size: 11px; color: #64748b; }
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 38px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: #cbd5e1;
+      border-radius: 999px;
+      transition: 0.18s;
+    }
+    .slider:before {
+      content: "";
+      position: absolute;
+      height: 16px;
+      width: 16px;
+      left: 3px;
+      bottom: 3px;
+      background: #ffffff;
+      border-radius: 50%;
+      transition: 0.18s;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    }
+    .switch input:checked + .slider { background: #4f46e5; }
+    .switch input:checked + .slider:before { transform: translateX(16px); }
+    .btn-primary {
+      width: 100%;
+      background: #4f46e5;
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-primary:hover { background: #4338ca; }
+    .hint {
+      font-size: 11px;
+      color: #64748b;
+      text-align: center;
+      margin-top: 8px;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">One Click Zaapi</div>
+    <span id="versionBadge" class="version-badge">v1.0.5</span>
+  </div>
+
+  <div class="card">
+    <div class="card-title">ตั้งค่าปุ่มบนหน้าแชท Zaapi</div>
+    <div class="toggle-row">
+      <div class="toggle-label">
+        <strong>ปุ่มวางลง Admeta</strong>
+        <span>แสดงปุ่มวางลง Admeta + เมนู 7 โหมด</span>
+      </div>
+      <label class="switch">
+        <input id="optEnableAdmetaPasteBtn" type="checkbox" checked>
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div class="toggle-row">
+      <div class="toggle-label">
+        <strong>ปุ่มฟอร์มจัดส่ง / VAT</strong>
+        <span>เรียงข้อมูล + ฐานข้อมูล 7,436 ตำบล + รับหน้าร้าน</span>
+      </div>
+      <label class="switch">
+        <input id="optEnableShippingForm" type="checkbox" checked>
+        <span class="slider"></span>
+      </label>
+    </div>
+    <div class="toggle-row">
+      <div class="toggle-label">
+        <strong>1-Click Hover Pill</strong>
+        <span>ปุ่มลอย +จัดส่ง / +ใบกำกับภาษี / คัดลอกสรุป บนแชท</span>
+      </div>
+      <label class="switch">
+        <input id="optEnableBubbleHoverPill" type="checkbox" checked>
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+
+  <button id="btnOpenAdmeta" class="btn-primary" type="button">↗ เปิดหน้า Admeta (SpecBuddy v2)</button>
+  <div class="hint">เชื่อมข้อมูลจากฟอร์มจัดส่ง/VAT ส่งวางลง Admeta พร้อมตรวจสอบรายช่องอัตโนมัติ</div>
+
+  <script src="shared/utils.js"></script>
+  <script src="popup.js"></script>
+  <script src="update_checker.js"></script>
+</body>
+</html>

@@ -116,6 +116,12 @@ function createBaseEnv(options = {}) {
     const code = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     eval(code);
   }
+  // Load moved Zaapi Form Drawer + Thai Address DB from sibling One Click Zaapi for full regression coverage
+  const ZAAPI_ROOT = path.resolve(ROOT, '..', 'One Click Zaapi');
+  for (const rel of ['shared/thai_address_db.js', 'platforms/zaapi_form_drawer.js']) {
+    const fp = path.join(ZAAPI_ROOT, rel);
+    if (fs.existsSync(fp)) eval(fs.readFileSync(fp, 'utf8'));
+  }
 
   return { IHC: window.IHC_EXT, storageData, manifest };
 }
@@ -139,19 +145,17 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.19.3, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.23.1, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
       'shared/utils.js',
-      'shared/thai_address_db.js',
       'shared/ui_bar.js',
       'form/ihc_filler.js',
       'platforms/zaapi.js',
-      'platforms/zaapi_form_drawer.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.19.3');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.23.1');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -3401,6 +3405,170 @@ VAT
     assert.strictEqual(IHC.zaapiFormDrawer.validateFormState(p).length, 0);
     const out = IHC.zaapiFormDrawer.formatShippingVatText(p);
     assert.ok(out.includes('รับสินค้าหน้าร้าน: สาขาเชียงใหม่'), `Got output:\n${out}`);
+  });
+
+  // 73. v3.20.0 Admeta VAT extraction (Zaapi + Clipboard), branch normalization, phone/name fallback & tax ID checksum
+  await runTest('73. v3.20.0 Admeta VAT extraction, branchCode normalization, fallback phone/name & Tax ID checksum', () => {
+    const { IHC } = createBaseEnv({
+      hostname: 'admeta.me',
+      href: 'https://admeta.me/admin/spec-builder-v2'
+    });
+    const admetaCode = fs.readFileSync(path.join(ROOT, 'targets', 'admeta.js'), 'utf8');
+    eval(admetaCode);
+
+    // 1) Zaapi extractCustomerInfoForAdmeta includes VAT + formattedText carries ใบกำกับภาษี:
+    const fullMsg = `ลูกค้า: สมชาย ใจดี 0812345678
+ที่อยู่: 99/1 หมู่ 2 ต.บางพลีใหญ่ อ.บางพลี จ.สมุทรปราการ 10540
+ใบกำกับภาษี:
+บริษัท ธนานนท์เอสเตท จำกัด (สาขาที่ 2)
+เลขประจำตัวผู้เสียภาษี: 0115550007125
+ที่อยู่: 371/6-7 หมู่ 8 ถนน พุทธรักษา ต.ท้ายบ้านใหม่ อ.เมืองสมุทรปราการ จ.สมุทรปราการ 10280
+อีเมล: acc@thananon.co.th`;
+
+    const zaapiInfo = IHC.zaapi.extractCustomerInfoForAdmeta(fullMsg);
+    assert.ok(zaapiInfo && zaapiInfo.vat && zaapiInfo.vat.hasVat, 'Should extract vat object for Admeta');
+    assert.strictEqual(zaapiInfo.vat.isJuristic, true);
+    assert.strictEqual(zaapiInfo.vat.taxId, '0115550007125');
+    assert.strictEqual(zaapiInfo.vat.branchCode, '00002');
+    assert.strictEqual(zaapiInfo.vat.phone, '0812345678', 'Should fall back to customer shipping phone');
+    assert.strictEqual(zaapiInfo.vat.email, 'acc@thananon.co.th');
+    assert.ok(zaapiInfo.formattedText.includes('ใบกำกับภาษี:'), 'formattedText should include VAT block');
+
+    // 2) Admeta parseCustomerClipboardText parses both customer + VAT cleanly
+    const clipParsed = IHC.admeta.parseCustomerClipboardText(zaapiInfo.formattedText);
+    assert.strictEqual(clipParsed.name, 'สมชาย ใจดี');
+    assert.strictEqual(clipParsed.phone, '0812345678');
+    assert.ok(clipParsed.vat && clipParsed.vat.hasVat);
+    assert.strictEqual(clipParsed.vat.isJuristic, true);
+    assert.strictEqual(clipParsed.vat.taxId, '0115550007125');
+    assert.strictEqual(clipParsed.vat.branchCode, '00002');
+    assert.strictEqual(clipParsed.vat.email, 'acc@thananon.co.th');
+    assert.strictEqual(clipParsed.vat.postalCode, '10280');
+
+    // 3) Individual VAT with only 13-digit Tax ID + email falls back to customer name & phone
+    const minimalVatMsg = `ลูกค้า: กิตติพงษ์ รักดี 0891112222
+ที่อยู่: 12/3 ต.สุเทพ อ.เมืองเชียงใหม่ จ.เชียงใหม่ 50200
+ใบกำกับภาษี:
+บุคคลธรรมดา
+เลขผู้เสียภาษี: 3309901800007
+อีเมล: kitti@example.com`;
+    const minParsed = IHC.admeta.parseCustomerClipboardText(minimalVatMsg);
+    assert.ok(minParsed.vat && minParsed.vat.hasVat);
+    assert.strictEqual(minParsed.vat.isJuristic, false);
+    assert.strictEqual(minParsed.vat.taxId, '3309901800007');
+    assert.strictEqual(minParsed.vat.name, 'กิตติพงษ์ รักดี');
+    assert.strictEqual(minParsed.vat.phone, '0891112222');
+    assert.strictEqual(minParsed.vat.email, 'kitti@example.com');
+
+    // 4) Helpers: normalizeVatBranchCode & isValidThaiTaxId13
+    assert.strictEqual(IHC.admeta.normalizeVatBranchCode('สำนักงานใหญ่'), '00000');
+    assert.strictEqual(IHC.admeta.normalizeVatBranchCode('สาขา 3'), '00003');
+    assert.strictEqual(IHC.admeta.isValidThaiTaxId13('0115550007125'), true);
+    assert.strictEqual(IHC.admeta.isValidThaiTaxId13('0115550007129'), false);
+    assert.strictEqual(IHC.admeta.isValidThaiTaxId13('12345'), false);
+  });
+
+  // 74. v3.21.0 Admeta Split Button renders popover with 6 actions & copyCustomerInfoForAdmeta forwards mode
+  await runTest('74. v3.21.0 Admeta Split Button renders 6-action menu and forwards mode cleanly', async () => {
+    const { IHC } = createBaseEnv();
+    const sentMessages = [];
+    global.chrome.runtime = global.chrome.runtime || {};
+    global.chrome.runtime.sendMessage = (msg, cb) => {
+      sentMessages.push(msg);
+      if (typeof cb === 'function') cb({ ok: true, vatFilled: msg.mode === 'vat_only', vatRdFound: false });
+    };
+
+    const clickedActions = [];
+    const bar = IHC.uiBar.renderOrderBar({
+      containerId: 'chat-order-helper-box',
+      parsedOrders: [],
+      customerEntry: { info: { name: 'สมชาย', phone: '0812345678', formattedText: 'ลูกค้า: สมชาย 0812345678' } },
+      onCopyCustomer: async () => clickedActions.push('default'),
+      onAdmetaAction: async (act) => clickedActions.push(act)
+    });
+
+    const html = bar.children[1].innerHTML;
+    assert.ok(html.includes('btn-admeta-menu-toggle'), 'Split button caret should render');
+    assert.ok(html.includes('admeta-actions-dropdown'), 'Admeta actions popover menu should render');
+    for (const act of ['all', 'customer_only', 'vat_only', 'pick_chat', 'pickup', 'open_admeta']) {
+      assert.ok(html.includes(`data-action="${act}"`), `Menu should contain action ${act}`);
+    }
+
+    // Verify copyCustomerInfoForAdmeta passes mode & rejects vat_only without VAT
+    const noVatRes = await IHC.uiBar.copyCustomerInfoForAdmeta({ name: 'สมชาย', formattedText: 'ลูกค้า: สมชาย' }, { mode: 'vat_only' });
+    assert.strictEqual(noVatRes, false);
+
+    const vatRes = await IHC.uiBar.copyCustomerInfoForAdmeta({
+      name: 'สมชาย',
+      formattedText: 'ลูกค้า: สมชาย',
+      vat: { hasVat: true, taxId: '0115550007125', name: 'บริษัท ทดสอบ จำกัด' }
+    }, { mode: 'vat_only' });
+    assert.strictEqual(vatRes, true);
+    assert.strictEqual(sentMessages[sentMessages.length - 1].mode, 'vat_only');
+
+    const pickupRes = await IHC.uiBar.copyCustomerInfoForAdmeta({
+      name: 'สมชาย',
+      formattedText: 'ลูกค้า: สมชาย'
+    }, { mode: 'pickup' });
+    assert.strictEqual(pickupRes, true);
+    assert.strictEqual(sentMessages[sentMessages.length - 1].mode, 'pickup');
+  });
+
+  // 75. v3.22.0 Unified Form Drawer <-> Admeta payload pipeline & form draft indicator
+  await runTest('75. v3.22.0 Unified Form Drawer <-> Admeta payload pipeline, pickup mode, and draft badge', () => {
+    const { IHC } = createBaseEnv();
+    const formState = {
+      firstName: 'สมศักดิ์',
+      lastName: 'รุ่งเรือง',
+      phone: '0891234567',
+      address: '99/1 ม.2 ต.บางพลีใหญ่ อ.บางพลี จ.สมุทรปราการ 10540',
+      deliveryMode: 'shipping',
+      shirtSize: 'XL',
+      hasVat: true,
+      vatType: 'juristic',
+      vatCompanyName: 'บริษัท รุ่งเรือง เทค จำกัด',
+      vatBranch: 'สาขาที่ 00001',
+      vatTaxId: '0115550007125',
+      vatAddress: '371/6-7 ม.8 ต.ท้ายบ้านใหม่ อ.เมืองสมุทรปราการ จ.สมุทรปราการ 10280',
+      vatPhone: '',
+      vatEmail: 'vat@rungruang.co.th'
+    };
+
+    const payload = IHC.zaapiFormDrawer.buildAdmetaPayloadFromFormState(formState, 'form');
+    assert.ok(payload, 'Should build Admeta payload from Form Drawer state');
+    assert.strictEqual(payload.source, 'form');
+    assert.strictEqual(payload.name, 'สมศักดิ์ รุ่งเรือง');
+    assert.strictEqual(payload.phone, '0891234567');
+    assert.strictEqual(payload.postalCode, '10540');
+    assert.strictEqual(payload.shirtSize, 'XL');
+    assert.strictEqual(payload.deliveryMode, 'shipping');
+    assert.ok(payload.vat && payload.vat.hasVat);
+    assert.strictEqual(payload.vat.branchCode, '00001');
+    assert.strictEqual(payload.vat.phone, '0891234567', 'VAT phone should fall back to shipping phone');
+    assert.strictEqual(payload.vat.email, 'vat@rungruang.co.th');
+
+    // Pickup state sets deliveryMode = 'pickup' and clears shipping address
+    const pickupPayload = IHC.zaapiFormDrawer.buildAdmetaPayloadFromFormState({
+      ...formState,
+      deliveryMode: 'pickup',
+      pickupBranch: 'รังสิต',
+      hasVat: false
+    }, 'form');
+    assert.strictEqual(pickupPayload.deliveryMode, 'pickup');
+    assert.strictEqual(pickupPayload.address, '');
+    assert.strictEqual(pickupPayload.postalCode, '');
+
+    // UI bar shows form draft badge & open_form menu action when hasFormDraft=true
+    const bar = IHC.uiBar.renderOrderBar({
+      containerId: 'chat-order-helper-box',
+      parsedOrders: [],
+      hasFormDraft: true,
+      onCopyCustomer: async () => {},
+      onAdmetaAction: async () => {}
+    });
+    const html = bar.children[1].innerHTML;
+    assert.ok(html.includes('ใช้ข้อมูลจากฟอร์ม ✓'), 'Popover header should show form draft active status');
+    assert.ok(html.includes('data-action="open_form"'), 'Popover should include open_form action');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

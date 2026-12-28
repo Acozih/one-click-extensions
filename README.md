@@ -8,11 +8,12 @@
 
 | โฟลเดอร์ | เวอร์ชัน | เว็บไซต์ที่รองรับ | ความสามารถหลัก |
 | --- | :---: | --- | --- |
-| `One Click ALL` | `v3.3.6` | Shopee / Lazada / TikTok Seller, Admeta, IU System | คัดลอกออเดอร์ ใบกำกับภาษี และดึงสเปคอัปเกรดจาก Admeta ไปวางลงระบบ IU อัตโนมัติ |
-| `One Click Admeta` | `v1.1.2` | Admeta, iHAVECPU | คัดลอกสรุปราคา Shopee/Lazada/TikTok, คัดลอกรายการปรับแต่ง และส่งสเปคไปคำนวณราคาแพลตฟอร์มอัตโนมัติ |
-| `One Click ERP` | `v3.19.3` | แชทลูกค้า (เช่น Zaapi), Admeta, ระบบ ERP / IU | คัดลอกข้อมูลลูกค้าจากหน้าแชท ดึงสเปค SB + ยอดเงิน/ข้อมูลลูกค้าจาก Admeta, ฟอร์มจัดส่ง/VAT (Apple Liquid Depth Glass + Dynamic Island + Zero-Click Auto-Pull + 7,436 ตำบล) |
-| `One Click Seller` | `v1.7.3` | แชท TikTok / Shopee / Lazada Seller, Admeta, Zaapi | แสดงชื่อสินค้าเต็มในการ์ดแชทให้คัดลอกง่าย ค้นหา/เปิด Admeta อัตโนมัติ คัดลอกสเปค และเลือกเคส |
-| `One Click VAT SHP` | `v1.2.2` | Shopee Seller, Facebook Messenger | ส่งข้อมูลใบกำกับภาษี Shopee เข้าแชทกลุ่ม Admin x บัญชี และส่งข้อความแจ้งลูกค้าในแชท Shopee อัตโนมัติ |
+| `One Click ALL` | `v3.3.7` | Shopee / Lazada / TikTok Seller, Admeta, IU System | คัดลอกออเดอร์ ใบกำกับภาษี และดึงสเปคอัปเกรดจาก Admeta ไปวางลงระบบ IU อัตโนมัติ |
+| `One Click Admeta` | `v1.1.3` | Admeta, iHAVECPU | คัดลอกสรุปราคา Shopee/Lazada/TikTok, คัดลอกรายการปรับแต่ง และส่งสเปคไปคำนวณราคาแพลตฟอร์มอัตโนมัติ |
+| `One Click ERP` | `v3.23.1` | แชทลูกค้า (เช่น Zaapi), Admeta, ระบบ ERP / IU | คัดลอกออเดอร์จากแชท ดึงสเปค SB + ยอดเงินจาก Admeta และกรอกบิลลงระบบ IU / ERP อัตโนมัติ (คลีน เฉพาะปุ่ม `⚡ 1Click`) |
+| `One Click Zaapi` | `v1.0.5` | แชทลูกค้า Zaapi, Admeta | ฟอร์มจัดส่ง/VAT (7,436 ตำบล + รับหน้าร้าน 22 สาขา), 1-Click Hover Pill, ปุ่ม `วางลง Admeta` (เมนู 3 โหมด + แจ้งเตือนรายช่อง) และแจ้งเตือนอัปเดตอัตโนมัติ |
+| `One Click Seller` | `v1.7.4` | แชท TikTok / Shopee / Lazada Seller, Admeta, Zaapi | แสดงชื่อสินค้าเต็มในการ์ดแชทให้คัดลอกง่าย ค้นหา/เปิด Admeta อัตโนมัติ คัดลอกสเปค และเลือกเคส |
+| `One Click VAT SHP` | `v1.2.3` | Shopee Seller, Facebook Messenger | ส่งข้อมูลใบกำกับภาษี Shopee เข้าแชทกลุ่ม Admin x บัญชี และส่งข้อความแจ้งลูกค้าในแชท Shopee อัตโนมัติ |
 | `One Click iTec` | `v1.7.0` | โปรแกรม iTec + เว็บ iCheck (`127.0.0.1:18999`) | ดึงบิลขายแบบ Zero-Mouse (F9 / F12) และเช็กสต็อก-ราคา 26 สาขา (F10 / Ctrl+Shift+F) จาก iTec เข้าหน้า iCheck อัตโนมัติ |
 
 ### แนะนำการเลือกติดตั้งตามหน้าที่งาน

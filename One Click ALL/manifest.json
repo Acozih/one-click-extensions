@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "One Click ALL",
-  "version": "3.3.6",
+  "version": "3.3.7",
   "description": "One-click Copy & Auto-Paste order details, tax invoice, and Admeta SpecBuddy upgrades from Shopee, Lazada, and TikTok Seller Center to IU System",
   "icons": {
     "16": "icons/icon16.png",
@@ -85,6 +85,20 @@
         "shared/common.js",
         "targets/iu-system.js"
       ]
+    },
+    {
+      "matches": [
+        "https://seller.shopee.co.th/*",
+        "https://sellercenter.lazada.co.th/*",
+        "https://seller-th.tiktok.com/*",
+        "https://admeta.me/*",
+        "http://203.154.70.194/*",
+        "https://203.154.70.194/*"
+      ],
+      "js": [
+        "content_update_toast.js"
+      ],
+      "run_at": "document_idle"
     }
   ]
 }

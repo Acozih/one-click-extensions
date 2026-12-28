@@ -623,8 +623,18 @@
     }
   }
 
-  async function copyCustomerInfoForAdmeta(info) {
-    if (!info || !info.formattedText) {
+  async function copyCustomerInfoForAdmeta(info, options = {}) {
+    const mode = String(options?.mode || 'all');
+    if (mode === 'vat_only') {
+      if (!info || !info.vat?.hasVat) {
+        setStatusMessage(
+          '<span style="color:#d97706; font-weight:bold;">ไม่พบข้อมูลใบกำกับภาษี (VAT) ในแชทนี้</span>',
+          'ไม่พบข้อมูลใบกำกับภาษี (VAT) ในแชทนี้'
+        );
+        scheduleStatusReset(3500);
+        return false;
+      }
+    } else if (!info || !info.formattedText) {
       setStatusMessage(
         '<span style="color:#d32f2f; font-weight:bold;">ไม่พบข้อมูลลูกค้า/ที่อยู่ในแชทนี้</span>',
         'ไม่พบข้อมูลลูกค้า/ที่อยู่ในแชทนี้'
@@ -633,16 +643,16 @@
       return false;
     }
 
-    const text = info.formattedText;
+    const text = info.formattedText || '';
     let copied = false;
     try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      if (text && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         await navigator.clipboard.writeText(text);
         copied = true;
       }
     } catch (_) {}
 
-    if (!copied) {
+    if (!copied && text) {
       try {
         const ta = document.createElement('textarea');
         ta.value = text;
@@ -666,17 +676,25 @@
       }
     } catch (_) {}
 
-    const label = normalizeThai(info.name || info.phone || 'ข้อมูลลูกค้า');
+    const label = normalizeThai(
+      (mode === 'vat_only' ? (info.vat?.name || info.vat?.taxId) : null) ||
+      info.name || info.phone || 'ข้อมูลลูกค้า'
+    );
+    const modeActionLabel = mode === 'customer_only'
+      ? 'เฉพาะลูกค้า'
+      : (mode === 'vat_only'
+        ? 'เฉพาะ VAT'
+        : (mode === 'pickup' ? 'แบบรับที่สาขา' : ''));
 
     if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
       setStatusMessage(
-        `<span style="color:#0277bd; font-weight:bold;">กำลังส่งวางลง Admeta: ${escapeHtml(label)}...</span>`,
+        `<span style="color:#0277bd; font-weight:bold;">กำลังส่งวาง${modeActionLabel ? ` (${escapeHtml(modeActionLabel)})` : ''} ลง Admeta: ${escapeHtml(label)}...</span>`,
         `กำลังส่งวางลง Admeta: ${label}`
       );
       try {
         const resp = await new Promise((resolve) => {
           chrome.runtime.sendMessage(
-            { type: 'ERP_PASTE_CUSTOMER_TO_OPEN_ADMETA', customer: info },
+            { type: 'ERP_PASTE_CUSTOMER_TO_OPEN_ADMETA', customer: info, mode },
             (r) => {
               if (chrome.runtime?.lastError) {
                 resolve({ ok: false, error: chrome.runtime.lastError.message });
@@ -688,12 +706,25 @@
         });
 
         if (resp && resp.ok) {
-          const msg = resp.postalMatched === false
-            ? `วางลง Admeta แล้ว (เช็กตำบล/ปณ.): ${label}`
-            : `วางลง Admeta แล้ว: ${label}`;
-          const color = resp.postalMatched === false ? '#d97706' : '#047857';
+          const vatTag = mode === 'vat_only'
+            ? (resp.vatRdFound ? ' เฉพาะ VAT (ดึงจากสรรพากร)' : ' เฉพาะ VAT')
+            : (mode === 'pickup'
+              ? (resp.vatFilled ? ' รับที่สาขา + VAT' : ' รับที่สาขา')
+              : (resp.vatFilled
+                ? (resp.vatRdFound ? ' + VAT (ดึงจากสรรพากร)' : ' + VAT')
+                : (mode === 'customer_only' ? ' (เฉพาะลูกค้า)' : '')));
+          const allIssues = [
+            ...(Array.isArray(resp.issues) ? resp.issues : []),
+            ...(Array.isArray(resp.vatIssues) ? resp.vatIssues : [])
+          ];
+          const needCheck = allIssues.length > 0 || resp.postalMatched === false || resp.vatPostalMatched === false;
+          const issueNames = allIssues.map(i => i?.field).filter(Boolean).slice(0, 3).join(', ');
+          const msg = needCheck
+            ? `วางลง Admeta${vatTag} แล้ว (⚠ เช็ก: ${issueNames || 'ตำบล/ปณ.'}): ${label}`
+            : `วางลง Admeta${vatTag} แล้ว: ${label}`;
+          const color = needCheck ? '#d97706' : '#047857';
           setStatusMessage(`<span style="color:${color}; font-weight:bold;">${escapeHtml(msg)}</span>`, msg);
-          scheduleStatusReset(4000);
+          scheduleStatusReset(needCheck ? 5500 : 4000);
           return true;
         }
         if (resp && resp.notFound) {
@@ -723,9 +754,11 @@
     collapseStorageKey = STORAGE_KEYS.COLLAPSE_CHAT_COPY,
     parsedOrders = [],
     customerEntry = null,
+    hasFormDraft = false,
     onSingleClick = null,
     onPickOrder = null,
     onCopyCustomer = null,
+    onAdmetaAction = null,
     onOpenShippingForm = null,
     onHoverCustomer = null,
     onHoverOrder = null,
@@ -735,9 +768,9 @@
     const existingBox = document.getElementById(containerId);
 
     const custSig = customerEntry?.info
-      ? `${customerEntry.info.name || ''}:${customerEntry.info.phone || ''}:${customerEntry.info.postalCode || ''}`
+      ? `${customerEntry.info.name || ''}:${customerEntry.info.phone || ''}:${customerEntry.info.postalCode || ''}:${customerEntry.info.vat?.taxId || ''}`
       : '';
-    const btnFlags = `${typeof onCopyCustomer === 'function' ? 1 : 0}:${typeof onOpenShippingForm === 'function' ? 1 : 0}`;
+    const btnFlags = `${typeof onCopyCustomer === 'function' ? 1 : 0}:${typeof onAdmetaAction === 'function' ? 1 : 0}:${typeof onOpenShippingForm === 'function' ? 1 : 0}:D${hasFormDraft ? 1 : 0}`;
     const signature = `${EXT_VERSION}|B:${btnFlags}|C:${custSig}|` + parsedOrders
       .map(o => `${o.index}:${o.data.firstName || o.data.contactName}:${o.data.totalAmount}:${o.data.sbCode || ''}:${o.data.fingerprint || ''}`)
       .join('|');
@@ -841,12 +874,70 @@
       `;
     }
 
-    const copyCustTitle = customerEntry?.info
-      ? normalizeThai(`ส่งข้อมูลลูกค้าไปวางหน้า Admeta ที่เปิดอยู่: ${customerEntry.info.name || ''} ${customerEntry.info.phone || ''}`).trim()
-      : 'ส่งข้อมูลลูกค้าล่าสุดในแชทไปวางหน้า Admeta ที่เปิดอยู่';
-    const copyCustBtnHtml = (typeof onCopyCustomer === 'function')
-      ? `<button id="btn-copy-customer-info" type="button" title="${escapeHtml(copyCustTitle)}" style="background:#f8fafc; color:#0f172a; border:1px solid #cbd5e1; padding:4px 10px; border-radius:18px; font-weight:700; font-size:12px; cursor:pointer; line-height:1.25; opacity:${customerEntry ? '1' : '0.65'};">วางลง Admeta</button>`
+    const copyCustTitle = hasFormDraft
+      ? 'วางข้อมูลที่เรียง/ตรวจแล้วจาก "ฟอร์มจัดส่ง/VAT" ลง Admeta ทันที ✓'
+      : (customerEntry?.info
+        ? normalizeThai(`คลิกเพื่อเรียงข้อมูลและวางลูกค้า (+ VAT ถ้ามี) ลง Admeta ทันที: ${customerEntry.info.name || ''} ${customerEntry.info.phone || ''}`).trim()
+        : 'เรียงข้อมูลลูกค้าล่าสุดในแชทแล้วส่งวางหน้า Admeta ที่เปิดอยู่');
+    const hasAdmetaMenu = typeof onAdmetaAction === 'function';
+    const splitBorderColor = hasFormDraft ? '#0d9488' : '#cbd5e1';
+    const splitBgColor = hasFormDraft ? '#f0fdfa' : '#f8fafc';
+    const formDotHtml = hasFormDraft
+      ? '<span title="ใช้ข้อมูลจากฟอร์มจัดส่ง/VAT" style="display:inline-block; width:6px; height:6px; border-radius:999px; background:#0d9488; margin-right:5px; vertical-align:middle;"></span>'
       : '';
+    const copyCustBtnHtml = (typeof onCopyCustomer === 'function')
+      ? (hasAdmetaMenu
+        ? `<div class="ihc-admeta-split-wrap" style="display:inline-flex; align-items:stretch; border:1px solid ${splitBorderColor}; border-radius:18px; overflow:hidden; background:${splitBgColor}; opacity:${(customerEntry || hasFormDraft) ? '1' : '0.82'};">
+            <button id="btn-copy-customer-info" type="button" title="${escapeHtml(copyCustTitle)}" style="background:transparent; color:#0f172a; border:none; padding:4px 8px 4px 10px; font-weight:700; font-size:12px; cursor:pointer; line-height:1.25;">${formDotHtml}วางลง Admeta</button>
+            <button id="btn-admeta-menu-toggle" type="button" title="เลือกโหมดวาง Admeta เพิ่มเติม" style="background:transparent; color:#475569; border:none; border-left:1px solid ${splitBorderColor}; padding:4px 7px; font-weight:700; font-size:11px; cursor:pointer; line-height:1.25;">▾</button>
+          </div>`
+        : `<button id="btn-copy-customer-info" type="button" title="${escapeHtml(copyCustTitle)}" style="background:${splitBgColor}; color:#0f172a; border:1px solid ${splitBorderColor}; padding:4px 10px; border-radius:18px; font-weight:700; font-size:12px; cursor:pointer; line-height:1.25; opacity:${(customerEntry || hasFormDraft) ? '1' : '0.65'};">${formDotHtml}วางลง Admeta</button>`)
+      : '';
+
+    const sourceStatusBadge = hasFormDraft
+      ? '<span style="color:#0f766e; font-weight:700;">ใช้ข้อมูลจากฟอร์ม ✓</span>'
+      : (customerEntry?.info?.vat?.hasVat ? 'เรียงอัตโนมัติ + VAT ✓' : 'เรียงอัตโนมัติจากแชท');
+
+    const admetaMenuHtml = (typeof onCopyCustomer === 'function' && hasAdmetaMenu)
+      ? `<div id="admeta-actions-dropdown" style="display:none; position:absolute; top:calc(100% + 8px); left:50%; transform:translateX(-50%); width:262px; background:#ffffff; border:1px solid #cbd5e1; border-radius:14px; box-shadow:0 12px 28px rgba(15,23,42,0.18); padding:6px; z-index:1000001; text-align:left;">
+          <div style="padding:4px 8px 6px; margin-bottom:4px; border-bottom:1px solid #f1f5f9; display:flex; align-items:center; justify-content:space-between; font-size:11px; color:#64748b;">
+            <strong style="color:#0f172a;">คำสั่งวาง Admeta</strong>
+            <span>${sourceStatusBadge}</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:2px;">
+            <button type="button" class="btn-admeta-action" data-action="all" style="width:100%; display:flex; flex-direction:column; gap:1px; padding:7px 9px; border:none; border-radius:9px; background:transparent; cursor:pointer; text-align:left; font-family:inherit;">
+              <span style="font-size:12px; font-weight:700; color:#0f172a;">⚡ วางทั้งหมด (ลูกค้า + VAT)</span>
+              <span style="font-size:10.5px; color:#64748b;">${hasFormDraft ? 'ใช้ข้อมูลที่เรียงแล้วจากฟอร์มจัดส่ง/VAT' : 'เรียงข้อมูลอัตโนมัติแล้ววางจัดส่ง + VAT'}</span>
+            </button>
+            <button type="button" class="btn-admeta-action" data-action="customer_only" style="width:100%; display:flex; flex-direction:column; gap:1px; padding:7px 9px; border:none; border-radius:9px; background:transparent; cursor:pointer; text-align:left; font-family:inherit;">
+              <span style="font-size:12px; font-weight:700; color:#0f172a;">👤 วางเฉพาะข้อมูลลูกค้า</span>
+              <span style="font-size:10.5px; color:#64748b;">วางชื่อ/เบอร์/ที่อยู่/มัดจำ/เสื้อ ไม่เปิดหน้า VAT</span>
+            </button>
+            <button type="button" class="btn-admeta-action" data-action="vat_only" style="width:100%; display:flex; flex-direction:column; gap:1px; padding:7px 9px; border:none; border-radius:9px; background:transparent; cursor:pointer; text-align:left; font-family:inherit;">
+              <span style="font-size:12px; font-weight:700; color:#0f172a;">🧾 วางเฉพาะใบกำกับภาษี (VAT)</span>
+              <span style="font-size:10.5px; color:#64748b;">เปิด +ใบกำกับภาษีแล้ววางเฉพาะข้อมูล VAT</span>
+            </button>
+            <button type="button" class="btn-admeta-action" data-action="pick_chat" style="width:100%; display:flex; flex-direction:column; gap:1px; padding:7px 9px; border:none; border-radius:9px; background:transparent; cursor:pointer; text-align:left; font-family:inherit;">
+              <span style="font-size:12px; font-weight:700; color:#0f766e;">🎯 จิ้มเลือกแชท → เรียง & วาง Admeta</span>
+              <span style="font-size:10.5px; color:#64748b;">เลือกหลายบับเบิ้ลให้ระบบเรียงให้แม่นแล้ววางทีเดียว</span>
+            </button>
+            <button type="button" class="btn-admeta-action" data-action="pickup" style="width:100%; display:flex; flex-direction:column; gap:1px; padding:7px 9px; border:none; border-radius:9px; background:transparent; cursor:pointer; text-align:left; font-family:inherit;">
+              <span style="font-size:12px; font-weight:700; color:#0f172a;">🏪 วางแบบรับที่สาขา (-1,000)</span>
+              <span style="font-size:10.5px; color:#64748b;">สลับแท็บรับที่สาขา + วางชื่อ/เบอร์/มัดจำ/เสื้อ</span>
+            </button>
+            <div style="height:1px; background:#f1f5f9; margin:3px 4px;"></div>
+            <button type="button" class="btn-admeta-action" data-action="open_form" style="width:100%; display:flex; align-items:center; justify-content:space-between; padding:6px 9px; border:none; border-radius:9px; background:transparent; cursor:pointer; text-align:left; font-family:inherit;">
+              <span style="font-size:12px; font-weight:700; color:#0f766e;">✏️ เรียง/ตรวจในฟอร์มก่อนวาง</span>
+              <span style="font-size:10.5px; color:#64748b;">จัดส่ง/VAT</span>
+            </button>
+            <button type="button" class="btn-admeta-action" data-action="open_admeta" style="width:100%; display:flex; align-items:center; justify-content:space-between; padding:6px 9px; border:none; border-radius:9px; background:transparent; cursor:pointer; text-align:left; font-family:inherit;">
+              <span style="font-size:12px; font-weight:700; color:#0369a1;">↗ เปิดหน้า Admeta</span>
+              <span style="font-size:10.5px; color:#64748b;">SpecBuddy v2</span>
+            </button>
+          </div>
+        </div>`
+      : '';
+
     const shippingFormBtnHtml = (typeof onOpenShippingForm === 'function')
       ? `<button id="btn-open-shipping-form" type="button" title="เปิดฟอร์มกรอกข้อมูลจัดส่ง + ใบกำกับภาษี" style="background:#f0fdfa; color:#0f766e; border:1px solid #5eead4; padding:4px 10px; border-radius:18px; font-weight:700; font-size:12px; cursor:pointer; line-height:1.25;">ฟอร์มจัดส่ง/VAT</button>`
       : '';
@@ -859,6 +950,7 @@
       ${copyCustBtnHtml}
       ${shippingFormBtnHtml}
       ${dropdownMenuHtml}
+      ${admetaMenuHtml}
       <div id="chat-helper-status" style="display:none; position:absolute; top:calc(100% + 8px); left:50%; transform:translateX(-50%); background:#ffffff; border:1px solid #cbd5e1; border-radius:999px; padding:4px 12px; font-size:12px; font-weight:600; color:#334155; box-shadow:0 4px 12px rgba(15,23,42,0.14); max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; z-index:999999;"></div>
     `;
 
@@ -874,31 +966,92 @@
 
     const dropdownBtn = container.querySelector('#btn-toggle-orders-menu');
     const dropdownMenu = container.querySelector('#chat-orders-dropdown');
+    const admetaMenuBtn = container.querySelector('#btn-admeta-menu-toggle');
+    const admetaMenu = container.querySelector('#admeta-actions-dropdown');
+
+    const closeAdmetaMenu = () => {
+      if (admetaMenu) admetaMenu.style.display = 'none';
+      if (admetaMenuBtn) admetaMenuBtn.innerText = '▾';
+    };
+
     const closeDropdown = () => {
       if (dropdownMenu) dropdownMenu.style.display = 'none';
       if (dropdownBtn) dropdownBtn.innerText = `${parsedOrders.length} ออเดอร์ ▾`;
+      closeAdmetaMenu();
     };
 
     if (dropdownBtn && dropdownMenu) {
       dropdownBtn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
+        closeAdmetaMenu();
         const willOpen = dropdownMenu.style.display === 'none';
         dropdownMenu.style.display = willOpen ? 'block' : 'none';
         dropdownBtn.innerText = willOpen ? `${parsedOrders.length} ออเดอร์ ▴` : `${parsedOrders.length} ออเดอร์ ▾`;
       };
+    }
 
+    if (admetaMenuBtn && admetaMenu) {
+      admetaMenuBtn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (dropdownMenu) dropdownMenu.style.display = 'none';
+        if (dropdownBtn) dropdownBtn.innerText = `${parsedOrders.length} ออเดอร์ ▾`;
+        const willOpen = admetaMenu.style.display === 'none';
+        if (willOpen) {
+          const rect = container.getBoundingClientRect();
+          const openUpward = rect.top > 310;
+          admetaMenu.style.top = openUpward ? 'auto' : 'calc(100% + 8px)';
+          admetaMenu.style.bottom = openUpward ? 'calc(100% + 8px)' : 'auto';
+        }
+        admetaMenu.style.display = willOpen ? 'block' : 'none';
+        admetaMenuBtn.innerText = willOpen ? '▴' : '▾';
+      };
+
+      admetaMenuBtn.onmouseenter = () => { admetaMenuBtn.style.background = '#e2e8f0'; };
+      admetaMenuBtn.onmouseleave = () => { admetaMenuBtn.style.background = 'transparent'; };
+
+      admetaMenu.querySelectorAll('.btn-admeta-action').forEach((itemBtn) => {
+        itemBtn.onmouseenter = () => { itemBtn.style.background = '#f1f5f9'; };
+        itemBtn.onmouseleave = () => { itemBtn.style.background = 'transparent'; };
+        itemBtn.onclick = async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const action = itemBtn.dataset.action || 'all';
+          closeDropdown();
+          if (typeof onLeaveOrder === 'function') onLeaveOrder(null);
+          if (typeof onAdmetaAction === 'function') {
+            await onAdmetaAction(action);
+          }
+        };
+      });
+    }
+
+    if ((dropdownBtn && dropdownMenu) || (admetaMenuBtn && admetaMenu)) {
       const onDocClick = (ev) => {
         if (!container.isConnected) {
           document.removeEventListener('click', onDocClick);
           return;
         }
-        if (dropdownMenu.style.display !== 'none' && !container.contains(ev.target)) {
+        const ordersOpen = dropdownMenu && dropdownMenu.style.display !== 'none';
+        const admetaOpen = admetaMenu && admetaMenu.style.display !== 'none';
+        if ((ordersOpen || admetaOpen) && !container.contains(ev.target)) {
           closeDropdown();
         }
       };
+      const onDocKey = (ev) => {
+        if (!container.isConnected) {
+          document.removeEventListener('keydown', onDocKey);
+          return;
+        }
+        if (ev.key === 'Escape') closeDropdown();
+      };
       document.addEventListener('click', onDocClick);
-      container.__ihcOutsideCleanup = () => document.removeEventListener('click', onDocClick);
+      document.addEventListener('keydown', onDocKey);
+      container.__ihcOutsideCleanup = () => {
+        document.removeEventListener('click', onDocClick);
+        document.removeEventListener('keydown', onDocKey);
+      };
     }
 
     const singleBtn = container.querySelector('#btn-copy-chat-order') || document.getElementById('btn-copy-chat-order');
@@ -935,11 +1088,11 @@
         await onCopyCustomer();
       };
       copyCustBtn.onmouseenter = () => {
-        copyCustBtn.style.background = '#f1f5f9';
+        copyCustBtn.style.background = hasAdmetaMenu ? '#e2e8f0' : '#f1f5f9';
         if (typeof onHoverCustomer === 'function') onHoverCustomer();
       };
       copyCustBtn.onmouseleave = () => {
-        copyCustBtn.style.background = '#f8fafc';
+        copyCustBtn.style.background = hasAdmetaMenu ? 'transparent' : '#f8fafc';
         if (typeof onLeaveOrder === 'function') onLeaveOrder(null);
       };
     }

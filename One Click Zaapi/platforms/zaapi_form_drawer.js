@@ -281,6 +281,124 @@
     }
   }
 
+  function hasMeaningfulFormData(s) {
+    if (!s || typeof s !== 'object') return false;
+    const t = (v) => normalizeThai(v || '').trim();
+    const d = (v) => String(v || '').replace(/\D/g, '');
+    return Boolean(
+      t(s.firstName) ||
+      t(s.lastName) ||
+      d(s.phone) ||
+      t(s.address) ||
+      (s.deliveryMode === 'pickup' && t(s.pickupBranch)) ||
+      (s.hasVat && (t(s.vatTaxId) || t(s.vatCompanyName) || t(s.vatFirstName) || t(s.vatEmail) || t(s.vatAddress)))
+    );
+  }
+
+  function isDrawerOpen() {
+    return Boolean(document.getElementById(DRAWER_ID));
+  }
+
+  function hasFormDraftForCurrentChat() {
+    return isDrawerOpen() && hasMeaningfulFormData(loadDraft());
+  }
+
+  function buildAdmetaPayloadFromFormState(s, source = 'form') {
+    if (!hasMeaningfulFormData(s)) return null;
+    const t = (v) => normalizeThai(v || '').trim();
+    const d = (v) => String(v || '').replace(/\D/g, '');
+    const text = formatShippingVatText(s);
+    const fullName = [t(s.firstName), t(s.lastName)].filter(Boolean).join(' ').trim();
+    const phone = parsePhoneList(s.phone)[0] || d(s.phone);
+    const rawShipAddr = t(s.address);
+    const shipParts = (typeof IHC.extractAddressParts === 'function' && rawShipAddr)
+      ? IHC.extractAddressParts([rawShipAddr])
+      : { address: rawShipAddr, rawAddress: rawShipAddr, tambon: '', amphoe: '', province: '', postalCode: '' };
+    const shirtSize = s.shirtSize && s.shirtSize !== 'ไม่รับ' ? String(s.shirtSize).toUpperCase() : '';
+    const deliveryMode = s.deliveryMode === 'pickup' ? 'pickup' : 'shipping';
+
+    const info = {
+      name: fullName,
+      phone: String(phone || '').replace(/\D/g, ''),
+      address: deliveryMode === 'pickup' ? '' : normalizeThai(shipParts.address || '').trim(),
+      rawAddress: deliveryMode === 'pickup' ? '' : normalizeThai(shipParts.rawAddress || rawShipAddr || '').trim(),
+      tambon: deliveryMode === 'pickup' ? '' : normalizeThai(shipParts.tambon || '').trim(),
+      amphoe: deliveryMode === 'pickup' ? '' : normalizeThai(shipParts.amphoe || '').trim(),
+      province: deliveryMode === 'pickup' ? '' : normalizeThai(shipParts.province || '').trim(),
+      postalCode: deliveryMode === 'pickup' ? '' : normalizeThai(shipParts.postalCode || '').trim(),
+      deposit: '',
+      shirtSize,
+      deliveryMode,
+      pickupBranch: deliveryMode === 'pickup' ? t(s.pickupBranch) : '',
+      source,
+      formattedText: text || ''
+    };
+
+    if (s.hasVat) {
+      const vatTaxDigits = d(s.vatTaxId);
+      const isJuristic = s.vatType === 'juristic';
+      const vatName = isJuristic
+        ? t(s.vatCompanyName)
+        : [t(s.vatFirstName), t(s.vatLastName)].filter(Boolean).join(' ').trim();
+      const vatBranch = t(s.vatBranch);
+      const vatBranchCode = /สำนักงานใหญ่|สนญ\.?|head\s*office|\bhq\b/i.test(vatBranch)
+        ? '00000'
+        : ((vatBranch.match(/(?:สาขา(?:ที่)?\s*)?(\d{1,5})\b/)?.[1] || '').padStart(5, '0').replace(/^00000$/, ''));
+      const rawVatAddr = t(s.vatAddress);
+      const vatAddrParts = (typeof IHC.extractAddressParts === 'function' && rawVatAddr)
+        ? IHC.extractAddressParts([rawVatAddr])
+        : { address: rawVatAddr, rawAddress: rawVatAddr, tambon: '', amphoe: '', province: '', postalCode: '' };
+      const vatPhone = parsePhoneList(s.vatPhone)[0] || info.phone || '';
+      const vatEmail = t(s.vatEmail);
+      if (vatTaxDigits || vatName || vatEmail || rawVatAddr) {
+        info.vat = {
+          hasVat: true,
+          isJuristic,
+          taxId: vatTaxDigits,
+          name: vatName,
+          branch: vatBranch,
+          branchCode: vatBranchCode,
+          address: normalizeThai(vatAddrParts.address || '').trim(),
+          rawAddress: normalizeThai(vatAddrParts.rawAddress || rawVatAddr || '').trim(),
+          tambon: normalizeThai(vatAddrParts.tambon || '').trim(),
+          amphoe: normalizeThai(vatAddrParts.amphoe || '').trim(),
+          province: normalizeThai(vatAddrParts.province || '').trim(),
+          postalCode: normalizeThai(vatAddrParts.postalCode || '').trim(),
+          phone: String(vatPhone || '').replace(/\D/g, ''),
+          email: vatEmail
+        };
+      }
+    }
+
+    return info;
+  }
+
+  function getVerifiedAdmetaPayload({ allowAutoClean = false } = {}) {
+    // 1) ใช้ข้อมูลจากฟอร์มจัดส่ง/VAT เฉพาะตอนที่หน้าต่างฟอร์มกำลังเปิดอยู่ (ป้องกันดึง draft ค้างเก่าที่มองไม่เห็นมาวางผิดคน)
+    if (isDrawerOpen()) {
+      const draft = loadDraft();
+      if (hasMeaningfulFormData(draft)) {
+        return buildAdmetaPayloadFromFormState(draft, 'form');
+      }
+    }
+
+    // 2) โหมดเสริม (เฉพาะเมื่อระบุ allowAutoClean: true): ใช้เอนจินเรียงข้อมูลของฟอร์มรวมหลายแชท
+    if (allowAutoClean && typeof IHC.zaapi?.collectRecentCustomerBubbles === 'function') {
+      try {
+        const bubbles = IHC.zaapi.collectRecentCustomerBubbles();
+        if (Array.isArray(bubbles) && bubbles.length > 0) {
+          const combined = bubbles.join('\n\n');
+          const parsed = parseRawCustomerTextToForm(combined);
+          if (hasMeaningfulFormData(parsed)) {
+            return buildAdmetaPayloadFromFormState(parsed, 'auto_cleaned');
+          }
+        }
+      } catch (_) {}
+    }
+
+    return null;
+  }
+
   function clearDraft() {
     try {
       sessionStorage.removeItem(getDraftStorageKey());
@@ -2099,17 +2217,22 @@
           showDrawerToast('ไม่พบช่องพิมพ์ (หน้าพรีวิว) — คัดลอกลงคลิปบอร์ดให้แทนแล้ว', true);
         }
       } else if (mode === 'admeta') {
-        const info = IHC.zaapi?.extractCustomerInfoForAdmeta
-          ? IHC.zaapi.extractCustomerInfoForAdmeta(text)
-          : {
-              name: [state.firstName, state.lastName].filter(Boolean).join(' ').trim(),
-              phone: String(state.phone || '').replace(/\D/g, ''),
-              rawAddress: state.address || '',
-              shirtSize: state.shirtSize !== 'ไม่รับ' ? state.shirtSize : ''
-            };
+        const info = buildAdmetaPayloadFromFormState(state, 'form') || {
+          name: [state.firstName, state.lastName].filter(Boolean).join(' ').trim(),
+          phone: String(state.phone || '').replace(/\D/g, ''),
+          rawAddress: state.address || '',
+          shirtSize: state.shirtSize !== 'ไม่รับ' ? state.shirtSize : '',
+          deliveryMode: state.deliveryMode === 'pickup' ? 'pickup' : 'shipping',
+          source: 'form',
+          formattedText: text
+        };
+        const admetaMode = info.deliveryMode === 'pickup' ? 'pickup' : 'all';
         if (IHC.uiBar?.copyCustomerInfoForAdmeta) {
-          await IHC.uiBar.copyCustomerInfoForAdmeta(info);
-          showDrawerToast('✓ ส่งข้อมูลลูกค้าไปวางหน้า Admeta แล้ว');
+          await IHC.uiBar.copyCustomerInfoForAdmeta(info, { mode: admetaMode });
+          const modeTxt = admetaMode === 'pickup'
+            ? (info.vat?.hasVat ? 'ข้อมูลรับที่สาขา + ใบกำกับภาษี' : 'ข้อมูลรับที่สาขา')
+            : (info.vat?.hasVat ? 'ข้อมูลลูกค้า + ใบกำกับภาษี' : 'ข้อมูลลูกค้า');
+          showDrawerToast(`✓ ส่ง${modeTxt}ไปวางหน้า Admeta แล้ว`);
         } else {
           await copyToClipboard(text, drawer.ownerDocument);
           showDrawerToast('คัดลอกข้อมูลลูกค้าแล้ว');
@@ -3081,6 +3204,10 @@
     removeBubbleHoverPill,
     isHoverActionableBubbleText,
     getDraftStorageKey,
+    isDrawerOpen,
+    hasFormDraftForCurrentChat,
+    buildAdmetaPayloadFromFormState,
+    getVerifiedAdmetaPayload,
     isValidThaiTaxId13,
     hasHouseNumberInAddress,
     checkPostalCodeProvinceMatch,

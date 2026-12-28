@@ -2110,12 +2110,36 @@
     if (Number.isFinite(u) && u > 0) return u;
     const delta = Math.abs(Number(item?.priceDelta) || 0);
     if (delta <= 0) return 0;
-    const qty = Math.max(1, Number(item?.quantity) || 1);
+    const qty = Math.max(1, Number(item?.quantity ?? item?.qty) || 1);
     return qty > 1 ? Math.round((delta / qty) * 100) / 100 : delta;
   }
 
-  // เก็บรายการสต็อก 0 (หมด) / 1 (ใกล้หมด) ระหว่างการกรอกฟอร์มในรอบปัจจุบัน
+  // เก็บรายการสต็อก 0 (หมด) / 1 (ใกล้หมด) และรายการที่เพิ่มจำนวนไม่สำเร็จระหว่างการกรอกฟอร์มในรอบปัจจุบัน
   let activeStockAlerts = [];
+  let activeQtyAlerts = [];
+
+  function recordQtyAlert(category, name, targetQty, rowEl = null, labelEl = null) {
+    const qty = Number(targetQty);
+    if (!Number.isFinite(qty) || qty <= 1) return;
+    const shortCat = inferShortCategoryTag(category, name);
+    const cleanName = String(name || '').replace(/\s+/g, ' ').trim();
+    const key = `${shortCat}|${normalizeSpecText(cleanName)}|${qty}`;
+    const existing = activeQtyAlerts.find(a => a.key === key);
+    if (existing) {
+      if (rowEl && !existing.rowEl) existing.rowEl = rowEl;
+      if (labelEl && !existing.labelEl) existing.labelEl = labelEl;
+      return;
+    }
+    activeQtyAlerts.push({
+      key,
+      category: shortCat,
+      rawCategory: String(category || '').toUpperCase(),
+      name: cleanName,
+      targetQty: qty,
+      rowEl: rowEl || null,
+      labelEl: labelEl || null
+    });
+  }
 
   function inferShortCategoryTag(category, itemName) {
     const raw = String(category || '').trim().toUpperCase();
@@ -2387,9 +2411,11 @@
 
     let lastWritableInput = null;
     let sawZeroStockOnly = false;
+    let firstZeroStockQuery = null;
+    const searchQueue = queries.map(q => ({ query: q, allowZeroStock: false }));
 
-    for (let qIdx = 0; qIdx < queries.length; qIdx++) {
-      const query = queries[qIdx];
+    for (let qIdx = 0; qIdx < searchQueue.length; qIdx++) {
+      const { query, allowZeroStock } = searchQueue[qIdx];
       const beforeInputs = new Set(
         Array.from(document.querySelectorAll('input:not([type="hidden"]), textarea')).filter(
           el => isWritableInput(el) && isVisibleRect(el.getBoundingClientRect())
@@ -2548,22 +2574,22 @@
           const bestRawScore = scoreOption(best) + (detectedStock === 0 ? 2000 : (detectedStock !== null && detectedStock > 0 ? -2000 : 0));
 
           // ถ้าคำค้นปัจจุบันเจอแต่สินค้าหมด (สต็อก 0) และยังมีคำค้นสำรองเหลืออยู่ ให้ลองคำค้นถัดไปก่อน (เช่น ตัด (2Y) ออก)
-          if (detectedStock === 0 && qIdx < queries.length - 1) {
+          // แต่จำคำค้นนี้ไว้ใน firstZeroStockQuery เพื่อย้อนกลับมากดเลือกถ้าคำค้นสำรองไม่มีตัวที่มีสต็อกเลย
+          if (detectedStock === 0 && !allowZeroStock && qIdx < searchQueue.length - 1) {
             sawZeroStockOnly = true;
+            if (!firstZeroStockQuery) firstZeroStockQuery = query;
             if (attempt >= 2) break;
             continue;
           }
 
           // อย่างน้อยต้องตรง token สำคัญสัก 2 ตัว (หรือตรง barcode/exact)
           if (bestRawScore >= 24) {
+            const clickTarget = best.closest?.('[role="option"], li, [class*="option"], [class*="item"], button') || best;
+            const targetToClick = (clickTarget !== inputEl && !clickTarget.contains?.(inputEl)) ? clickTarget : best;
             if (detectedStock === 0) {
               sawZeroStockOnly = true;
               recordStockAlert(best.innerText || cleanFullName, 0, 'dropdown');
-              break;
-            }
-            const clickTarget = best.closest?.('[role="option"], li, [class*="option"], [class*="item"], button') || best;
-            const targetToClick = (clickTarget !== inputEl && !clickTarget.contains?.(inputEl)) ? clickTarget : best;
-            if (detectedStock === 1) {
+            } else if (detectedStock === 1) {
               recordStockAlert(best.innerText || cleanFullName, 1, 'dropdown');
             }
             targetToClick.scrollIntoView({ behavior: 'instant', block: 'nearest' });
@@ -2586,6 +2612,11 @@
             if (emptyResultCount >= 2) break;
           }
         }
+      }
+
+      // ถ้าลองครบทุกคำค้นปกติแล้วยังไม่เจอตัวที่มีสต็อก แต่เคยเจอตัวสต็อก 0 -> ต่อคิวให้ย้อนกลับไปกดเลือกตัวสต็อก 0 ทันที
+      if (qIdx === searchQueue.length - 1 && !allowZeroStock && firstZeroStockQuery) {
+        searchQueue.push({ query: firstZeroStockQuery, allowZeroStock: true });
       }
     }
 
@@ -2610,188 +2641,466 @@
     return false;
   }
 
-  async function setSlotQuantityStepper(slotRowEl, targetQty, upgradeBtn = null) {
+  async function setSlotQuantityStepper(slotRowEl, targetQty, upgradeBtn = null, searchEl = null) {
     const qty = Number(targetQty);
     if (!slotRowEl || !Number.isFinite(qty) || qty <= 1) return true;
 
-    const allRowButtons = Array.from(slotRowEl.querySelectorAll('button, [role="button"]')).filter(
-      b => !OC.isOwnHelperElement(b) && isVisibleRect(b.getBoundingClientRect())
-    );
-
     const isUpgradeActionBtn = (b) => {
-      const bt = normalizeSpecText(b.innerText || '');
+      const bt = normalizeSpecText(b.innerText || b.textContent || '');
       return bt.includes('อัพเกรด') || bt.includes('อัปเกรด');
     };
 
-    const refBtn = upgradeBtn || allRowButtons.find(isUpgradeActionBtn) || null;
-    const refBtnRect = refBtn ? refBtn.getBoundingClientRect() : null;
+    const getBtnSymbolText = (b) => (b.innerText || b.textContent || '').replace(/\s+/g, '').trim();
+    const isPlusSymbolBtn = (b) => {
+      if (isUpgradeActionBtn(b)) return false;
+      const t = getBtnSymbolText(b);
+      if (t === '+' || t === '＋') return true;
+      const meta = normalizeSpecText(`${b.getAttribute?.('aria-label') || ''} ${b.getAttribute?.('title') || ''}`);
+      if (meta && /^(?:increase|increment|plus|add|เพิ่ม(?:จำนวน)?)$/.test(meta)) return true;
+      return Boolean(b.querySelector?.('svg[data-icon*="plus"], svg[class*="plus"]'));
+    };
+    const isMinusSymbolBtn = (b) => {
+      if (isUpgradeActionBtn(b)) return false;
+      const t = getBtnSymbolText(b);
+      if (t === '-' || t === '−' || t === '–' || t === '—') return true;
+      const meta = normalizeSpecText(`${b.getAttribute?.('aria-label') || ''} ${b.getAttribute?.('title') || ''}`);
+      if (meta && /^(?:decrease|decrement|minus|subtract|ลด(?:จำนวน)?)$/.test(meta)) return true;
+      return Boolean(b.querySelector?.('svg[data-icon*="minus"], svg[class*="minus"]'));
+    };
+    const isBtnDisabled = (b) => Boolean(
+      !b || !b.isConnected || b.disabled || b.getAttribute?.('aria-disabled') === 'true'
+    );
 
-    let plusBtn = allRowButtons.find(b => !b.disabled && !isUpgradeActionBtn(b) && (b.innerText || '').trim() === '+') || null;
-    let minusBtn = allRowButtons.find(b => {
-      const t = (b.innerText || '').trim();
-      return t === '-' || t === '−';
-    }) || null;
+    // ป้องกันกรณี searchEl เป็น wrapper ที่คลุมทั้งแถวหรือคลุมปุ่ม -/+ จน isInsideSearchEl ตัดปุ่ม stepper ทิ้ง
+    let effectiveSearchEl = (searchEl && searchEl !== slotRowEl) ? searchEl : null;
+    if (effectiveSearchEl) {
+      const rowRect = slotRowEl.getBoundingClientRect();
+      const sRect = effectiveSearchEl.getBoundingClientRect();
+      const wrapsStepper = Array.from(effectiveSearchEl.querySelectorAll('button, [role="button"], span, div')).some(
+        el => !OC.isOwnHelperElement(el) && (isPlusSymbolBtn(el) || isMinusSymbolBtn(el))
+      );
+      if (wrapsStepper || (isVisibleRect(rowRect) && isVisibleRect(sRect) && sRect.width >= rowRect.width - 40)) {
+        const innerInp = effectiveSearchEl.querySelector?.('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])');
+        if (innerInp && isVisibleRect(innerInp.getBoundingClientRect()) && innerInp.getBoundingClientRect().width < rowRect.width - 60) {
+          effectiveSearchEl = innerInp;
+        } else {
+          effectiveSearchEl = null;
+        }
+      }
+    }
 
-    const plusRectInitial = plusBtn ? plusBtn.getBoundingClientRect() : null;
-    const minusRectInitial = minusBtn ? minusBtn.getBoundingClientRect() : null;
+    const isInsideSearchEl = (el) => Boolean(effectiveSearchEl && el && (el === effectiveSearchEl || effectiveSearchEl.contains?.(el)));
+    const isSameRowBand = (rect, refRect, tolerance = 32) => {
+      if (!rect || !refRect) return true;
+      const midA = rect.top + rect.height / 2;
+      const midB = refRect.top + refRect.height / 2;
+      return Math.abs(midA - midB) <= tolerance;
+    };
+    const isQtyValueStr = (val) => /^\d{1,2}$/.test(String(val ?? '').trim());
 
-    // กันไม่ให้หยิบช่องราคา [0] ที่อยู่ทางขวาของปุ่ม "+" ในแถวจัดสเปกเอง ([เลือก CATEGORY] [- 1 +] [0])
+    const clickStepperButton = (btn) => {
+      if (!btn || !btn.isConnected) return;
+      const r = btn.getBoundingClientRect();
+      const cx = Math.round(r.left + r.width / 2);
+      const cy = Math.round(r.top + r.height / 2);
+      const ptrDown = {
+        bubbles: true, cancelable: true, composed: true, view: window,
+        button: 0, buttons: 1, clientX: cx, clientY: cy,
+        pointerId: 1, pointerType: 'mouse', isPrimary: true
+      };
+      const mouseDown = {
+        bubbles: true, cancelable: true, composed: true, view: window,
+        detail: 1, button: 0, buttons: 1, clientX: cx, clientY: cy
+      };
+      const ptrUp = {
+        bubbles: true, cancelable: true, composed: true, view: window,
+        button: 0, buttons: 0, clientX: cx, clientY: cy,
+        pointerId: 1, pointerType: 'mouse', isPrimary: true
+      };
+      const mouseUp = {
+        bubbles: true, cancelable: true, composed: true, view: window,
+        detail: 1, button: 0, buttons: 0, clientX: cx, clientY: cy
+      };
+      try { btn.scrollIntoView({ behavior: 'instant', block: 'nearest' }); } catch (_) {}
+      try { if (typeof btn.focus === 'function') btn.focus({ preventScroll: true }); } catch (_) {}
+      btn.dispatchEvent(new PointerEvent('pointerdown', ptrDown));
+      btn.dispatchEvent(new MouseEvent('mousedown', mouseDown));
+      btn.dispatchEvent(new PointerEvent('pointerup', ptrUp));
+      btn.dispatchEvent(new MouseEvent('mouseup', mouseUp));
+      btn.dispatchEvent(new MouseEvent('click', mouseUp));
+    };
+
+    const collectRowButtons = (anchorRect, container = slotRowEl) => {
+      const rawBtns = Array.from(container.querySelectorAll('button, [role="button"]')).filter(
+        b => !OC.isOwnHelperElement(b) && !isInsideSearchEl(b) && isVisibleRect(b.getBoundingClientRect())
+      );
+
+      // รองรับกรณีปุ่ม - / + ถูกสร้างด้วย <div> / <span> / <a> โดยไม่มี role="button" (ทั้งแบบตัวอักษร, cursor:pointer และแบบหุ้ม <svg>)
+      const hasBothSymbols = rawBtns.some(isPlusSymbolBtn) && rawBtns.some(isMinusSymbolBtn);
+      if (!hasBothSymbols) {
+        const symbolNodes = Array.from(container.querySelectorAll('div, span, a')).filter(el => {
+          if (OC.isOwnHelperElement(el) || isInsideSearchEl(el) || el.closest('button, [role="button"]')) return false;
+          const r = el.getBoundingClientRect();
+          if (!isVisibleRect(r) || r.width < 14 || r.width > 64 || r.height < 14 || r.height > 56) return false;
+          if ((el.children || []).length === 0) {
+            return isPlusSymbolBtn(el) || isMinusSymbolBtn(el);
+          }
+          const hasSvg = Boolean(el.querySelector(':scope > svg') || (el.children.length <= 2 && el.querySelector('svg')));
+          if (hasSvg && (el.children || []).length <= 2) {
+            const txt = getBtnSymbolText(el);
+            if (!txt || txt === '+' || txt === '＋' || txt === '-' || txt === '−') {
+              const cs = window.getComputedStyle(el);
+              return cs.cursor === 'pointer' || Boolean(el.querySelector(':scope > svg'));
+            }
+          }
+          return false;
+        });
+        for (const node of symbolNodes) {
+          if (!rawBtns.includes(node)) rawBtns.push(node);
+        }
+      }
+
+      if (!anchorRect) return rawBtns;
+      const banded = rawBtns.filter(b => isSameRowBand(b.getBoundingClientRect(), anchorRect, 34));
+      return banded.length > 0 ? banded : rawBtns;
+    };
+
+    const searchRect = effectiveSearchEl && typeof effectiveSearchEl.getBoundingClientRect === 'function' && isVisibleRect(effectiveSearchEl.getBoundingClientRect())
+      ? effectiveSearchEl.getBoundingClientRect()
+      : null;
+
+    const initialAllBtns = collectRowButtons(null);
+    const refBtn = upgradeBtn || initialAllBtns.find(isUpgradeActionBtn) || null;
+    const refBtnRect = refBtn && isVisibleRect(refBtn.getBoundingClientRect()) ? refBtn.getBoundingClientRect() : null;
+    const rowAnchorRect = refBtnRect || searchRect || null;
+    let allRowButtons = collectRowButtons(rowAnchorRect);
+
+    // แยก plusBtnBoundary (รวมปุ่มที่ disabled ไว้ใช้กันช่องราคา) ออกจาก clickable plusBtn
+    let plusBtnBoundary =
+      allRowButtons.find(b => !isBtnDisabled(b) && isPlusSymbolBtn(b)) ||
+      allRowButtons.find(isPlusSymbolBtn) ||
+      null;
+    let minusBtn = allRowButtons.find(isMinusSymbolBtn) || null;
+
+    // Fallback: หาก slotRowEl แคบเกินไป (ไม่ครอบคลุม stepper ด้านขวา) ให้ลองสแกน parent 1 ชั้นเฉพาะปุ่มในแถวเดียวกันทางขวาของ searchRect
+    if (!plusBtnBoundary && rowAnchorRect && slotRowEl.parentElement && slotRowEl.parentElement !== document.body) {
+      const parentRect = slotRowEl.parentElement.getBoundingClientRect();
+      if (isVisibleRect(parentRect) && parentRect.height <= 240) {
+        const parentBtns = collectRowButtons(rowAnchorRect, slotRowEl.parentElement).filter(b => {
+          const br = b.getBoundingClientRect();
+          if (!isSameRowBand(br, rowAnchorRect, 28)) return false;
+          if (searchRect && br.left < searchRect.right - 12) return false;
+          return true;
+        });
+        if (parentBtns.length > 0) {
+          for (const b of parentBtns) {
+            if (!allRowButtons.includes(b)) allRowButtons.push(b);
+          }
+          plusBtnBoundary =
+            parentBtns.find(b => !isBtnDisabled(b) && isPlusSymbolBtn(b)) ||
+            parentBtns.find(isPlusSymbolBtn) ||
+            null;
+          if (!minusBtn) minusBtn = parentBtns.find(isMinusSymbolBtn) || null;
+        }
+      }
+    }
+
     const isToRightOfPlus = (rect) => {
-      const pr = plusBtn ? plusBtn.getBoundingClientRect() : plusRectInitial;
+      const pr = plusBtnBoundary && plusBtnBoundary.isConnected ? plusBtnBoundary.getBoundingClientRect() : null;
       return Boolean(pr && rect && rect.left >= pr.right - 4);
     };
     const isBetweenMinusAndPlus = (rect) => {
-      const pr = plusBtn ? plusBtn.getBoundingClientRect() : plusRectInitial;
-      const mr = minusBtn ? minusBtn.getBoundingClientRect() : minusRectInitial;
+      const pr = plusBtnBoundary && plusBtnBoundary.isConnected ? plusBtnBoundary.getBoundingClientRect() : null;
+      const mr = minusBtn && minusBtn.isConnected ? minusBtn.getBoundingClientRect() : null;
       if (!pr || !rect) return false;
-      if (Math.abs(rect.top - pr.top) > 22) return false;
-      if (rect.right > pr.left + 10) return false;
-      if (mr && rect.left < mr.right - 10) return false;
-      if (!mr && pr.left - rect.right > 100) return false;
+      if (!isSameRowBand(rect, pr, 26)) return false;
+      if (rect.right > pr.left + 12) return false;
+      if (mr && rect.left < mr.right - 12) return false;
+      if (!mr && pr.left - rect.right > 140) return false;
       return true;
     };
     const hasSmallButtonOnRight = (rect) => allRowButtons.some(b => {
       if (isUpgradeActionBtn(b)) return false;
       const br = b.getBoundingClientRect();
-      return Math.abs(br.top - rect.top) <= 18 && br.left >= rect.right - 8 && br.left <= rect.right + 44 && br.width <= 64;
+      return isSameRowBand(br, rect, 24) && br.left >= rect.right - 8 && br.left <= rect.right + 48 && br.width <= 64;
+    });
+    const hasSmallButtonOnLeft = (rect) => allRowButtons.some(b => {
+      if (isUpgradeActionBtn(b)) return false;
+      const br = b.getBoundingClientRect();
+      return isSameRowBand(br, rect, 24) && br.right <= rect.left + 8 && br.right >= rect.left - 48 && br.width <= 64;
     });
 
-    // หาตัวแสดงจำนวน (รองรับทั้ง <input> และ <span>/<div> ที่แสดงเลข "1" ใน [- 1 +])
+    // หาตัวแสดงจำนวน (รองรับทั้ง <input> และ <span>/<div>/<p>/<strong>/<b> ที่แสดงเลข "1" ใน [- 1 +])
     let stepperQtyInput = null;
     let stepperQtyDisplayEl = null;
 
-    const narrowNumInputs = Array.from(slotRowEl.querySelectorAll('input:not([type="hidden"])')).filter(inp => {
-      if (OC.isOwnHelperElement(inp)) return false;
+    const narrowNumInputs = Array.from(
+      slotRowEl.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])')
+    ).filter(inp => {
+      if (OC.isOwnHelperElement(inp) || isInsideSearchEl(inp)) return false;
       const r = inp.getBoundingClientRect();
-      if (!isVisibleRect(r) || r.width > 95) return false;
-      if (refBtnRect && Math.abs(r.top - refBtnRect.top) > 24) return false;
+      if (!isVisibleRect(r) || r.width > 140) return false;
+      if (rowAnchorRect && !isSameRowBand(r, rowAnchorRect, 34)) return false;
+      if (searchRect && r.left < searchRect.right - 12) return false;
       if (isToRightOfPlus(r)) return false;
-      return /^\d{1,2}$/.test(String(inp.value || '').trim());
+      return isQtyValueStr(inp.value);
     });
     if (narrowNumInputs.length > 0) {
       stepperQtyInput =
         narrowNumInputs.find(inp => isBetweenMinusAndPlus(inp.getBoundingClientRect())) ||
+        narrowNumInputs.find(inp => hasSmallButtonOnLeft(inp.getBoundingClientRect()) && hasSmallButtonOnRight(inp.getBoundingClientRect())) ||
         narrowNumInputs.find(inp => hasSmallButtonOnRight(inp.getBoundingClientRect())) ||
         null;
     }
 
     if (!stepperQtyInput) {
-      const narrowNumLeaves = Array.from(slotRowEl.querySelectorAll('span, div, p')).filter(el => {
-        if (OC.isOwnHelperElement(el) || el.closest('button') || (el.children || []).length > 0) return false;
+      const narrowNumLeaves = Array.from(slotRowEl.querySelectorAll('span, div, p, strong, b')).filter(el => {
+        if (OC.isOwnHelperElement(el) || isInsideSearchEl(el) || el.closest('button') || (el.children || []).length > 0) return false;
         const r = el.getBoundingClientRect();
-        if (!isVisibleRect(r) || r.width > 95) return false;
-        if (refBtnRect && Math.abs(r.top - refBtnRect.top) > 24) return false;
+        if (!isVisibleRect(r) || r.width > 140) return false;
+        if (rowAnchorRect && !isSameRowBand(r, rowAnchorRect, 34)) return false;
+        if (searchRect && r.left < searchRect.right - 12) return false;
         if (isToRightOfPlus(r)) return false;
-        return /^\d{1,2}$/.test((el.innerText || '').trim());
+        return isQtyValueStr(el.innerText || el.textContent);
       });
       if (narrowNumLeaves.length > 0) {
         stepperQtyDisplayEl =
           narrowNumLeaves.find(el => isBetweenMinusAndPlus(el.getBoundingClientRect())) ||
+          narrowNumLeaves.find(el => hasSmallButtonOnLeft(el.getBoundingClientRect()) && hasSmallButtonOnRight(el.getBoundingClientRect())) ||
           narrowNumLeaves.find(el => hasSmallButtonOnRight(el.getBoundingClientRect())) ||
           null;
       }
     }
 
     const qtyAnchorEl = stepperQtyInput || stepperQtyDisplayEl;
-    if (!plusBtn && qtyAnchorEl) {
+    if (!plusBtnBoundary && qtyAnchorEl) {
       const ir = qtyAnchorEl.getBoundingClientRect();
-      plusBtn = allRowButtons.find(b => {
-        if (b.disabled || isUpgradeActionBtn(b)) return false;
+      const rightBtns = allRowButtons.filter(b => {
+        if (isUpgradeActionBtn(b)) return false;
         const br = b.getBoundingClientRect();
-        return Math.abs(br.top - ir.top) <= 18 && br.left >= ir.right - 8 && br.left <= ir.right + 44 && br.width <= 64;
-      }) || null;
+        return isSameRowBand(br, ir, 24) && br.left >= ir.right - 8 && br.left <= ir.right + 48 && br.width <= 64;
+      });
+      if (rightBtns.length > 0) {
+        rightBtns.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+        plusBtnBoundary = rightBtns[0];
+      }
       if (!minusBtn) {
-        minusBtn = allRowButtons.find(b => {
+        const leftBtns = allRowButtons.filter(b => {
           if (isUpgradeActionBtn(b)) return false;
           const br = b.getBoundingClientRect();
-          return Math.abs(br.top - ir.top) <= 18 && br.right <= ir.left + 8 && br.right >= ir.left - 44 && br.width <= 64;
-        }) || null;
+          return isSameRowBand(br, ir, 24) && br.right <= ir.left + 8 && br.right >= ir.left - 48 && br.width <= 64;
+        });
+        if (leftBtns.length > 0) {
+          leftBtns.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
+          minusBtn = leftBtns[0];
+        }
+      }
+    }
+
+    // Fallback: หากพบปุ่ม "-" แต่ยังไม่พบปุ่ม "+" (เช่น ปุ่ม "+" เป็นไอคอน SVG) ให้หาปุ่มเล็กทางขวาในระยะ stepper
+    if (!plusBtnBoundary && minusBtn) {
+      const mr = minusBtn.getBoundingClientRect();
+      const rightOfMinus = allRowButtons.filter(b => {
+        if (b === minusBtn || isUpgradeActionBtn(b)) return false;
+        const br = b.getBoundingClientRect();
+        return isSameRowBand(br, mr, 24) && br.left >= mr.right + 16 && br.left <= mr.right + 160 && br.width <= 64;
+      });
+      if (rightOfMinus.length > 0) {
+        rightOfMinus.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+        plusBtnBoundary = rightOfMinus[0];
       }
     }
 
     // Fallback: ปุ่มขนาดเล็กที่อยู่ชิดด้านซ้ายของปุ่ม "+ อัพเกรด" บนแถวเดียวกันคือปุ่ม "+" ของ [- 1 +]
-    if (!plusBtn && refBtnRect) {
+    if (!plusBtnBoundary && refBtnRect) {
       const leftOfUpgrade = allRowButtons.filter(b => {
-        if (b === refBtn || b.disabled || isUpgradeActionBtn(b)) return false;
+        if (b === refBtn || isUpgradeActionBtn(b)) return false;
         const br = b.getBoundingClientRect();
-        return Math.abs(br.top - refBtnRect.top) <= 18 && br.right <= refBtnRect.left + 4 && br.right >= refBtnRect.left - 50 && br.width <= 64;
+        return isSameRowBand(br, refBtnRect, 24) && br.right <= refBtnRect.left + 4 && br.right >= refBtnRect.left - 50 && br.width <= 64;
       });
       if (leftOfUpgrade.length > 0) {
         leftOfUpgrade.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
-        plusBtn = leftOfUpgrade[0];
+        plusBtnBoundary = leftOfUpgrade[0];
       }
     }
 
+    // Fallback สำหรับแถว DIY / สินค้าเพิ่มเติม (ไม่มีปุ่ม "+ อัพเกรด" แต่มีคู่ปุ่มเล็ก SVG [ - ] [ 1 ] [ + ] อยู่ซ้ายของช่องราคา)
+    if (!plusBtnBoundary) {
+      const smallBtns = allRowButtons
+        .filter(b => {
+          if (isUpgradeActionBtn(b)) return false;
+          const br = b.getBoundingClientRect();
+          if (br.width > 64 || br.height > 56) return false;
+          if (searchRect && br.left < searchRect.right - 12) return false;
+          return true;
+        })
+        .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+
+      // 1) หาคู่ปุ่มเล็ก 2 ปุ่มที่ห่างกันในระยะของช่องตัวเลข (20px - 150px) บนแถวเดียวกัน -> ซ้ายคือ "-", ขวาคือ "+"
+      for (let i = 0; i < smallBtns.length - 1; i++) {
+        const a = smallBtns[i];
+        const b = smallBtns[i + 1];
+        const ar = a.getBoundingClientRect();
+        const br = b.getBoundingClientRect();
+        const gap = br.left - ar.right;
+        if (isSameRowBand(ar, br, 24) && gap >= 16 && gap <= 160) {
+          if (!minusBtn) minusBtn = a;
+          plusBtnBoundary = b;
+          break;
+        }
+      }
+
+      // 2) ถ้ายังไม่เจอคู่ ให้หาปุ่มเล็กที่อยู่ชิดด้านซ้ายของช่องราคา (เช่น ช่อง "2,290" ขวาสุดของแถว DIY)
+      if (!plusBtnBoundary && smallBtns.length > 0) {
+        const rightInputs = Array.from(
+          slotRowEl.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])')
+        ).filter(inp => {
+          if (OC.isOwnHelperElement(inp) || isInsideSearchEl(inp)) return false;
+          const ir = inp.getBoundingClientRect();
+          return isVisibleRect(ir) && ir.width >= 36 && ir.width <= 240 && (!searchRect || ir.left >= searchRect.right - 12);
+        }).sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
+
+        if (rightInputs.length > 0) {
+          const priceRect = rightInputs[0].getBoundingClientRect();
+          const leftOfPrice = smallBtns.filter(b => {
+            const br = b.getBoundingClientRect();
+            return isSameRowBand(br, priceRect, 26) && br.right <= priceRect.left + 6 && br.right >= priceRect.left - 60;
+          });
+          if (leftOfPrice.length > 0) {
+            leftOfPrice.sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
+            plusBtnBoundary = leftOfPrice[0];
+          }
+        }
+      }
+    }
+
+    let plusBtn = (plusBtnBoundary && !isBtnDisabled(plusBtnBoundary)) ? plusBtnBoundary : null;
+
     const readCurrentQty = () => {
       // 1) อ่านจากช่องจำนวนที่อยู่ติดซ้ายของปุ่ม + โดยตรง (แม่นที่สุดสำหรับ [-][ 1 ][+])
-      const prevSib = plusBtn?.previousElementSibling;
-      if (prevSib && prevSib !== minusBtn && !prevSib.contains?.(minusBtn)) {
+      const prevSib = plusBtnBoundary?.previousElementSibling;
+      if (prevSib && prevSib !== minusBtn && !prevSib.contains?.(minusBtn) && !isInsideSearchEl(prevSib)) {
         const sibInput = (prevSib.tagName === 'INPUT' ? prevSib : prevSib.querySelector?.('input:not([type="hidden"])')) || null;
-        if (sibInput && !isToRightOfPlus(sibInput.getBoundingClientRect())) {
+        if (sibInput && !isInsideSearchEl(sibInput) && !isToRightOfPlus(sibInput.getBoundingClientRect())) {
           const sr = sibInput.getBoundingClientRect();
-          if (isVisibleRect(sr) && sr.width <= 95) {
-            const n = parseInt(String(sibInput.value || '').replace(/\D/g, ''), 10);
+          if (isVisibleRect(sr) && sr.width <= 140 && isQtyValueStr(sibInput.value)) {
+            const n = parseInt(String(sibInput.value || '').trim(), 10);
             if (Number.isFinite(n)) return { value: n, inputEl: sibInput, live: true };
           }
         }
-        const sibNum = parseInt((prevSib.innerText || prevSib.textContent || '').trim(), 10);
-        if (Number.isFinite(sibNum) && sibNum >= 0 && sibNum <= 99) {
-          return { value: sibNum, inputEl: null, live: true };
+        const sibText = (prevSib.innerText || prevSib.textContent || '').trim();
+        if (isQtyValueStr(sibText)) {
+          const sibNum = parseInt(sibText, 10);
+          if (Number.isFinite(sibNum) && sibNum >= 0 && sibNum <= 99) {
+            return { value: sibNum, inputEl: null, live: true };
+          }
         }
       }
-      if (stepperQtyInput && !isToRightOfPlus(stepperQtyInput.getBoundingClientRect())) {
-        const n = parseInt(String(stepperQtyInput.value || '').replace(/\D/g, ''), 10);
+      if (stepperQtyInput && stepperQtyInput.isConnected && !isToRightOfPlus(stepperQtyInput.getBoundingClientRect()) && isQtyValueStr(stepperQtyInput.value)) {
+        const n = parseInt(String(stepperQtyInput.value || '').trim(), 10);
         if (Number.isFinite(n)) return { value: n, inputEl: stepperQtyInput, live: true };
       }
-      if (stepperQtyDisplayEl && !isToRightOfPlus(stepperQtyDisplayEl.getBoundingClientRect())) {
-        const n = parseInt((stepperQtyDisplayEl.innerText || '').trim(), 10);
-        if (Number.isFinite(n)) return { value: n, inputEl: null, live: true };
+      if (stepperQtyDisplayEl && stepperQtyDisplayEl.isConnected && !isToRightOfPlus(stepperQtyDisplayEl.getBoundingClientRect())) {
+        const txt = (stepperQtyDisplayEl.innerText || stepperQtyDisplayEl.textContent || '').trim();
+        if (isQtyValueStr(txt)) {
+          const n = parseInt(txt, 10);
+          if (Number.isFinite(n)) return { value: n, inputEl: null, live: true };
+        }
       }
-      const stepperParent = plusBtn?.parentElement || minusBtn?.parentElement || slotRowEl;
-      const qtyInput = Array.from(stepperParent.querySelectorAll('input:not([type="hidden"])')).find(inp => {
-        if (OC.isOwnHelperElement(inp)) return false;
+      const stepperParent = plusBtnBoundary?.parentElement || minusBtn?.parentElement || slotRowEl;
+      const qtyInput = Array.from(
+        stepperParent.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])')
+      ).find(inp => {
+        if (OC.isOwnHelperElement(inp) || isInsideSearchEl(inp)) return false;
         const r = inp.getBoundingClientRect();
-        if (!isVisibleRect(r) || r.width > 95 || isToRightOfPlus(r)) return false;
-        return plusBtn ? isBetweenMinusAndPlus(r) : hasSmallButtonOnRight(r);
+        if (!isVisibleRect(r) || r.width > 140 || isToRightOfPlus(r)) return false;
+        if (!isQtyValueStr(inp.value)) return false;
+        return plusBtnBoundary ? isBetweenMinusAndPlus(r) : (hasSmallButtonOnLeft(r) && hasSmallButtonOnRight(r));
       }) || null;
       if (qtyInput) {
-        const n = parseInt(String(qtyInput.value || '').replace(/\D/g, ''), 10);
+        const n = parseInt(String(qtyInput.value || '').trim(), 10);
         if (Number.isFinite(n)) return { value: n, inputEl: qtyInput, live: true };
       }
-      const leaves = Array.from(stepperParent.querySelectorAll('span, div, p')).filter(el => {
-        if (OC.isOwnHelperElement(el) || el.closest('button') || el.children.length > 0) return false;
+      const leaves = Array.from(stepperParent.querySelectorAll('span, div, p, strong, b')).filter(el => {
+        if (OC.isOwnHelperElement(el) || isInsideSearchEl(el) || el.closest('button') || el.children.length > 0) return false;
         const r = el.getBoundingClientRect();
-        if (!isVisibleRect(r) || r.width > 95 || isToRightOfPlus(r)) return false;
-        if (plusBtn && !isBetweenMinusAndPlus(r)) return false;
-        return /^\d{1,2}$/.test((el.innerText || '').trim());
+        if (!isVisibleRect(r) || r.width > 140 || isToRightOfPlus(r)) return false;
+        if (plusBtnBoundary ? !isBetweenMinusAndPlus(r) : !(hasSmallButtonOnLeft(r) && hasSmallButtonOnRight(r))) return false;
+        return isQtyValueStr(el.innerText || el.textContent);
       });
       if (leaves.length > 0) {
-        const n = parseInt((leaves[0].innerText || '').trim(), 10);
+        const n = parseInt((leaves[0].innerText || leaves[0].textContent || '').trim(), 10);
         if (Number.isFinite(n)) return { value: n, inputEl: null, live: true };
       }
-      return { value: 1, inputEl: null, live: false };
+      return { value: 1, inputEl: stepperQtyInput || null, live: false };
     };
 
-    if (plusBtn) {
-      const initial = readCurrentQty();
-      if (initial.live && initial.value >= qty) return true;
+    const initial = readCurrentQty();
+    if (initial.live && initial.value >= qty) return true;
+
+    // กรณีปุ่ม "+" เพิ่งปลดล็อกหลังเลือกสินค้าใน dropdown (React อัปเดตช้าเล็กน้อย) รอสั้นๆ 1 ครั้ง
+    if (!plusBtn && plusBtnBoundary && isBtnDisabled(plusBtnBoundary)) {
+      await delay(180);
+      if (plusBtnBoundary.isConnected && !isBtnDisabled(plusBtnBoundary)) {
+        plusBtn = plusBtnBoundary;
+      }
+    }
+
+    let clickedPlus = false;
+    let preferNativeClick = false;
+    if (plusBtn && !isBtnDisabled(plusBtn)) {
       // จำกัดจำนวนคลิกสูงสุดไม่เกิน (qty - initial.value) เพื่อไม่ให้กดเกินเด็ดขาดแม้ DOM อ่านค่าไม่ออก
       const maxClicks = Math.max(1, Math.min(20, qty - (initial.live ? initial.value : 1)));
       for (let step = 0; step < maxClicks; step++) {
         const cur = readCurrentQty();
         if (cur.live && cur.value >= qty) return true;
-        triggerRealClick(plusBtn);
-        await delay(160);
+        if (isBtnDisabled(plusBtn)) break;
+        const beforeVal = cur.live ? cur.value : null;
+        if (preferNativeClick && typeof plusBtn.click === 'function') {
+          plusBtn.click();
+        } else {
+          clickStepperButton(plusBtn);
+        }
+        clickedPlus = true;
+        await delay(180);
+        // หากคลิกด้วย synthetic MouseEvent แล้วเลขยังไม่ขยับ ลอง native .click() ซ้ำ 1 ครั้งและจำไว้ใช้ในรอบถัดไป
+        if (!preferNativeClick && beforeVal !== null && typeof plusBtn.click === 'function' && !isBtnDisabled(plusBtn)) {
+          const checkAfter = readCurrentQty();
+          if (checkAfter.live && checkAfter.value === beforeVal) {
+            preferNativeClick = true;
+            plusBtn.click();
+            await delay(160);
+          }
+        }
       }
     }
 
     const after = readCurrentQty();
-    if (after.live && after.value !== qty && after.inputEl && !after.inputEl.disabled && !after.inputEl.readOnly) {
-      setNativeInputValue(after.inputEl, String(qty), 'instant');
-      return true;
+    if (after.live && after.value === qty) return true;
+
+    // Fallback: พิมพ์ตัวเลขลงช่อง stepper input โดยตรง (เฉพาะช่องที่แก้ไขได้) แล้วตรวจสอบว่าค่าติดจริง
+    const editableInput = after.inputEl || stepperQtyInput;
+    if (editableInput && editableInput.isConnected && !editableInput.disabled && !editableInput.readOnly) {
+      setNativeInputValue(editableInput, String(qty), 'instant');
+      editableInput.dispatchEvent(new Event('blur', { bubbles: true }));
+      await delay(120);
+      const afterInput = readCurrentQty();
+      if (afterInput.live) return afterInput.value === qty;
+      return String(editableInput.value || '').trim() === String(qty);
     }
 
-    return !after.live || after.value === qty;
+    const finalOk = after.live ? after.value === qty : clickedPlus;
+    console.info('[OneClick Stepper]', {
+      targetQty: qty,
+      initial,
+      after,
+      hasPlusBtn: Boolean(plusBtn),
+      plusDisabled: Boolean(plusBtnBoundary?.disabled),
+      clickedPlus,
+      finalOk,
+      rowBtnCount: allRowButtons.length
+    });
+    return finalOk;
   }
 
   async function switchOrderFormMode(targetLabelTexts) {
@@ -3001,6 +3310,10 @@
 
     const inputSel = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea, [role="combobox"], [class*="select"]';
     const isDiyPlaceholder = (txt) => matchNorms.some(n => txt === `เลือก ${n}`);
+    const allCategoryUppers = new Set([
+      'CPU', 'MAINBOARD', 'GRAPHIC CARD', 'VGA', 'MEMORY', 'STORAGE', 'M.2', 'SSD', 'HARDDISK',
+      'POWER SUPPLY', 'CASE', 'COOLING SYSTEM', 'MONITOR', 'ACCESSORY'
+    ]);
 
     for (const lbl of labels) {
       const lr = lbl.getBoundingClientRect();
@@ -3021,7 +3334,8 @@
               const er = el.getBoundingClientRect();
               if (er.width < 150 || er.height < 24 || er.height > 72) return false;
               const txt = normalizeSpecText(el.innerText || el.textContent || '');
-              return isDiyPlaceholder(txt) || txt.startsWith('เลือก ');
+              if (isDiyPlaceholder(txt) || txt.startsWith('เลือก ')) return true;
+              return txt.length >= 4 && Math.abs(er.top - lr.top) <= 48;
             });
           }
 
@@ -3038,7 +3352,50 @@
               if (bandA !== bandB) return bandB - bandA;
               return b.getBoundingClientRect().width - a.getBoundingClientRect().width;
             });
-            return { labelEl: lbl, rowEl: cur, searchEl: candidates[0] };
+            // หากกรอบ cur คลุมแค่ label + searchEl (ยังไม่มีปุ่ม stepper หรือช่องราคาทางขวา) ให้ขยับขึ้นไปแถวเต็มโดยไม่กินหลายหมวด
+            const pickedSearch = candidates[0];
+            const pickedRect = pickedSearch.getBoundingClientRect();
+            const hasRowControls = (container) => {
+              const hasRightControlBtn = Array.from(container.querySelectorAll('button, [role="button"], span, div')).some(b => {
+                if (OC.isOwnHelperElement(b) || b === pickedSearch || pickedSearch.contains?.(b)) return false;
+                const br = b.getBoundingClientRect();
+                if (!isVisibleRect(br)) return false;
+                const bt = (b.innerText || b.textContent || '').replace(/\s+/g, '').trim();
+                const isStepperSym = bt === '+' || bt === '＋' || bt === '-' || bt === '−' || bt === '–' || bt === '—';
+                if (isStepperSym && br.width <= 64 && br.height <= 56) return true;
+                if (b.tagName === 'BUTTON' || b.getAttribute?.('role') === 'button') {
+                  return br.left >= pickedRect.right - 8;
+                }
+                return false;
+              });
+              if (hasRightControlBtn) return true;
+              return Array.from(container.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])')).some(inp => {
+                if (OC.isOwnHelperElement(inp) || inp === pickedSearch || pickedSearch.contains?.(inp) || inp.contains?.(pickedSearch)) return false;
+                const ir = inp.getBoundingClientRect();
+                return isVisibleRect(ir) && ir.left >= pickedRect.right - 8;
+              });
+            };
+            const hasOtherCategoryLabel = (container) => Array.from(container.querySelectorAll('label, div, span, p')).some(el => {
+              if (el === lbl || el.contains?.(lbl) || lbl.contains?.(el) || OC.isOwnHelperElement(el) || el.closest('button')) return false;
+              const t = stripLabelSuffix(el.innerText || el.textContent || '');
+              if (!allCategoryUppers.has(t) || matchUppers.includes(t)) return false;
+              return isVisibleRect(el.getBoundingClientRect());
+            });
+            let resolvedRow = cur;
+            if (!hasRowControls(resolvedRow)) {
+              let up = resolvedRow.parentElement;
+              for (let extra = 0; extra < 3 && up && up !== document.body; extra++) {
+                const ur = up.getBoundingClientRect();
+                if (!isVisibleRect(ur) || ur.height > 220) break;
+                if (hasOtherCategoryLabel(up)) break;
+                if (hasRowControls(up)) {
+                  resolvedRow = up;
+                  break;
+                }
+                up = up.parentElement;
+              }
+            }
+            return { labelEl: lbl, rowEl: resolvedRow, searchEl: pickedSearch };
           }
         }
         cur = cur.parentElement;
@@ -3073,7 +3430,7 @@
     for (const item of additionalItems) {
       const name = String(item?.name || '').trim();
       const barcode = String(item?.barcode || '').trim();
-      const quantity = Number(item?.quantity) || 1;
+      const quantity = Number(item?.quantity ?? item?.qty) || 1;
       if (!name) continue;
 
       const isEmptyExtraEl = (el) => {
@@ -3129,9 +3486,10 @@
 
       let qtyOk = true;
       if (quantity > 1) {
-        qtyOk = await setSlotQuantityStepper(targetRow.rowEl, quantity);
+        qtyOk = await setSlotQuantityStepper(targetRow.rowEl, quantity, null, targetRow.searchEl);
         if (!qtyOk) {
           warnings.push(`เช็กจำนวนสินค้าเพิ่มเติม (${quantity} ชิ้น)`);
+          recordQtyAlert('ADDITIONAL', name, quantity, targetRow.rowEl, targetRow.labelEl);
         }
       }
       trace.push({ category: 'ADDITIONAL', name, quantity, status: selected ? 'ok' : 'not_found', qtyOk });
@@ -3152,7 +3510,7 @@
       const category = String(item?.category || '').toUpperCase();
       const name = String(item?.name || '').trim();
       const barcode = String(item?.barcode || '').trim();
-      const quantity = Number(item?.quantity) || 1;
+      const quantity = Number(item?.quantity ?? item?.qty) || 1;
       if (!name || !category) continue;
 
       const slot = findDiySlotRow(category);
@@ -3171,9 +3529,29 @@
 
       let qtyOk = true;
       if (quantity > 1) {
-        qtyOk = await setSlotQuantityStepper(slot.rowEl, quantity);
+        // รอ React อัปเดตแถวหลังเลือกสินค้าจาก Dropdown ก่อนกดปุ่ม +
+        await delay(260);
+        const freshSlot = findDiySlotRow(category);
+        const slotRowConnected = Boolean(slot.rowEl && slot.rowEl.isConnected);
+        const freshRowConnected = Boolean(freshSlot?.rowEl && freshSlot.rowEl.isConnected);
+        let activeRowEl = freshRowConnected ? freshSlot.rowEl : slot.rowEl;
+        if (slotRowConnected && freshRowConnected && slot.rowEl !== freshSlot.rowEl) {
+          const slotW = slot.rowEl.getBoundingClientRect().width;
+          const freshW = freshSlot.rowEl.getBoundingClientRect().width;
+          if (slot.rowEl.contains(freshSlot.rowEl) || slotW > freshW + 20) {
+            activeRowEl = slot.rowEl;
+          }
+        }
+        const activeSearchEl = (freshSlot?.searchEl && freshSlot.searchEl.isConnected)
+          ? freshSlot.searchEl
+          : slot.searchEl;
+        const activeLabelEl = (freshSlot?.labelEl && freshSlot.labelEl.isConnected)
+          ? freshSlot.labelEl
+          : slot.labelEl;
+        qtyOk = await setSlotQuantityStepper(activeRowEl, quantity, null, activeSearchEl);
         if (!qtyOk) {
           warnings.push(`เช็กจำนวน ${category} (${quantity} ชิ้น)`);
+          recordQtyAlert(category, name, quantity, activeRowEl, activeLabelEl);
         }
       }
       trace.push({ category, name, quantity, status: selected ? 'ok' : 'not_found', qtyOk });
@@ -3211,7 +3589,7 @@
       const category = String(item?.category || 'ACCESSORY').toUpperCase();
       const name = String(item?.name || '').trim();
       const barcode = String(item?.barcode || '').trim();
-      const quantity = Number(item?.quantity) || 1;
+      const quantity = Number(item?.quantity ?? item?.qty) || 1;
       if (!name) continue;
 
       const slot = findComponentSlotRow(category);
@@ -3280,9 +3658,10 @@
 
       let qtyOk = true;
       if (quantity > 1) {
-        qtyOk = await setSlotQuantityStepper(slot.rowEl, quantity, slot.upgradeBtn);
+        qtyOk = await setSlotQuantityStepper(slot.rowEl, quantity, slot.upgradeBtn, slot.originalInput || null);
         if (!qtyOk) {
           warnings.push(`เช็กจำนวน ${category} (${quantity} ชิ้น)`);
+          recordQtyAlert(category, name, quantity, slot.rowEl, slot.labelEl);
         }
       }
       trace.push({ category, name, quantity, status: selected ? 'ok' : 'not_found', qtyOk });
@@ -3366,6 +3745,7 @@
 
     // ขั้นตอน 3: กรอกข้อมูลเซ็ตคอมพิวเตอร์ (หรือจัดสเปคเอง DIY) จำนวนชุด และราคา
     activeStockAlerts = [];
+    activeQtyAlerts = [];
     if (Array.isArray(order.admetaStockAlerts)) {
       for (const alert of order.admetaStockAlerts) {
         if (alert && alert.name && (alert.stock === 0 || alert.stock === 1)) {
@@ -3463,6 +3843,7 @@
       hasTaxInvoice: hasTax && Boolean(taxResult?.opened),
       warnings,
       stockAlerts,
+      qtyAlerts: activeQtyAlerts.slice(),
       addedKbBundle: effectiveUpgrades.some(u => u?.fromShortcut === '+KB'),
       addedShirts: effectiveUpgrades
         .filter(u => u?.fromShortcut === 'SHIRT')
@@ -3610,9 +3991,10 @@
 
   function clearIuStockRowHighlights() {
     try {
-      document.querySelectorAll('[data-oc-stock-badge="1"]').forEach(el => el.remove());
-      document.querySelectorAll('[data-oc-stock-highlight]').forEach(el => {
+      document.querySelectorAll('[data-oc-stock-badge="1"], [data-oc-qty-badge="1"]').forEach(el => el.remove());
+      document.querySelectorAll('[data-oc-stock-highlight], [data-oc-qty-highlight]').forEach(el => {
         el.removeAttribute('data-oc-stock-highlight');
+        el.removeAttribute('data-oc-qty-highlight');
         el.style.backgroundColor = '';
         el.style.border = '';
         el.style.borderRadius = '';
@@ -3620,6 +4002,13 @@
         el.style.marginBottom = '';
         el.style.color = '';
         el.style.fontWeight = '';
+      });
+      document.querySelectorAll('[data-oc-qty-stepper-highlight]').forEach(el => {
+        el.removeAttribute('data-oc-qty-stepper-highlight');
+        el.style.outline = '';
+        el.style.outlineOffset = '';
+        el.style.borderRadius = '';
+        el.style.boxShadow = '';
       });
     } catch (_) {}
   }
@@ -3723,6 +4112,132 @@
     }
   }
 
+  function applyIuQtyRowHighlights(qtyAlerts) {
+    if (!Array.isArray(qtyAlerts) || qtyAlerts.length === 0) return;
+
+    const shortToIuSlot = {
+      CPU: 'CPU',
+      MB: 'MAINBOARD',
+      MAINBOARD: 'MAINBOARD',
+      VGA: 'GRAPHIC CARD',
+      GPU: 'GRAPHIC CARD',
+      'GRAPHIC CARD': 'GRAPHIC CARD',
+      RAM: 'MEMORY',
+      MEMORY: 'MEMORY',
+      SSD: 'STORAGE',
+      HDD: 'STORAGE',
+      'M.2': 'STORAGE',
+      STORAGE: 'STORAGE',
+      PSU: 'POWER SUPPLY',
+      'POWER SUPPLY': 'POWER SUPPLY',
+      CASE: 'CASE',
+      COOLER: 'COOLING SYSTEM',
+      CS: 'COOLING SYSTEM',
+      'COOLING SYSTEM': 'COOLING SYSTEM',
+      MONITOR: 'MONITOR',
+      ACC: 'ACCESSORY',
+      ACCESSORY: 'ACCESSORY'
+    };
+
+    const extraRows = findAdditionalProductRows();
+    const normKey = (s) => normalizeSpecText(s || '')
+      .replace(/\s*[-–—]\s*\d+\s*$/, '')
+      .replace(/\s*\((?:\d+\s*y(?:\s+onsite)?|lt)\)\s*$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const highlightStepperArea = (rowEl) => {
+      if (!rowEl) return;
+      const isSym = (el) => {
+        const t = (el.innerText || el.textContent || '').replace(/\s+/g, '').trim();
+        return t === '+' || t === '＋' || t === '-' || t === '−' || t === '–' || t === '—';
+      };
+      const candidates = Array.from(rowEl.querySelectorAll('button, [role="button"], span, div')).filter(el => {
+        if (OC.isOwnHelperElement(el)) return false;
+        const r = el.getBoundingClientRect();
+        if (!isVisibleRect(r) || r.width < 14 || r.width > 64 || r.height < 14 || r.height > 56) return false;
+        return isSym(el);
+      });
+      const plusOrMinus = candidates.find(el => {
+        const t = (el.innerText || el.textContent || '').replace(/\s+/g, '').trim();
+        return t === '+' || t === '＋';
+      }) || candidates[0] || null;
+      if (!plusOrMinus) return;
+
+      const parent = plusOrMinus.parentElement;
+      const target = (parent && parent !== rowEl && isVisibleRect(parent.getBoundingClientRect()) && parent.getBoundingClientRect().width <= 220)
+        ? parent
+        : plusOrMinus;
+      if (target.getAttribute('data-oc-qty-stepper-highlight') === '1') return;
+      target.setAttribute('data-oc-qty-stepper-highlight', '1');
+      target.style.outline = '2px solid #f97316';
+      target.style.outlineOffset = '2px';
+      target.style.borderRadius = '8px';
+      target.style.boxShadow = '0 0 0 4px rgba(251, 146, 60, 0.25)';
+    };
+
+    for (const alert of qtyAlerts) {
+      if (!alert || !(Number(alert.targetQty) > 1)) continue;
+      let rowEl = (alert.rowEl && alert.rowEl.isConnected) ? alert.rowEl : null;
+      let labelEl = (alert.labelEl && alert.labelEl.isConnected) ? alert.labelEl : null;
+
+      if (!rowEl && alert.name && extraRows.length > 0) {
+        const targetNorm = normKey(alert.name);
+        const extraMatch = extraRows.find(r => {
+          const val = normKey(r.searchEl?.value || r.searchEl?.innerText || '');
+          return Boolean(val && (val.includes(targetNorm) || targetNorm.includes(val)));
+        });
+        if (extraMatch?.rowEl) {
+          rowEl = extraMatch.rowEl;
+          labelEl = labelEl || extraMatch.labelEl || extraMatch.rowEl.querySelector('label, span, div');
+        }
+      }
+
+      if (!rowEl) {
+        const slotName = shortToIuSlot[String(alert.rawCategory || alert.category || '').toUpperCase()] || '';
+        if (slotName) {
+          const slot = findComponentSlotRow(slotName) || findDiySlotRow(slotName);
+          if (slot?.rowEl) {
+            rowEl = slot.rowEl;
+            labelEl = labelEl || slot.labelEl;
+          }
+        }
+      }
+
+      if (!rowEl) continue;
+
+      // คงไฮไลต์สต็อกแดง/เหลืองเดิมไว้ (ห้ามทับ) ถ้ายังไม่มีค่อยใส่กรอบส้มเต็มแถว
+      const existingStockHl = rowEl.getAttribute('data-oc-stock-highlight');
+      if (!existingStockHl) {
+        rowEl.setAttribute('data-oc-qty-highlight', '1');
+        rowEl.style.backgroundColor = '#fff7ed';
+        rowEl.style.border = '1.5px solid #fb923c';
+        rowEl.style.borderRadius = '10px';
+        rowEl.style.padding = '8px 10px';
+        rowEl.style.marginBottom = '6px';
+      }
+
+      if (!rowEl.querySelector('[data-oc-qty-badge="1"]')) {
+        const badge = document.createElement('span');
+        badge.dataset.oneClickHelper = '1';
+        badge.setAttribute('data-oc-qty-badge', '1');
+        badge.style.cssText = 'display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:1px 8px;border-radius:999px;background:#ffedd5;border:1px solid #fb923c;color:#c2410c;font-size:11px;font-weight:700;vertical-align:middle;';
+        badge.textContent = `⚠️ กด + เพิ่มจำนวนเป็น ${alert.targetQty} ชิ้น`;
+
+        const existingStockBadge = rowEl.querySelector('[data-oc-stock-badge="1"]');
+        if (existingStockBadge && existingStockBadge.parentElement) {
+          existingStockBadge.insertAdjacentElement('afterend', badge);
+        } else if (labelEl && labelEl.parentElement) {
+          labelEl.insertAdjacentElement('afterend', badge);
+        } else {
+          rowEl.prepend(badge);
+        }
+      }
+
+      highlightStepperArea(rowEl);
+    }
+  }
+
   function removeIuSummaryCard() {
     const old = document.getElementById('oc-iu-summary-card');
     if (old) old.remove();
@@ -3734,7 +4249,9 @@
 
     const warnings = Array.isArray(summary?.warnings) ? summary.warnings.filter(Boolean) : [];
     const stockAlerts = Array.isArray(summary?.stockAlerts) ? summary.stockAlerts : [];
+    const qtyAlerts = Array.isArray(summary?.qtyAlerts) ? summary.qtyAlerts : [];
     applyIuStockRowHighlights(stockAlerts);
+    applyIuQtyRowHighlights(qtyAlerts);
     const outOfStockItems = stockAlerts.filter(a => a && a.stock === 0);
     const lowStockItems = stockAlerts.filter(a => a && a.stock === 1);
     const hasOutOfStock = outOfStockItems.length > 0;
@@ -3838,6 +4355,13 @@
       ? `<div style="margin-top:5px;padding:5px 8px;border-radius:7px;background:#fefce8;border:1px solid #facc15;color:#a16207;font-size:11.5px;font-weight:700;line-height:1.6;">🟡 ใกล้หมด (${lowStockItems.length}):${renderStockCategoryChips(lowStockItems, '#fef08a', '#854d0e')}</div>`
       : '';
 
+    const qtyAlertBlock = qtyAlerts.length > 0
+      ? `<div style="margin-top:5px;padding:5px 8px;border-radius:7px;background:#fff7ed;border:1px solid #fb923c;color:#c2410c;font-size:11.5px;font-weight:700;line-height:1.6;">🔢 กด + เพิ่มจำนวนเอง (${qtyAlerts.length}):${qtyAlerts.map(a => {
+          const lbl = `${a.category || a.name} ×${a.targetQty}`;
+          return `<span title="${esc(a.name || lbl)}" style="display:inline-block;background:#ffedd5;color:#9a3412;padding:1px 6px;border-radius:5px;font-size:11px;font-weight:700;margin-left:4px;vertical-align:middle;">${esc(lbl)}</span>`;
+        }).join('')}</div>`
+      : '';
+
     const cleanSellerNote = String(order.sellerNote || '').replace(/\s+/g, ' ').trim();
     const sellerNoteLine = cleanSellerNote
       ? `<div id="oc-iu-seller-note-box" title="คลิกเพื่อคัดลอกหมายเหตุผู้ขาย" style="margin-top:5px;padding:5px 8px;border-radius:6px;background:#fef9c3;border:1px solid #fde047;color:#854d0e;font-size:11.5px;font-weight:600;line-height:1.45;white-space:normal;word-break:break-word;max-height:110px;overflow-y:auto;cursor:pointer;transition:background 0.15s ease;">📝 หมายเหตุผู้ขาย: "${esc(cleanSellerNote)}"</div>`
@@ -3897,6 +4421,7 @@
       ${sellerNoteLine}
       ${outOfStockBlock}
       ${lowStockBlock}
+      ${qtyAlertBlock}
       ${statusLine}
     `;
 

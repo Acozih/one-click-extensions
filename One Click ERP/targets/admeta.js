@@ -1340,8 +1340,177 @@
     }
   }
 
-  // ==================== วางข้อมูลลูกค้าจาก Clipboard ลงกล่อง "ข้อมูลลูกค้า" บน Admeta ====================
+  // ==================== วางข้อมูลลูกค้า + ใบกำกับภาษี จาก Clipboard ลง Admeta ====================
   const PASTE_CUST_BTN_ID = 'erp-admeta-paste-customer-btn';
+  const PASTE_VAT_BTN_ID = 'erp-admeta-paste-vat-btn';
+  const WARN_BANNER_ATTR = 'data-erp-admeta-warn-banner';
+  const FIELD_WARN_ATTR = 'data-erp-admeta-field-warn';
+
+  const VAT_HEADER_SPLIT_RE = /\n\s*(?![^\n]*ไม่(?:เอา|รับ|ออก|ต้องการ))(?:ที่อยู่ออกใบกำกับภาษี|ที่อยู่ใบกำกับภาษี|ข้อมูลออกใบกำกับภาษี|ข้อมูลใบกำกับภาษี|ขอออกใบกำกับภาษี|ขอใบกำกับภาษี|ออกใบกำกับภาษี|ใบกำกับภาษีเต็มรูปแบบ|(?:ส่วน)?(?:บิล)?ใบกำกับภาษี[^\n:：]{0,60}|VAT|TAX\s*INVOICE)(?:\s*[:：]?\s*\n|\s*[:：]\s*)/i;
+
+  function normalizeVatBranchCode(branchText) {
+    const utils = global.IHC_EXT || {};
+    const s = (typeof utils.normalizeThai === 'function' ? utils.normalizeThai(branchText) : String(branchText || '')).trim();
+    if (!s) return '';
+    if (/สำนักงานใหญ่|สนญ\.?|head\s*office|\bhq\b/i.test(s)) return '00000';
+    const dm = s.match(/(?:สาขา(?:ที่)?\s*)?(\d{1,5})\b/);
+    if (dm && dm[1]) return dm[1].padStart(5, '0');
+    return '';
+  }
+
+  function isValidThaiTaxId13(taxId) {
+    const d = String(taxId || '').replace(/\D/g, '');
+    if (!/^\d{13}$/.test(d)) return false;
+    let sum = 0;
+    for (let i = 0; i < 12; i++) {
+      sum += parseInt(d[i], 10) * (13 - i);
+    }
+    const check = (11 - (sum % 11)) % 10;
+    return check === parseInt(d[12], 10);
+  }
+
+  function isValidThaiPhone(phone) {
+    const d = String(phone || '').replace(/\D/g, '');
+    return /^0\d{8,9}$/.test(d);
+  }
+
+  function isValidEmailFormat(email) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || '').trim());
+  }
+
+  function parseVatBlockText(vatRawText, fallbackCustomer = null) {
+    const utils = global.IHC_EXT || {};
+    const norm = (s) => (typeof utils.normalizeThai === 'function'
+      ? utils.normalizeThai(s)
+      : String(s || '').normalize('NFC').replace(/\u0E4D\s*\u0E32/g, '\u0E33')).trim();
+    const getPhone = (s) => (typeof utils.extractPhoneNumber === 'function'
+      ? utils.extractPhoneNumber(s)
+      : ((norm(s).match(/(?:^|[^\d])(0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{3,4})(?!\d)/)?.[1] || '').replace(/[-\s]/g, '')));
+    const stripPhone = (s) => (typeof utils.stripPhoneFromText === 'function'
+      ? utils.stripPhoneFromText(s)
+      : norm(s).replace(/(?:เบอร์โทรศัพท์|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|Phone)\s*:?\s*0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{3,4}/gi, ' ')
+          .replace(/0\d{1,2}[-\s]?\d{3,4}[-\s]?\d{3,4}/g, ' ').replace(/\s{2,}/g, ' ').trim());
+    const getEmail = (s) => (typeof utils.extractEmailAddress === 'function'
+      ? utils.extractEmailAddress(s)
+      : (norm(s).match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/)?.[0] || ''));
+
+    const cleaned = norm(vatRawText || '');
+    if (!cleaned) return null;
+
+    const lines = cleaned
+      .split(/\r?\n/)
+      .map(l => norm(l).replace(/\s{2,}/g, ' ').trim())
+      .filter(Boolean)
+      .filter(l => !/^(?:ที่อยู่ออกใบกำกับภาษี|ที่อยู่ใบกำกับภาษี|ข้อมูลออกใบกำกับภาษี|ข้อมูลใบกำกับภาษี|ขอออกใบกำกับภาษี|ขอใบกำกับภาษี|ออกใบกำกับภาษี|ใบกำกับภาษีเต็มรูปแบบ|ใบกำกับภาษี|VAT|TAX\s*INVOICE)\s*[:：]?\s*$/i.test(l));
+
+    if (lines.length === 0) return null;
+
+    const joined = lines.join('\n');
+
+    // เลขประจำตัวผู้เสียภาษี (รองรับทั้ง 13 หลัก หรือที่มีขีด/เว้นวรรค หรือเลขไม่ครบเพื่อให้แจ้งเตือนได้)
+    let taxId = '';
+    const labeledTaxMatch = joined.match(/(?:เลขประจำตัวผู้เสียภาษี|หมายเลขประจำตัวผู้เสียภาษี|หมายเลขผู้เสียภาษี|เลขผู้เสียภาษี|เลขที่เสียภาษี|เลขบัตรประชาชน|บัตรประชาชน|TAX\s*ID)\s*[:：]?\s*([\d\s-]{9,22})/i);
+    if (labeledTaxMatch) {
+      taxId = labeledTaxMatch[1].replace(/\D/g, '');
+    }
+    if (!taxId) {
+      const m13 = joined.match(/(?:^|[^\d])(\d[\d\s-]{11,17}\d)(?!\d)/);
+      if (m13) {
+        const d = m13[1].replace(/\D/g, '');
+        if (d.length === 13) taxId = d;
+      }
+    }
+
+    const email = getEmail(joined);
+    const phone = String(getPhone(joined) || '').replace(/\D/g, '');
+
+    let branch = '';
+    const branchParenMatch = joined.match(/\(([^)]*(?:สำนักงานใหญ่|สนญ|สาขา|0{4,5}|\d{5})[^)]*)\)/i);
+    if (branchParenMatch) {
+      branch = norm(branchParenMatch[1]);
+    } else {
+      const branchLabelMatch = joined.match(/(?:รหัสสาขา|สาขา(?:ที่)?)\s*[:：]?\s*(สำนักงานใหญ่|สนญ\.?|\d{1,5})/i);
+      if (branchLabelMatch) branch = norm(branchLabelMatch[1]);
+      else if (/สำนักงานใหญ่|สนญ\.?/i.test(joined)) branch = 'สำนักงานใหญ่';
+    }
+    const branchCode = normalizeVatBranchCode(branch);
+
+    const hasExplicitIndividual = /บุคคลธรรมดา/i.test(joined);
+    const hasJuristicCue = /(?:บริษัท|บจก\.?|บมจ\.?|หจก\.?|ห้างหุ้นส่วน|นิติบุคคล|สำนักงานใหญ่|สนญ\.?|สาขา(?:ที่)?\s*\d|Co\.,?\s*Ltd|Ltd\.?|Corp\.?)/i.test(joined);
+    const isJuristic = hasJuristicCue || (!hasExplicitIndividual && /^0\d{12}$/.test(taxId));
+
+    const TAX_LINE_RE = /^(?:เลขประจำตัวผู้เสียภาษี|หมายเลขประจำตัวผู้เสียภาษี|หมายเลขผู้เสียภาษี|เลขผู้เสียภาษี|เลขที่เสียภาษี|เลขบัตรประชาชน|บัตรประชาชน|TAX\s*ID)\s*[:：]?/i;
+    const EMAIL_LINE_RE = /^(?:อีเมล|อีเมล์|E-?mail|Mail)\s*[:：]?/i;
+    const PHONE_LINE_RE = /^(?:เบอร์โทรศัพท์|เบอร์โทร\.?|เบอร์ติดต่อ|เบอร์มือถือ|เบอร์|โทรศัพท์|โทร\.?|มือถือ|Tel\.?|Phone)\s*[:：]?/i;
+    const BRANCH_LINE_RE = /^(?:รหัสสาขา|สาขา(?:ที่)?)\s*[:：]?/i;
+    const NAME_LABEL_RE = /^(?:ชื่อบริษัท|ชื่อนิติบุคคล|ชื่อลูกค้า(?:\/นิติบุคคล)?|ชื่อ\s*[-–—]?\s*(?:นาม)?สกุล|ชื่อผู้เสียภาษี|ชื่อ)\s*[:：]\s*/i;
+    const ADDR_LABEL_RE = /^ที่อยู่(?:ออกใบกำกับภาษี|ใบกำกับภาษี|จดทะเบียน|ในการจัดส่ง|จัดส่ง)?\s*[:：]\s*/i;
+
+    let name = '';
+    const addrLines = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      let l = lines[i];
+      if (/^(?:นิติบุคคล|บุคคลธรรมดา)$/i.test(l)) continue;
+      if (/^-+$/.test(l) || /^ดูรูปภาพ|https?:\/\//i.test(l)) continue;
+      if (TAX_LINE_RE.test(l)) continue;
+      if (EMAIL_LINE_RE.test(l)) continue;
+      if (BRANCH_LINE_RE.test(l)) continue;
+      if (PHONE_LINE_RE.test(l)) {
+        const rest = stripPhone(l.replace(PHONE_LINE_RE, '').trim());
+        if (!rest) continue;
+      }
+
+      // ลบเลข taxId, email, เบอร์โทร ออกจากบรรทัด
+      if (taxId) l = l.replace(new RegExp(taxId.split('').join('[\\s-]*'), 'g'), ' ');
+      if (email) l = l.replace(email, ' ');
+      l = stripPhone(l).replace(/\s{2,}/g, ' ').trim();
+      if (!l) continue;
+
+      if (ADDR_LABEL_RE.test(l)) {
+        const rest = l.replace(ADDR_LABEL_RE, '').trim();
+        if (rest) addrLines.push(rest);
+        continue;
+      }
+
+      if (!name && NAME_LABEL_RE.test(l)) {
+        name = l.replace(NAME_LABEL_RE, '').replace(/\((?:สำนักงานใหญ่|สนญ\.?|สาขา[^)]*|\d{5})\)/gi, '').trim();
+        continue;
+      }
+
+      const looksLikeAddr = /^(?:\d+\/\d+|บ้านเลขที่|เลขที่\s*\d|หมู่บ้าน|หมู่\s*\d|อาคาร|คอนโด|ซอย|ถนน|ถ\.)/i.test(l) ||
+        /(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.|จังหวัด|จ\.|\b\d{5}\b)/.test(l);
+
+      if (!name && !looksLikeAddr) {
+        name = l.replace(/\((?:สำนักงานใหญ่|สนญ\.?|สาขา[^)]*|\d{5})\)/gi, '').trim();
+      } else {
+        addrLines.push(l);
+      }
+    }
+
+    const addrParts = typeof utils.extractAddressParts === 'function'
+      ? utils.extractAddressParts(addrLines)
+      : { address: addrLines.join(' '), rawAddress: addrLines.join(' '), tambon: '', amphoe: '', province: '', postalCode: '' };
+
+    if (!taxId && !name && !email && !addrParts.rawAddress) return null;
+
+    return {
+      hasVat: true,
+      isJuristic,
+      taxId,
+      name: norm(name || fallbackCustomer?.name || ''),
+      branch,
+      branchCode,
+      address: norm(addrParts.address || ''),
+      rawAddress: norm(addrParts.rawAddress || ''),
+      tambon: norm(addrParts.tambon || ''),
+      amphoe: norm(addrParts.amphoe || ''),
+      province: norm(addrParts.province || ''),
+      postalCode: norm(addrParts.postalCode || ''),
+      phone: phone || String(fallbackCustomer?.phone || '').replace(/\D/g, ''),
+      email: norm(email)
+    };
+  }
 
   function parseCustomerClipboardText(rawText) {
     const utils = global.IHC_EXT || {};
@@ -1359,17 +1528,15 @@
     const cleaned = norm(rawText || '');
     if (!cleaned) return null;
 
-    // ตัดส่วนใบกำกับภาษี (VAT) ท้ายข้อความออกก่อน เพื่อไม่ให้ปนกับข้อมูลจัดส่งลูกค้า
-    const mainPart = cleaned.split(
-      /\n\s*(?:ที่อยู่ออกใบกำกับภาษี|ที่อยู่ใบกำกับภาษี|ข้อมูลออกใบกำกับภาษี|ข้อมูลใบกำกับภาษี|ขอออกใบกำกับภาษี|ขอใบกำกับภาษี|ออกใบกำกับภาษี|ใบกำกับภาษีเต็มรูปแบบ|ใบกำกับภาษี|VAT|TAX\s*INVOICE)(?:\s*:?\s*\n|\s*:\s*)/i
-    )[0] || cleaned;
+    // แยกส่วนใบกำกับภาษี (VAT) ออกจากข้อมูลจัดส่งลูกค้า เพื่อวางแยกกันอย่างแม่นยำ
+    const vatSplitMatch = cleaned.match(VAT_HEADER_SPLIT_RE);
+    const mainPart = vatSplitMatch ? cleaned.slice(0, vatSplitMatch.index) : cleaned;
+    const vatPart = vatSplitMatch ? cleaned.slice(vatSplitMatch.index + vatSplitMatch[0].length) : '';
 
     const lines = mainPart
       .split(/\r?\n/)
       .map(l => norm(l).replace(/\s{2,}/g, ' ').trim())
       .filter(Boolean);
-
-    if (lines.length === 0) return null;
 
     let deposit = '';
     let shirtSize = '';
@@ -1435,7 +1602,7 @@
           if (p) { phone = p; break; }
         }
       }
-    } else {
+    } else if (lines.length > 0) {
       // โหมดข้อความดิบ (ลูกค้าส่งมาไม่มีหัวข้อ ลูกค้า:/ที่อยู่:)
       const contentLines = lines.filter(l => !isMetaLine(l));
       for (const l of contentLines) {
@@ -1469,7 +1636,7 @@
       ? utils.extractAddressParts(addrLines)
       : { address: addrLines.join(' '), rawAddress: addrLines.join(' '), tambon: '', amphoe: '', province: '', postalCode: '' };
 
-    return {
+    const result = {
       name: norm(name),
       phone: String(phone || '').replace(/\D/g, ''),
       address: norm(addrParts.address || ''),
@@ -1481,21 +1648,195 @@
       deposit,
       shirtSize
     };
+
+    if (vatPart) {
+      const vat = parseVatBlockText(vatPart, result);
+      if (vat) result.vat = vat;
+    }
+
+    if (!result.name && !result.phone && !result.address && !result.deposit && !result.shirtSize && !result.vat) {
+      return null;
+    }
+    return result;
+  }
+
+  // ==================== ระบบแจ้งเตือนในช่องที่มีปัญหา + แบนเนอร์สรุป ====================
+  function clearAdmetaFieldWarnings(container) {
+    if (!container) return;
+    try {
+      container.querySelectorAll(`[${WARN_BANNER_ATTR}], [${FIELD_WARN_ATTR}]`).forEach(el => el.remove());
+      container.querySelectorAll('[data-erp-warned="1"]').forEach(el => {
+        el.style.borderColor = el.dataset.erpOrigBorder || '';
+        el.style.boxShadow = el.dataset.erpOrigShadow || '';
+        el.style.backgroundColor = el.dataset.erpOrigBg || '';
+        delete el.dataset.erpWarned;
+        delete el.dataset.erpOrigBorder;
+        delete el.dataset.erpOrigShadow;
+        delete el.dataset.erpOrigBg;
+      });
+    } catch (_) {}
+  }
+
+  function markAdmetaFieldWarning(control, message, severity = 'error') {
+    if (!control) return;
+    const isWarn = severity === 'warn';
+    const borderCol = isWarn ? '#d97706' : '#dc2626';
+    const ringCol = isWarn ? 'rgba(217, 119, 6, 0.22)' : 'rgba(220, 38, 38, 0.22)';
+    const bgCol = isWarn ? '#fffbeb' : '#fef2f2';
+    const textCol = isWarn ? '#b45309' : '#b91c1c';
+
+    try {
+      if (control.dataset.erpWarned !== '1') {
+        control.dataset.erpWarned = '1';
+        control.dataset.erpOrigBorder = control.style.borderColor || '';
+        control.dataset.erpOrigShadow = control.style.boxShadow || '';
+        control.dataset.erpOrigBg = control.style.backgroundColor || '';
+      }
+      control.style.borderColor = borderCol;
+      control.style.boxShadow = `0 0 0 2px ${ringCol}`;
+      control.style.backgroundColor = bgCol;
+
+      const parent = control.parentElement;
+      let hintEl = null;
+      if (parent) {
+        const existing = parent.querySelector(`[${FIELD_WARN_ATTR}="1"]`);
+        if (existing) existing.remove();
+        hintEl = document.createElement('div');
+        hintEl.setAttribute(FIELD_WARN_ATTR, '1');
+        hintEl.textContent = `⚠ ${message}`;
+        hintEl.style.cssText = `
+          color: ${textCol};
+          font-size: 11px;
+          font-weight: 600;
+          line-height: 1.35;
+          margin-top: 3px;
+          display: block;
+        `;
+        control.insertAdjacentElement('afterend', hintEl);
+      }
+
+      const clearSelf = () => {
+        if (control.dataset.erpWarned === '1') {
+          control.style.borderColor = control.dataset.erpOrigBorder || '';
+          control.style.boxShadow = control.dataset.erpOrigShadow || '';
+          control.style.backgroundColor = control.dataset.erpOrigBg || '';
+          delete control.dataset.erpWarned;
+        }
+        if (hintEl && hintEl.isConnected) hintEl.remove();
+      };
+      control.addEventListener('input', clearSelf, { once: true });
+      control.addEventListener('change', clearSelf, { once: true });
+    } catch (_) {}
+  }
+
+  function showAdmetaWarningBanner(container, issues, insertBeforeEl = null) {
+    if (!container || !Array.isArray(issues) || issues.length === 0) return;
+    try {
+      container.querySelectorAll(`[${WARN_BANNER_ATTR}]`).forEach(el => el.remove());
+      const banner = document.createElement('div');
+      banner.setAttribute(WARN_BANNER_ATTR, '1');
+      banner.style.cssText = `
+        background: #fef2f2;
+        border: 1px solid #fca5a5;
+        color: #991b1b;
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin: 8px 0;
+        font-size: 12px;
+        line-height: 1.45;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+      `;
+      const body = document.createElement('div');
+      const title = document.createElement('div');
+      title.style.cssText = 'font-weight: 700; margin-bottom: 2px;';
+      title.textContent = `⚠ พบข้อมูลไม่ครบ / ต้องตรวจสอบ (${issues.length} รายการ):`;
+      body.appendChild(title);
+
+      const list = document.createElement('div');
+      list.style.cssText = 'display: flex; flex-direction: column; gap: 1px;';
+      for (const item of issues) {
+        const row = document.createElement('div');
+        row.textContent = `• ${item.field}: ${item.reason}`;
+        list.appendChild(row);
+      }
+      body.appendChild(list);
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.textContent = '×';
+      closeBtn.title = 'ปิดแจ้งเตือน';
+      closeBtn.style.cssText = `
+        background: transparent;
+        border: none;
+        color: #991b1b;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+        line-height: 1;
+        padding: 0 2px;
+        flex-shrink: 0;
+      `;
+      closeBtn.addEventListener('click', () => banner.remove());
+
+      banner.appendChild(body);
+      banner.appendChild(closeBtn);
+
+      if (insertBeforeEl && insertBeforeEl.parentElement) {
+        insertBeforeEl.parentElement.insertBefore(banner, insertBeforeEl);
+      } else {
+        container.appendChild(banner);
+      }
+    } catch (_) {}
   }
 
   function findCustomerCardContainer() {
-    const headings = Array.from(document.querySelectorAll('div, span, h2, h3, h4, p, strong, b')).filter(el => {
+    const isCustomerInput = (el) => {
+      if (!el || !isElementVisible(el)) return false;
+      const ph = String(el.getAttribute?.('placeholder') || '');
+      return /สมชาย|08X|บ้านเลขที่|รหัส\s*ปณ/i.test(ph);
+    };
+
+    const findHeadingInside = (container) => {
+      if (!container) return null;
+      const els = Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6, div, span, p, strong, b, label')).filter(el => {
+        if (!isElementVisible(el)) return false;
+        const t = getElText(el);
+        if (!t || t.length > 30 || !t.includes('ข้อมูลลูกค้า')) return false;
+        return !Array.from(el.children || []).some(ch => getElText(ch).includes('ข้อมูลลูกค้า'));
+      });
+      return els[0] || null;
+    };
+
+    // วิธีหลัก: หาจากช่องกรอกข้อมูลลูกค้าโดยตรง (แม่นยำกว่าแม้หัวข้อจะอยู่ใน tag h5/label หรือมีไอคอน)
+    const customerInputs = Array.from(document.querySelectorAll('input, textarea')).filter(isCustomerInput);
+    for (const inp of customerInputs) {
+      let cur = inp.parentElement;
+      for (let d = 0; d < 10 && cur && cur !== document.body; d++) {
+        const matchedInputs = Array.from(cur.querySelectorAll('input, textarea')).filter(isCustomerInput);
+        const txt = getElText(cur);
+        if (matchedInputs.length >= 2 && (txt.includes('ข้อมูลลูกค้า') || txt.includes('ใบกำกับภาษี') || txt.includes('จัดส่ง'))) {
+          return { card: cur, heading: findHeadingInside(cur) };
+        }
+        cur = cur.parentElement;
+      }
+    }
+
+    // วิธีสำรอง: หาจากหัวข้อ "ข้อมูลลูกค้า"
+    const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6, div, span, p, strong, b, label')).filter(el => {
       if (!isElementVisible(el)) return false;
       const t = getElText(el);
-      if (t !== 'ข้อมูลลูกค้า') return false;
-      return !Array.from(el.children || []).some(ch => getElText(ch) === 'ข้อมูลลูกค้า');
+      if (!t || t.length > 30 || !t.includes('ข้อมูลลูกค้า')) return false;
+      return !Array.from(el.children || []).some(ch => getElText(ch).includes('ข้อมูลลูกค้า'));
     });
 
     for (const h of headings) {
       let cur = h.parentElement;
-      for (let d = 0; d < 6 && cur && cur !== document.body; d++) {
-        const hasNameInput = Boolean(cur.querySelector('input[placeholder*="สมชาย"], input[placeholder*="รหัส ปณ"]'));
-        if (hasNameInput) {
+      for (let d = 0; d < 10 && cur && cur !== document.body; d++) {
+        const hasAnyCustomerInput = Boolean(cur.querySelector('input[placeholder*="สมชาย"], input[placeholder*="08X"], input[placeholder*="บ้านเลขที่"], input[placeholder*="รหัส ปณ"]'));
+        if (hasAnyCustomerInput) {
           return { card: cur, heading: h };
         }
         cur = cur.parentElement;
@@ -1504,20 +1845,91 @@
     return null;
   }
 
-  async function selectAdmetaPostalOption(zipInput, parsed) {
-    if (!zipInput || !parsed.postalCode) return { matched: false, tambon: '', amphoe: '', province: '' };
+  function findVatModal() {
+    const findModalHeading = (container) => {
+      const els = Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6, div, span, p, strong, b, label')).filter(el => {
+        if (!isElementVisible(el)) return false;
+        const t = getElText(el);
+        if (!t || t.length > 35 || !t.includes('ข้อมูลใบกำกับภาษี')) return false;
+        return !Array.from(el.children || []).some(ch => getElText(ch).includes('ข้อมูลใบกำกับภาษี'));
+      });
+      return els[0] || null;
+    };
+
+    // วิธีหลัก: หาจากช่องเลขผู้เสียภาษีใน modal โดยตรง
+    const taxInputs = Array.from(document.querySelectorAll('input')).filter(el => {
+      if (!isElementVisible(el)) return false;
+      const ph = String(el.getAttribute?.('placeholder') || '');
+      return ph.includes('กรอกให้ครบ') || ph.includes('13 หลัก');
+    });
+    for (const inp of taxInputs) {
+      let cur = inp.parentElement;
+      for (let d = 0; d < 10 && cur && cur !== document.body; d++) {
+        const txt = getElText(cur);
+        if (txt.includes('ข้อมูลใบกำกับภาษี') && cur.querySelectorAll('input').length >= 3) {
+          return { modal: cur, heading: findModalHeading(cur) };
+        }
+        cur = cur.parentElement;
+      }
+    }
+
+    // วิธีสำรอง: หาจากหัวข้อ "ข้อมูลใบกำกับภาษี"
+    const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6, div, span, p, strong, b, label')).filter(el => {
+      if (!isElementVisible(el)) return false;
+      const t = getElText(el);
+      if (!t || t.length > 35 || !t.includes('ข้อมูลใบกำกับภาษี')) return false;
+      return !Array.from(el.children || []).some(ch => getElText(ch).includes('ข้อมูลใบกำกับภาษี'));
+    });
+
+    for (const h of headings) {
+      let cur = h.parentElement;
+      for (let d = 0; d < 10 && cur && cur !== document.body; d++) {
+        const txt = getElText(cur);
+        const hasTaxLabel = txt.includes('เลขประจำตัวผู้เสียภาษี');
+        const hasInputs = cur.querySelectorAll('input').length >= 3;
+        if (hasTaxLabel && hasInputs) {
+          return { modal: cur, heading: h };
+        }
+        cur = cur.parentElement;
+      }
+    }
+    return null;
+  }
+
+  function findControlByLabelIn(container, labelCandidates) {
+    if (!container) return null;
+    const targets = (Array.isArray(labelCandidates) ? labelCandidates : [labelCandidates]).map(s => String(s || '').trim());
+    const labels = Array.from(container.querySelectorAll('label, span, div, p')).filter(el => {
+      if (!isElementVisible(el) || (el.children || []).length > 0) return false;
+      const t = getElText(el);
+      return targets.some(lbl => t === lbl || t === `${lbl}:` || t.startsWith(`${lbl} (`));
+    });
+    for (const lbl of labels) {
+      let p = lbl.parentElement;
+      for (let d = 0; d < 3 && p && p !== container; d++) {
+        const ctrl = p.querySelector('input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]), select, textarea');
+        if (ctrl && isElementVisible(ctrl)) return ctrl;
+        p = p.parentElement;
+      }
+    }
+    return null;
+  }
+
+  async function selectAdmetaPostalOption(zipInput, parsed, opts = {}) {
+    if (!zipInput || !parsed?.postalCode) return { matched: false, tambon: '', amphoe: '', province: '' };
 
     setReactInputValue(zipInput, parsed.postalCode);
-    await delay(250);
+    await delay(280);
 
     const zip = parsed.postalCode;
     const targetTambon = parsed.tambon || '';
     const targetAmphoe = parsed.amphoe || '';
     const targetProvince = parsed.province || '';
     const rawSearch = parsed.rawAddress || '';
+    const tambonControl = opts.tambonControl || null;
 
     const parseOptionParts = (text) => {
-      const m = String(text || '').match(/^(.+?)\s*\/\s*(.+?)\s*,\s*(.+?)(?:\s+\d{5})?$/);
+      const m = String(text || '').match(/^(.+?)\s*\/\s*(.+?)\s*(?:,|\/)\s*(.+?)(?:\s+\d{5})?$/);
       if (m) {
         return {
           tambon: m[1].replace(/^(?:ต\.|แขวง|ตำบล)\s*/i, '').trim(),
@@ -1525,33 +1937,91 @@
           province: m[3].replace(/^(?:จ\.|จังหวัด)\s*/i, '').trim()
         };
       }
-      const tm = String(text || '').match(/(?:ต\.|แขวง|ตำบล)\s*([^\s,]+)/)?.[1] || '';
-      const am = String(text || '').match(/(?:อ\.|เขต|อำเภอ)\s*([^\s,]+)/)?.[1] || '';
-      const pm = String(text || '').match(/(?:จ\.|จังหวัด)\s*([^\s,\d]+)/)?.[1] || '';
+      const tm = String(text || '').match(/(?:ต\.|แขวง|ตำบล)\s*([^\s,\/]+)/)?.[1] || '';
+      const am = String(text || '').match(/(?:อ\.|เขต|อำเภอ)\s*([^\s,\/]+)/)?.[1] || '';
+      const pm = String(text || '').match(/(?:จ\.|จังหวัด)\s*([^\s,\/\d]+)/)?.[1] || '';
       return { tambon: tm, amphoe: am, province: pm };
     };
 
-    const isPostalOptionText = (t) => {
-      if (!t || t.length > 140) return false;
-      const hasSlashComma = t.includes('/') && t.includes(',') && t.includes(zip);
-      const hasThaiAdmin = /(?:ต\.|แขวง|ตำบล)/.test(t) && /(?:อ\.|เขต|อำเภอ)/.test(t);
-      return hasSlashComma || hasThaiAdmin;
+    const scoreParts = (t, parts) => {
+      let score = 0;
+      if (targetTambon) {
+        if (parts.tambon === targetTambon) score += 10;
+        else if (t.includes(targetTambon)) score += 6;
+      } else if (parts.tambon && rawSearch.includes(parts.tambon)) {
+        score += 6;
+      }
+      if (targetAmphoe) {
+        if (parts.amphoe === targetAmphoe) score += 6;
+        else if (t.includes(targetAmphoe)) score += 3;
+      } else if (parts.amphoe && rawSearch.includes(parts.amphoe)) {
+        score += 3;
+      }
+      if (targetProvince && (parts.province === targetProvince || t.includes(targetProvince))) {
+        score += 2;
+      }
+      return score;
     };
 
+    // กรณีช่อง ตำบล / อำเภอ / จังหวัด เป็น <select>
+    if (tambonControl && tambonControl.tagName === 'SELECT') {
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const realOpts = Array.from(tambonControl.options || []).filter(o => o.value && !/เลือกตำบล|พิมพ์รหัส/i.test(o.text || ''));
+        if (realOpts.length > 0) {
+          const scored = realOpts.map(o => {
+            const t = (o.text || '').trim();
+            const parts = parseOptionParts(t);
+            return { opt: o, t, parts, score: scoreParts(t, parts) };
+          });
+          scored.sort((a, b) => b.score - a.score);
+          const pick = scored[0];
+          tambonControl.value = pick.opt.value;
+          tambonControl.dispatchEvent(new Event('change', { bubbles: true }));
+          await delay(150);
+          return { matched: true, tambon: pick.parts.tambon, amphoe: pick.parts.amphoe, province: pick.parts.province };
+        }
+        await delay(180);
+      }
+    }
+
+    const isPostalOptionText = (t) => {
+      if (!t || t.length > 140) return false;
+      const hasSlashComma = t.includes('/') && (t.includes(',') || t.split('/').length >= 3);
+      const hasThaiAdmin = /(?:ต\.|แขวง|ตำบล)/.test(t) && /(?:อ\.|เขต|อำเภอ)/.test(t);
+      return (hasSlashComma && (t.includes(zip) || t.split('/').length >= 3)) || hasThaiAdmin;
+    };
+
+    const anchorEl = (tambonControl && isElementVisible(tambonControl)) ? tambonControl : zipInput;
+    let openedTambon = false;
     let bestOpt = null;
+
     for (let attempt = 0; attempt < 12; attempt++) {
       await delay(180);
+
+      // ถ้ารอบที่ 2 ยังไม่เจอ dropdown ให้ลองคลิกช่อง ตำบล / อำเภอ / จังหวัด เผื่อเป็น custom dropdown
+      if (attempt === 2 && !openedTambon && tambonControl && tambonControl !== zipInput && !tambonControl.disabled && isElementVisible(tambonControl)) {
+        openedTambon = true;
+        triggerRealClick(tambonControl);
+        await delay(180);
+      }
+
       const zr = zipInput.getBoundingClientRect();
+      const ar = anchorEl.getBoundingClientRect();
+      const minLeft = Math.min(zr.left, ar.left) - 220;
+      const maxLeft = Math.max(zr.right, ar.right) + 220;
+      const baseBottom = Math.max(zr.bottom, ar.bottom);
+
       const candidates = Array.from(document.querySelectorAll(
         'button, li, [role="option"], [class*="option"], [class*="item"], [class*="dropdown"] div, [class*="menu"] div, [class*="list"] div, div'
       )).filter(el => {
         if (!isElementVisible(el) || el === zipInput || el.contains?.(zipInput)) return false;
+        if (tambonControl && (el === tambonControl || el.contains?.(tambonControl))) return false;
         const t = getElText(el);
         if (!isPostalOptionText(t)) return false;
         const r = el.getBoundingClientRect();
         if (r.height < 18 || r.height > 75) return false;
-        if (r.top < zr.bottom - 10 || r.top > zr.bottom + 460) return false;
-        if (Math.abs(r.left - zr.left) > 220) return false;
+        if (r.top < Math.min(zr.bottom, ar.bottom) - 12 || r.top > baseBottom + 460) return false;
+        if (r.left < minLeft || r.left > maxLeft) return false;
         const hasChildMatch = Array.from(el.children || []).some(
           ch => isPostalOptionText(getElText(ch)) && isElementVisible(ch)
         );
@@ -1562,23 +2032,7 @@
         const scored = candidates.map(el => {
           const t = getElText(el);
           const parts = parseOptionParts(t);
-          let score = 0;
-          if (targetTambon) {
-            if (parts.tambon === targetTambon) score += 10;
-            else if (t.includes(targetTambon)) score += 6;
-          } else if (parts.tambon && rawSearch.includes(parts.tambon)) {
-            score += 6;
-          }
-          if (targetAmphoe) {
-            if (parts.amphoe === targetAmphoe) score += 6;
-            else if (t.includes(targetAmphoe)) score += 3;
-          } else if (parts.amphoe && rawSearch.includes(parts.amphoe)) {
-            score += 3;
-          }
-          if (targetProvince && (parts.province === targetProvince || t.includes(targetProvince))) {
-            score += 2;
-          }
-          return { el, t, parts, score };
+          return { el, t, parts, score: scoreParts(t, parts) };
         });
         scored.sort((a, b) => b.score - a.score);
         if (scored[0].score > 0 || candidates.length === 1 || attempt >= 5) {
@@ -1603,7 +2057,328 @@
     return { matched: false, tambon: '', amphoe: '', province: '' };
   }
 
-  async function fillAdmetaCustomerCard(parsed, btn = null) {
+  function selectVatRadioInModal(modal, isJuristic) {
+    const targetText = isJuristic ? 'นิติบุคคล' : 'บุคคลธรรมดา';
+    const labels = Array.from(modal.querySelectorAll('label, span, div')).filter(el => {
+      if (!isElementVisible(el)) return false;
+      const t = getElText(el);
+      return t === targetText && (el.children || []).length <= 2;
+    });
+    for (const lbl of labels) {
+      const radio = lbl.querySelector('input[type="radio"]') || lbl.parentElement?.querySelector('input[type="radio"]');
+      if (radio && !radio.disabled) {
+        if (!radio.checked) triggerRealClick(radio);
+        return true;
+      }
+      triggerRealClick(lbl);
+      return true;
+    }
+    return false;
+  }
+
+  async function fillAdmetaVatModal(vatData, fallbackCustomer = null, btn = null) {
+    const defaultLabel = btn?.dataset?.defaultLabel || 'วาง VAT';
+    const setBtnState = (label, bg, resetMs = 0) => {
+      if (!btn) return;
+      btn.textContent = label;
+      btn.style.background = bg;
+      clearTimeout(btn._resetTimer);
+      if (resetMs > 0) {
+        btn._resetTimer = setTimeout(() => {
+          if (!btn.isConnected) return;
+          btn.textContent = defaultLabel;
+          btn.style.background = '#00897b';
+        }, resetMs);
+      }
+    };
+
+    const foundModal = findVatModal();
+    if (!foundModal) {
+      setBtnState('ไม่พบหน้าต่าง VAT', '#dc2626', 2500);
+      return { ok: false, error: 'ไม่พบหน้าต่างข้อมูลใบกำกับภาษี', issues: [] };
+    }
+
+    const { modal } = foundModal;
+    clearAdmetaFieldWarnings(modal);
+
+    if (!vatData || (!vatData.taxId && !vatData.name && !vatData.email && !vatData.rawAddress && !vatData.address)) {
+      setBtnState('ไม่พบข้อมูล VAT', '#d97706', 2500);
+      showAdmetaWarningBanner(modal, [{ field: 'ใบกำกับภาษี', reason: 'ไม่พบข้อมูลใบกำกับภาษีในคลิปบอร์ดหรือแชทล่าสุด' }], modal.querySelector('input')?.parentElement);
+      return { ok: false, error: 'ไม่พบข้อมูลใบกำกับภาษี', issues: [{ field: 'ใบกำกับภาษี', reason: 'ไม่พบข้อมูลใบกำกับภาษี' }] };
+    }
+
+    setBtnState('กำลังวาง VAT...', '#0284c7');
+
+    const issues = [];
+    const pushIssue = (field, reason, control = null, severity = 'error') => {
+      issues.push({ field, reason });
+      if (control) markAdmetaFieldWarning(control, reason, severity);
+    };
+
+    const taxInput = modal.querySelector('input[placeholder*="กรอกให้ครบ"]') || findControlByLabelIn(modal, ['เลขประจำตัวผู้เสียภาษี']);
+    const getNameInput = () => findControlByLabelIn(modal, ['ชื่อลูกค้า/นิติบุคคล', 'ชื่อลูกค้า']);
+    const getBranchInput = () => modal.querySelector('input[placeholder="00000"]') || findControlByLabelIn(modal, ['รหัสสาขา']);
+    const getAddrInput = () => findControlByLabelIn(modal, ['ที่อยู่']);
+    const getZipInput = () => findControlByLabelIn(modal, ['รหัสไปรษณีย์', 'รหัส ปณ.']);
+    const getTambonControl = () => modal.querySelector('input[placeholder*="พิมพ์รหัสแล้วเลือกตำบล"], select[placeholder*="ตำบล"]') || findControlByLabelIn(modal, ['ตำบล / อำเภอ / จังหวัด', 'ตำบล/อำเภอ/จังหวัด']);
+    const getPhoneInput = () => findControlByLabelIn(modal, ['เบอร์โทร', 'โทร']);
+    const getEmailInput = () => findControlByLabelIn(modal, ['อีเมล', 'อีเมล์']);
+
+    const cleanTaxId = String(vatData.taxId || '').replace(/\D/g, '');
+    const effectivePhone = String(vatData.phone || fallbackCustomer?.phone || '').replace(/\D/g, '');
+    const effectiveEmail = String(vatData.email || '').trim();
+    const effectiveName = String(vatData.name || fallbackCustomer?.name || '').trim();
+    const effectiveBranchCode = normalizeVatBranchCode(vatData.branchCode || vatData.branch || '');
+
+    // 1) ตรวจสอบและวางเลขประจำตัวผู้เสียภาษี 13 หลักก่อน (จำเป็นเพื่อปลดล็อกช่องด้านล่าง)
+    if (!cleanTaxId) {
+      pushIssue('เลขผู้เสียภาษี', 'ไม่พบเลขประจำตัวผู้เสียภาษี 13 หลัก (กรุณากรอกเพื่อปลดล็อกช่องด้านล่าง)', taxInput);
+      showAdmetaWarningBanner(modal, issues, taxInput?.parentElement);
+      setBtnState('ขาดเลขผู้เสียภาษี 13 หลัก', '#dc2626', 3500);
+      return { ok: true, vatFilled: true, rdFound: false, postalMatched: true, issues };
+    }
+
+    if (cleanTaxId.length !== 13) {
+      if (taxInput) setReactInputValue(taxInput, cleanTaxId);
+      pushIssue('เลขผู้เสียภาษี', `เลขผู้เสียภาษีไม่ครบ 13 หลัก (พบ ${cleanTaxId.length} หลัก)`, taxInput);
+      showAdmetaWarningBanner(modal, issues, taxInput?.parentElement);
+      setBtnState(`เลขไม่ครบ 13 หลัก (${cleanTaxId.length})`, '#dc2626', 3500);
+      return { ok: true, vatFilled: true, rdFound: false, postalMatched: true, issues };
+    }
+
+    if (taxInput) {
+      setReactInputValue(taxInput, cleanTaxId);
+    }
+
+    // 2) รอระบบกรมสรรพากรค้นหาข้อมูล (สูงสุด ~6 วินาที)
+    setBtnState('กำลังค้นหากรมสรรพากร...', '#0284c7');
+    let rdFound = false;
+    let unlockedAt = 0;
+    const waitStart = Date.now();
+    while (Date.now() - waitStart < 6000) {
+      await delay(200);
+      const modalText = getElText(modal);
+      const nameInp = getNameInput();
+      const isUnlocked = Boolean(nameInp && !nameInp.disabled);
+
+      if (modalText.includes('ตรวจสอบก่อนกดตกลง') || (isUnlocked && String(nameInp?.value || '').trim().length > 0)) {
+        rdFound = true;
+        break;
+      }
+      if (modalText.includes('ไม่พบข้อมูล') || modalText.includes('กรุณากรอกข้อมูลเอง')) {
+        rdFound = false;
+        break;
+      }
+      if (isUnlocked) {
+        if (!unlockedAt) unlockedAt = Date.now();
+        const isStillLoading = /กำลังค้นหา|กำลังโหลด|กำลังดึง/i.test(modalText);
+        if (!isStillLoading && Date.now() - unlockedAt >= 1200) {
+          rdFound = Boolean(String(nameInp?.value || '').trim());
+          break;
+        }
+      }
+    }
+
+    await delay(150);
+
+    let vatPostalMatched = true;
+
+    if (rdFound) {
+      // กรณีภาพที่ 3: พบข้อมูลในระบบกรมสรรพากร → ยึดข้อมูลจากระบบ แล้วเติมเฉพาะช่องที่ยังว่าง + รหัสสาขาที่ไม่ใช่ 00000
+      if (effectiveBranchCode && effectiveBranchCode !== '00000') {
+        const branchInp = getBranchInput();
+        if (branchInp && !branchInp.disabled) {
+          setReactInputValue(branchInp, effectiveBranchCode);
+        }
+      }
+
+      const phoneInp = getPhoneInput();
+      if (phoneInp && !phoneInp.disabled) {
+        const currentPhone = String(phoneInp.value || '').replace(/\D/g, '');
+        if (!currentPhone && effectivePhone) {
+          setReactInputValue(phoneInp, effectivePhone);
+        }
+        const finalPhone = String(phoneInp.value || '').replace(/\D/g, '');
+        if (!finalPhone) {
+          pushIssue('เบอร์โทร (VAT)', 'ยังไม่มีเบอร์โทร', phoneInp, 'warn');
+        } else if (!isValidThaiPhone(finalPhone)) {
+          pushIssue('เบอร์โทร (VAT)', `เบอร์โทรไม่ถูกต้อง (${finalPhone})`, phoneInp);
+        }
+      }
+
+      const emailInp = getEmailInput();
+      if (emailInp && !emailInp.disabled) {
+        const currentEmail = String(emailInp.value || '').trim();
+        if (!currentEmail && effectiveEmail) {
+          setReactInputValue(emailInp, effectiveEmail);
+        }
+        const finalEmail = String(emailInp.value || '').trim();
+        if (!finalEmail) {
+          pushIssue('อีเมล (VAT)', 'ยังไม่มีอีเมล (ต้องมีตอนเปิดบิล)', emailInp, 'warn');
+        } else if (!isValidEmailFormat(finalEmail)) {
+          pushIssue('อีเมล (VAT)', `รูปแบบอีเมลไม่ถูกต้อง (${finalEmail})`, emailInp);
+        }
+      }
+    } else {
+      // กรณีภาพที่ 4: ไม่พบข้อมูลในระบบ → วางข้อมูลทุกช่อง (ดึงชื่อ/ที่อยู่จัดส่งมาเติมถ้าส่วน VAT ไม่ได้ระบุ)
+      if (!isValidThaiTaxId13(cleanTaxId)) {
+        pushIssue('เลขผู้เสียภาษี', 'เลข 13 หลักไม่ผ่านสูตรตรวจสอบ (กรุณาเช็กตัวเลขอีกครั้ง)', taxInput, 'warn');
+      }
+
+      selectVatRadioInModal(modal, Boolean(vatData.isJuristic));
+      await delay(150);
+
+      const nameInp = getNameInput();
+      if (nameInp && !nameInp.disabled) {
+        if (effectiveName) {
+          setReactInputValue(nameInp, effectiveName);
+        } else {
+          pushIssue('ชื่อลูกค้า/นิติบุคคล', 'ยังไม่มีชื่อลูกค้า/นิติบุคคล', nameInp);
+        }
+      }
+
+      if (vatData.isJuristic) {
+        const branchInp = getBranchInput();
+        if (branchInp && !branchInp.disabled) {
+          const codeToFill = effectiveBranchCode || '00000';
+          setReactInputValue(branchInp, codeToFill);
+          if (!/^\d{5}$/.test(codeToFill)) {
+            pushIssue('รหัสสาขา', 'รหัสสาขาควรเป็นตัวเลข 5 หลัก', branchInp, 'warn');
+          }
+        }
+      }
+
+      // เตรียมข้อมูลที่อยู่ VAT (fallback ไปที่อยู่จัดส่งหากลูกค้าไม่ได้ระบุที่อยู่แยก)
+      const useFallbackAddr = !vatData.postalCode && !vatData.address && !vatData.rawAddress && Boolean(fallbackCustomer);
+      const vatAddrSource = useFallbackAddr
+        ? {
+            address: fallbackCustomer.address || '',
+            rawAddress: fallbackCustomer.rawAddress || '',
+            tambon: fallbackCustomer.tambon || '',
+            amphoe: fallbackCustomer.amphoe || '',
+            province: fallbackCustomer.province || '',
+            postalCode: fallbackCustomer.postalCode || ''
+          }
+        : {
+            address: vatData.address || '',
+            rawAddress: vatData.rawAddress || '',
+            tambon: vatData.tambon || '',
+            amphoe: vatData.amphoe || '',
+            province: vatData.province || '',
+            postalCode: vatData.postalCode || ''
+          };
+
+      let finalVatAddr = vatAddrSource.address || vatAddrSource.rawAddress || '';
+      const zipInp = getZipInput();
+      const tambonCtrl = getTambonControl();
+
+      if (vatAddrSource.postalCode && /^\d{5}$/.test(vatAddrSource.postalCode)) {
+        if (zipInp && !zipInp.disabled) {
+          const zipRes = await selectAdmetaPostalOption(zipInp, vatAddrSource, { tambonControl: tambonCtrl });
+          vatPostalMatched = zipRes.matched;
+          if (zipRes.matched && typeof global.IHC_EXT?.stripTrailingAddressAdminParts === 'function') {
+            finalVatAddr = global.IHC_EXT.stripTrailingAddressAdminParts(finalVatAddr, {
+              tambon: zipRes.tambon || vatAddrSource.tambon,
+              amphoe: zipRes.amphoe || vatAddrSource.amphoe,
+              province: zipRes.province || vatAddrSource.province
+            });
+          }
+          if (!zipRes.matched) {
+            pushIssue('ตำบล/อำเภอ/จังหวัด (VAT)', 'กรุณาเลือกตำบล / อำเภอ / จังหวัด ให้ตรงกับรหัสไปรษณีย์', tambonCtrl || zipInp, 'warn');
+          }
+        }
+      } else {
+        vatPostalMatched = false;
+        pushIssue('รหัสไปรษณีย์ (VAT)', 'ไม่พบรหัสไปรษณีย์ 5 หลัก', zipInp);
+      }
+
+      const addrInp = getAddrInput();
+      if (addrInp && !addrInp.disabled) {
+        if (finalVatAddr) {
+          setReactInputValue(addrInp, finalVatAddr);
+        } else {
+          pushIssue('ที่อยู่ (VAT)', 'ยังไม่มีที่อยู่ (เลขที่/หมู่/ซอย/ถนน)', addrInp);
+        }
+      }
+
+      const phoneInp = getPhoneInput();
+      if (phoneInp && !phoneInp.disabled) {
+        if (effectivePhone) {
+          setReactInputValue(phoneInp, effectivePhone);
+        }
+        if (!effectivePhone) {
+          pushIssue('เบอร์โทร (VAT)', 'ยังไม่มีเบอร์โทร', phoneInp, 'warn');
+        } else if (!isValidThaiPhone(effectivePhone)) {
+          pushIssue('เบอร์โทร (VAT)', `เบอร์โทรไม่ถูกต้อง (${effectivePhone})`, phoneInp);
+        }
+      }
+
+      const emailInp = getEmailInput();
+      if (emailInp && !emailInp.disabled) {
+        if (effectiveEmail) {
+          setReactInputValue(emailInp, effectiveEmail);
+        }
+        if (!effectiveEmail) {
+          pushIssue('อีเมล (VAT)', 'ยังไม่มีอีเมล (ต้องมีตอนเปิดบิล)', emailInp, 'warn');
+        } else if (!isValidEmailFormat(effectiveEmail)) {
+          pushIssue('อีเมล (VAT)', `รูปแบบอีเมลไม่ถูกต้อง (${effectiveEmail})`, emailInp);
+        }
+      }
+    }
+
+    if (issues.length > 0) {
+      showAdmetaWarningBanner(modal, issues, taxInput?.parentElement);
+      setBtnState(
+        rdFound ? `ดึงสรรพากรแล้ว (เช็ก ${issues.length} ช่อง)` : `วาง VAT แล้ว (เช็ก ${issues.length} ช่อง)`,
+        '#d97706',
+        4500
+      );
+    } else {
+      setBtnState(
+        rdFound ? '✓ ดึงจากสรรพากรครบแล้ว' : '✓ วางข้อมูล VAT ครบแล้ว',
+        '#16a34a',
+        3500
+      );
+    }
+
+    // ค้างหน้าต่างไว้ให้แอดมินตรวจสอบแล้วกด "ตกลง" เอง
+    return { ok: true, vatFilled: true, rdFound, postalMatched: vatPostalMatched, issues };
+  }
+
+  async function fillAdmetaVatModalFromClipboard(btn) {
+    let parsed = null;
+    try {
+      const clipText = await navigator.clipboard.readText();
+      const fullParsed = parseCustomerClipboardText(clipText);
+      if (fullParsed?.vat?.hasVat) {
+        parsed = fullParsed;
+      } else {
+        const directVat = parseVatBlockText(clipText, fullParsed);
+        if (directVat) {
+          parsed = { ...(fullParsed || {}), vat: directVat };
+        }
+      }
+    } catch (_) {}
+
+    // Fallback: ดึงจากข้อมูลที่เพิ่งส่งมาจาก Zaapi (อายุไม่เกิน 30 นาที)
+    if (!parsed || !parsed.vat?.hasVat) {
+      try {
+        const storageKey = global.IHC_EXT?.STORAGE_KEYS?.COPIED_CUSTOMER_FOR_ADMETA || 'erpCopiedCustomerForAdmeta';
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          const data = await chrome.storage.local.get(storageKey);
+          const saved = data?.[storageKey];
+          if (saved && saved.vat?.hasVat && (Date.now() - (Number(saved.copiedAt) || 0)) <= 30 * 60 * 1000) {
+            parsed = saved;
+          }
+        }
+      } catch (_) {}
+    }
+
+    return fillAdmetaVatModal(parsed?.vat || null, parsed || null, btn);
+  }
+
+  async function fillAdmetaCustomerCard(parsed, btn = null, options = {}) {
+    const mode = String(options?.mode || 'all');
     const defaultLabel = btn?.dataset?.defaultLabel || 'วางข้อมูลลูกค้า';
     const setBtnState = (label, bg, resetMs = 0) => {
       if (!btn) return;
@@ -1619,7 +2394,46 @@
       }
     };
 
-    if (!parsed || (!parsed.name && !parsed.phone && !parsed.address && !parsed.deposit && !parsed.shirtSize)) {
+    // โหมดเฉพาะใบกำกับภาษี (VAT Only): เปิดหน้าต่าง VAT แล้ววางเฉพาะส่วน VAT
+    if (mode === 'vat_only') {
+      if (!parsed || !parsed.vat?.hasVat) {
+        setBtnState('ไม่พบข้อมูล VAT', '#d97706', 2500);
+        return { ok: false, error: 'ไม่พบข้อมูลใบกำกับภาษี (VAT)' };
+      }
+      let modalFound = findVatModal();
+      if (!modalFound) {
+        const foundCard = findCustomerCardContainer();
+        if (!foundCard) {
+          return { ok: false, error: 'ไม่พบกล่องข้อมูลลูกค้าบนหน้า Admeta' };
+        }
+        const vatTriggerBtn = Array.from(foundCard.card.querySelectorAll('button, [role="button"], a')).find(el => {
+          if (!isElementVisible(el) || el.id === PASTE_CUST_BTN_ID) return false;
+          return getElText(el).includes('ใบกำกับภาษี');
+        });
+        if (!vatTriggerBtn) {
+          return { ok: false, error: 'ไม่พบปุ่ม +ใบกำกับภาษี บนหน้า Admeta' };
+        }
+        triggerRealClick(vatTriggerBtn);
+        modalFound = await waitForElement(() => findVatModal(), 4000, 150);
+        if (!modalFound) {
+          return { ok: false, error: 'เปิดหน้าต่างใบกำกับภาษีไม่สำเร็จ' };
+        }
+      }
+      ensureAdmetaVatPasteButton();
+      const vatBtn = document.getElementById(PASTE_VAT_BTN_ID);
+      const vatRes = await fillAdmetaVatModal(parsed.vat, parsed, vatBtn);
+      return {
+        ok: Boolean(vatRes?.ok),
+        postalMatched: true,
+        issues: [],
+        vatFilled: Boolean(vatRes?.vatFilled),
+        vatRdFound: Boolean(vatRes?.rdFound),
+        vatPostalMatched: vatRes ? Boolean(vatRes.postalMatched) : true,
+        vatIssues: vatRes?.issues || []
+      };
+    }
+
+    if (!parsed || (!parsed.name && !parsed.phone && !parsed.address && !parsed.deposit && !parsed.shirtSize && !parsed.vat?.hasVat)) {
       setBtnState('ไม่พบข้อมูลลูกค้าในคลิปบอร์ด', '#d97706', 2500);
       return { ok: false, error: 'ไม่พบข้อมูลลูกค้า' };
     }
@@ -1631,68 +2445,94 @@
     }
 
     const { card } = found;
+    clearAdmetaFieldWarnings(card);
     card.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
     setBtnState('กำลังวาง...', '#0284c7');
 
-    const findControlByLabel = (labelText) => {
-      const labels = Array.from(card.querySelectorAll('label, span, div, p')).filter(el => {
-        if (!isElementVisible(el) || (el.children || []).length > 0) return false;
-        const t = getElText(el);
-        return t === labelText || t === `${labelText}:`;
-      });
-      for (const lbl of labels) {
-        const ctrl = lbl.parentElement?.querySelector('input:not([type="hidden"]), select, textarea');
-        if (ctrl && isElementVisible(ctrl)) return ctrl;
-      }
-      return null;
+    const issues = [];
+    const pushIssue = (field, reason, control = null, severity = 'error') => {
+      issues.push({ field, reason });
+      if (control) markAdmetaFieldWarning(control, reason, severity);
     };
 
+    const findControlByLabel = (labelText) => findControlByLabelIn(card, [labelText]);
+
     // 1) ชื่อ
+    const nameInput = card.querySelector('input[placeholder*="สมชาย"]') || findControlByLabel('ชื่อ');
     if (parsed.name) {
-      const nameInput = card.querySelector('input[placeholder*="สมชาย"]') || findControlByLabel('ชื่อ');
       if (nameInput) setReactInputValue(nameInput, parsed.name);
+    } else if (nameInput) {
+      pushIssue('ชื่อลูกค้า', 'ไม่พบชื่อลูกค้า', nameInput, 'warn');
     }
 
     // 2) โทร
+    const phoneInput = card.querySelector('input[placeholder*="08X"]') || findControlByLabel('โทร');
     if (parsed.phone) {
-      const phoneInput = card.querySelector('input[placeholder*="08X"]') || findControlByLabel('โทร');
       if (phoneInput) setReactInputValue(phoneInput, parsed.phone);
+      if (!isValidThaiPhone(parsed.phone)) {
+        pushIssue('เบอร์โทร', `เบอร์โทรไม่ถูกต้อง (${parsed.phone})`, phoneInput);
+      }
+    } else if (phoneInput) {
+      pushIssue('เบอร์โทร', 'ไม่พบเบอร์โทรลูกค้า', phoneInput, 'warn');
     }
 
-    // 3) กดแท็บ "จัดส่ง" อัตโนมัติเมื่อมีที่อยู่
-    if (parsed.address || parsed.postalCode) {
-      const shipBtn = Array.from(card.querySelectorAll('button, [role="button"], div')).find(el => {
+    const isPickupMode = mode === 'pickup';
+    let postalMatched = true;
+
+    if (isPickupMode) {
+      // โหมดรับที่สาขา: กดแท็บ "รับที่สาขา (-1,000)" แทน "จัดส่ง" และข้ามการกรอกที่อยู่/ปณ.
+      const pickupBtn = Array.from(card.querySelectorAll('button, [role="button"], div')).find(el => {
         if (!isElementVisible(el)) return false;
-        return getElText(el) === 'จัดส่ง' && (el.children || []).length <= 1;
+        const t = getElText(el);
+        return t.includes('รับที่สาขา') && (el.children || []).length <= 1;
       });
-      if (shipBtn) {
-        triggerRealClick(shipBtn);
+      if (pickupBtn) {
+        triggerRealClick(pickupBtn);
         await delay(120);
       }
-    }
-
-    // 4) รหัส ปณ. + เลือก ตำบล/อำเภอ/จังหวัด จาก dropdown
-    let postalMatched = true;
-    let finalAddr = parsed.address;
-    if (parsed.postalCode) {
-      const zipInput = card.querySelector('input[placeholder*="รหัส ปณ"]') || findControlByLabel('รหัส ปณ.');
-      if (zipInput) {
-        const zipRes = await selectAdmetaPostalOption(zipInput, parsed);
-        postalMatched = zipRes.matched;
-        if (zipRes.matched && typeof global.IHC_EXT?.stripTrailingAddressAdminParts === 'function') {
-          finalAddr = global.IHC_EXT.stripTrailingAddressAdminParts(finalAddr, {
-            tambon: zipRes.tambon || parsed.tambon,
-            amphoe: zipRes.amphoe || parsed.amphoe,
-            province: zipRes.province || parsed.province
-          });
+    } else {
+      // 3) กดแท็บ "จัดส่ง" อัตโนมัติเมื่อมีที่อยู่
+      if (parsed.address || parsed.postalCode) {
+        const shipBtn = Array.from(card.querySelectorAll('button, [role="button"], div')).find(el => {
+          if (!isElementVisible(el)) return false;
+          return getElText(el) === 'จัดส่ง' && (el.children || []).length <= 1;
+        });
+        if (shipBtn) {
+          triggerRealClick(shipBtn);
+          await delay(120);
         }
       }
-    }
 
-    // 5) บ้านเลขที่ / หมู่ / ซอย / ถนน / อาคาร
-    if (finalAddr) {
+      // 4) รหัส ปณ. + เลือก ตำบล/อำเภอ/จังหวัด จาก dropdown
+      let finalAddr = parsed.address;
+      const zipInput = card.querySelector('input[placeholder*="รหัส ปณ"]') || findControlByLabel('รหัส ปณ.');
+      if (parsed.postalCode && /^\d{5}$/.test(parsed.postalCode)) {
+        if (zipInput) {
+          const zipRes = await selectAdmetaPostalOption(zipInput, parsed);
+          postalMatched = zipRes.matched;
+          if (zipRes.matched && typeof global.IHC_EXT?.stripTrailingAddressAdminParts === 'function') {
+            finalAddr = global.IHC_EXT.stripTrailingAddressAdminParts(finalAddr, {
+              tambon: zipRes.tambon || parsed.tambon,
+              amphoe: zipRes.amphoe || parsed.amphoe,
+              province: zipRes.province || parsed.province
+            });
+          }
+          if (!zipRes.matched) {
+            pushIssue('ตำบล/อำเภอ/จังหวัด', 'กรุณาเลือกตำบล / อำเภอ / จังหวัด จากรายการ', zipInput, 'warn');
+          }
+        }
+      } else if (parsed.address || parsed.rawAddress) {
+        postalMatched = false;
+        pushIssue('รหัส ปณ.', 'ไม่พบรหัสไปรษณีย์ 5 หลัก', zipInput);
+      }
+
+      // 5) บ้านเลขที่ / หมู่ / ซอย / ถนน / อาคาร
       const addrInput = card.querySelector('input[placeholder*="บ้านเลขที่"], textarea[placeholder*="บ้านเลขที่"]');
-      if (addrInput) setReactInputValue(addrInput, finalAddr);
+      if (finalAddr) {
+        if (addrInput) setReactInputValue(addrInput, finalAddr);
+      } else if (parsed.postalCode && addrInput) {
+        pushIssue('ที่อยู่', 'ยังไม่มีบ้านเลขที่/หมู่/ซอย/ถนน', addrInput, 'warn');
+      }
     }
 
     // 6) มัดจำ (เฉพาะเมื่อมีบรรทัด มัดจำ: ในข้อความ)
@@ -1713,16 +2553,57 @@
         if (opt) {
           shirtSelect.value = opt.value;
           shirtSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        } else {
+          pushIssue('เสื้อ', `ไม่พบไซส์เสื้อ "${targetSize}" ในตัวเลือก`, shirtSelect, 'warn');
         }
       }
     }
 
-    if (parsed.postalCode && !postalMatched) {
-      setBtnState('วางแล้ว (เช็กตำบล/ปณ.)', '#d97706', 3200);
+    if (issues.length > 0) {
+      showAdmetaWarningBanner(card, issues);
+    }
+
+    // 8) ถ้ามีข้อมูลใบกำกับภาษี (VAT) และไม่ใช่โหมด customer_only → กด "+ ใบกำกับภาษี" แล้ววาง VAT อัตโนมัติ
+    let vatResult = null;
+    if (mode !== 'customer_only' && parsed.vat && parsed.vat.hasVat) {
+      const vatTriggerBtn = Array.from(card.querySelectorAll('button, [role="button"], a')).find(el => {
+        if (!isElementVisible(el) || el.id === PASTE_CUST_BTN_ID) return false;
+        const t = getElText(el);
+        return t.includes('ใบกำกับภาษี');
+      });
+      if (vatTriggerBtn) {
+        setBtnState('กำลังเปิดใบกำกับภาษี...', '#0284c7');
+        triggerRealClick(vatTriggerBtn);
+        const modalReady = await waitForElement(() => findVatModal(), 4000, 150);
+        if (modalReady) {
+          ensureAdmetaVatPasteButton();
+          const vatBtn = document.getElementById(PASTE_VAT_BTN_ID);
+          vatResult = await fillAdmetaVatModal(parsed.vat, parsed, vatBtn);
+        } else {
+          pushIssue('ใบกำกับภาษี', 'เปิดหน้าต่างใบกำกับภาษีไม่สำเร็จ');
+          showAdmetaWarningBanner(card, issues);
+        }
+      }
+    }
+
+    const totalIssues = [...issues, ...(vatResult?.issues || [])];
+    if (totalIssues.length > 0) {
+      setBtnState(`วางแล้ว (⚠ เช็ก ${totalIssues.length} ช่อง)`, '#d97706', 4000);
+    } else if (vatResult?.vatFilled) {
+      setBtnState('วางข้อมูล + VAT แล้ว', '#16a34a', 2500);
     } else {
       setBtnState('วางข้อมูลแล้ว', '#16a34a', 2000);
     }
-    return { ok: true, postalMatched };
+
+    return {
+      ok: true,
+      postalMatched,
+      issues,
+      vatFilled: Boolean(vatResult?.vatFilled),
+      vatRdFound: Boolean(vatResult?.rdFound),
+      vatPostalMatched: vatResult ? Boolean(vatResult.postalMatched) : true,
+      vatIssues: vatResult?.issues || []
+    };
   }
 
   async function fillAdmetaCustomerCardFromClipboard(btn) {
@@ -1733,7 +2614,7 @@
     } catch (_) {}
 
     // Fallback: ดึงจากข้อมูลลูกค้าที่เพิ่งกดปุ่มบน Zaapi (อายุไม่เกิน 30 นาที)
-    if (!parsed || (!parsed.name && !parsed.phone && !parsed.address && !parsed.deposit && !parsed.shirtSize)) {
+    if (!parsed || (!parsed.name && !parsed.phone && !parsed.address && !parsed.deposit && !parsed.shirtSize && !parsed.vat?.hasVat)) {
       try {
         const storageKey = global.IHC_EXT?.STORAGE_KEYS?.COPIED_CUSTOMER_FOR_ADMETA || 'erpCopiedCustomerForAdmeta';
         if (typeof chrome !== 'undefined' && chrome.storage?.local) {
@@ -1760,57 +2641,128 @@
 
     const found = findCustomerCardContainer();
     if (!found) return;
-    const { card } = found;
+    const { card, heading } = found;
     if (card.querySelector(`#${PASTE_CUST_BTN_ID}`)) return;
-
-    try {
-      if (window.getComputedStyle(card).position === 'static') {
-        card.style.position = 'relative';
-      }
-    } catch (_) {
-      if (!card.style.position) card.style.position = 'relative';
-    }
 
     const btn = document.createElement('button');
     btn.id = PASTE_CUST_BTN_ID;
     btn.type = 'button';
     btn.dataset.defaultLabel = 'วางข้อมูลลูกค้า';
     btn.textContent = 'วางข้อมูลลูกค้า';
-    btn.title = 'วางข้อมูลลูกค้าจาก Clipboard ลงกล่องนี้พร้อมเลือก ตำบล/อำเภอ/จังหวัด อัตโนมัติ';
-    btn.style.cssText = `
-      position: absolute;
-      top: 8px;
-      right: 12px;
-      z-index: 10;
-      background: #00897b;
-      color: #ffffff;
-      border: none;
-      border-radius: 999px;
-      padding: 4px 11px;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-      box-shadow: 0 1px 4px rgba(0, 137, 123, 0.25);
-      transition: background 0.15s ease;
-    `;
+    btn.title = 'วางข้อมูลลูกค้า (+ ใบกำกับภาษีอัตโนมัติถ้ามี) พร้อมตรวจสอบข้อมูลไม่ครบ';
+
+    // วางปุ่มไว้ข้างปุ่ม "+ ใบกำกับภาษี" เพื่อไม่ให้ซ้อนทับกัน
+    const vatTriggerBtn = Array.from(card.querySelectorAll('button, [role="button"], a')).find(el => {
+      if (!isElementVisible(el)) return false;
+      return getElText(el).includes('ใบกำกับภาษี');
+    });
+
+    if (vatTriggerBtn && vatTriggerBtn.parentElement) {
+      btn.style.cssText = `
+        background: #00897b;
+        color: #ffffff;
+        border: none;
+        border-radius: 999px;
+        padding: 4px 10px;
+        margin-right: 6px;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        box-shadow: 0 1px 4px rgba(0, 137, 123, 0.25);
+        transition: background 0.15s ease;
+        vertical-align: middle;
+      `;
+      vatTriggerBtn.parentElement.insertBefore(btn, vatTriggerBtn);
+    } else {
+      try {
+        if (window.getComputedStyle(card).position === 'static') {
+          card.style.position = 'relative';
+        }
+      } catch (_) {
+        if (!card.style.position) card.style.position = 'relative';
+      }
+      btn.style.cssText = `
+        position: absolute;
+        top: 8px;
+        right: 12px;
+        z-index: 10;
+        background: #00897b;
+        color: #ffffff;
+        border: none;
+        border-radius: 999px;
+        padding: 4px 11px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        box-shadow: 0 1px 4px rgba(0, 137, 123, 0.25);
+        transition: background 0.15s ease;
+      `;
+      card.appendChild(btn);
+    }
+
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
       fillAdmetaCustomerCardFromClipboard(btn);
     });
+  }
 
-    card.appendChild(btn);
+  function ensureAdmetaVatPasteButton() {
+    if (typeof document === 'undefined' || !document.body) return;
+    const found = findVatModal();
+    if (!found) return;
+    const { modal, heading } = found;
+    if (modal.querySelector(`#${PASTE_VAT_BTN_ID}`)) return;
+
+    const btn = document.createElement('button');
+    btn.id = PASTE_VAT_BTN_ID;
+    btn.type = 'button';
+    btn.dataset.defaultLabel = 'วาง VAT';
+    btn.textContent = 'วาง VAT';
+    btn.title = 'วางข้อมูลใบกำกับภาษีจาก Clipboard / Zaapi ลงหน้าต่างนี้';
+    btn.style.cssText = `
+      background: #00897b;
+      color: #ffffff;
+      border: none;
+      border-radius: 999px;
+      padding: 4px 12px;
+      margin-left: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 1px 4px rgba(0, 137, 123, 0.3);
+      transition: background 0.15s ease;
+      vertical-align: middle;
+    `;
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      fillAdmetaVatModalFromClipboard(btn);
+    });
+
+    const headerRow = heading?.parentElement;
+    if (headerRow) {
+      headerRow.appendChild(btn);
+    } else {
+      modal.prepend(btn);
+    }
   }
 
   let pasteBtnTimer = null;
   function initAdmetaCustomerPasteObserver() {
     if (typeof document === 'undefined' || !document.body) return;
     ensureAdmetaCustomerPasteButton();
+    ensureAdmetaVatPasteButton();
     if (typeof MutationObserver === 'function') {
       const obs = new MutationObserver(() => {
         clearTimeout(pasteBtnTimer);
-        pasteBtnTimer = setTimeout(ensureAdmetaCustomerPasteButton, 250);
+        pasteBtnTimer = setTimeout(() => {
+          ensureAdmetaCustomerPasteButton();
+          ensureAdmetaVatPasteButton();
+        }, 250);
       });
       obs.observe(document.body, { childList: true, subtree: true });
     }
@@ -1825,7 +2777,7 @@
       if (!msg || msg.type !== 'ERP_FILL_ADMETA_CUSTOMER') return false;
       (async () => {
         const btn = document.getElementById(PASTE_CUST_BTN_ID);
-        const res = await fillAdmetaCustomerCard(msg.customer || null, btn);
+        const res = await fillAdmetaCustomerCard(msg.customer || null, btn, { mode: msg.mode || 'all' });
         sendResponse(res);
       })();
       return true;
@@ -1835,8 +2787,6 @@
   let hasStartedAdmetaJob = false;
 
   async function init() {
-    initAdmetaCustomerPasteObserver();
-    initAdmetaCustomerMessageListener();
     if (hasStartedAdmetaJob) return;
     if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -1864,6 +2814,10 @@
   global.IHC_EXT = global.IHC_EXT || {};
   global.IHC_EXT.admeta = {
     parseCustomerClipboardText,
-    ensureAdmetaCustomerPasteButton
+    parseVatBlockText,
+    normalizeVatBranchCode,
+    isValidThaiTaxId13,
+    ensureAdmetaCustomerPasteButton,
+    ensureAdmetaVatPasteButton
   };
 })(typeof window !== 'undefined' ? window : globalThis);

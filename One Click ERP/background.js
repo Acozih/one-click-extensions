@@ -292,6 +292,30 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg.type !== 'string') return false;
 
+  if (msg.type === 'ERP_OPEN_ADMETA_TAB') {
+    (async () => {
+      try {
+        const tabs = await chrome.tabs.query({
+          url: [
+            'https://admeta.me/admin/spec-builder*',
+            'https://admeta.me/admin/spec-diy*'
+          ]
+        });
+        if (tabs && tabs.length > 0) {
+          const sorted = [...tabs].sort((a, b) => (Number(b.lastAccessed) || 0) - (Number(a.lastAccessed) || 0));
+          await focusTab(sorted[0].id);
+          sendResponse({ ok: true, reused: true });
+          return;
+        }
+        await chrome.tabs.create({ url: ADMETA_SPEC_URL, active: true });
+        sendResponse({ ok: true, reused: false });
+      } catch (err) {
+        sendResponse({ ok: false, error: err?.message || 'เปิดหน้า Admeta ไม่สำเร็จ' });
+      }
+    })();
+    return true;
+  }
+
   if (msg.type === 'ERP_PASTE_CUSTOMER_TO_OPEN_ADMETA') {
     (async () => {
       try {
@@ -306,28 +330,36 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           return;
         }
 
-        // เลือกแท็บ Admeta ที่เพิ่งใช้งานล่าสุด (หรือแท็บที่ active อยู่)
+        // เลือกแท็บ Admeta ที่เพิ่งใช้งานล่าสุด (หรือแท็บที่ active อยู่) แล้วลองส่งทีละแท็บจนกว่าจะเจอแท็บที่มีกล่องข้อมูลลูกค้า
         const sorted = [...tabs].sort((a, b) => {
           const activeDiff = Number(Boolean(b.active)) - Number(Boolean(a.active));
           if (activeDiff !== 0) return activeDiff;
           return (Number(b.lastAccessed) || 0) - (Number(a.lastAccessed) || 0);
         });
-        const targetTab = sorted[0];
 
-        await focusTab(targetTab.id);
-
-        try {
-          const fillResp = await chrome.tabs.sendMessage(targetTab.id, {
-            type: 'ERP_FILL_ADMETA_CUSTOMER',
-            customer: msg.customer || null
-          });
-          sendResponse(fillResp && typeof fillResp === 'object' ? fillResp : { ok: true, postalMatched: true });
-        } catch (err) {
-          sendResponse({
-            ok: false,
-            error: err?.message || 'แท็บ Admeta ไม่ตอบสนอง (ลองกด F5 หน้า Admeta)'
-          });
+        let lastErr = null;
+        for (const tab of sorted) {
+          await focusTab(tab.id);
+          try {
+            const fillResp = await chrome.tabs.sendMessage(tab.id, {
+              type: 'ERP_FILL_ADMETA_CUSTOMER',
+              customer: msg.customer || null,
+              mode: msg.mode || 'all'
+            });
+            if (fillResp && fillResp.ok) {
+              sendResponse(fillResp);
+              return;
+            }
+            lastErr = fillResp || { ok: false, error: 'วางลง Admeta ไม่สำเร็จ' };
+          } catch (err) {
+            lastErr = {
+              ok: false,
+              error: err?.message || 'แท็บ Admeta ไม่ตอบสนอง (ลองกด F5 หน้า Admeta)'
+            };
+          }
         }
+
+        sendResponse(lastErr || { ok: false, error: 'ไม่พบกล่องข้อมูลลูกค้าบนหน้า Admeta' });
       } catch (err) {
         sendResponse({ ok: false, error: err?.message || 'ส่งข้อมูลไป Admeta ไม่สำเร็จ' });
       }

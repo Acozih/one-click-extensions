@@ -1,12 +1,13 @@
 {
-  "updatedAt": "2026-12-27",
-  "summary": "อัปเดตระบบแจ้งเตือนเวอร์ชันใหม่ป้ายแดง NEW ครบทุกโปรเจค + อัปเกรด One Click ERP ฟอร์มจัดส่ง/VAT (Apple Clean + ฐานข้อมูลที่อยู่ไทย 7,436 ตำบล + Zero-Click Auto-Pull)",
+  "updatedAt": "2026-12-28",
+  "summary": "แยกโปรเจกต์ One Click Zaapi (v1.0.5) ออกจาก One Click ERP + เพิ่มแจ้งเตือนอัปเดตบนหน้าเว็บโดยตรงครบทุก Extension",
   "versions": {
-    "One Click ERP": "3.19.3",
-    "One Click ALL": "3.3.6",
-    "One Click Seller": "1.7.3",
-    "One Click Admeta": "1.1.2",
-    "One Click VAT SHP": "1.2.2",
+    "One Click ERP": "3.23.1",
+    "One Click Zaapi": "1.0.5",
+    "One Click ALL": "3.3.7",
+    "One Click Seller": "1.7.4",
+    "One Click Admeta": "1.1.3",
+    "One Click VAT SHP": "1.2.3",
     "One Click iTec": "1.7.0"
   }
 }

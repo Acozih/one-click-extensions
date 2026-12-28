@@ -1922,6 +1922,15 @@
   }
 
   // ==================== ดึงข้อมูลลูกค้าล่าสุดในแชทสำหรับคัดลอกไปวางบน Admeta ====================
+  function normalizeVatBranchCode(branchText) {
+    const s = normalizeThai(branchText || '').trim();
+    if (!s) return '';
+    if (/สำนักงานใหญ่|สนญ\.?|head\s*office|\bhq\b/i.test(s)) return '00000';
+    const dm = s.match(/(?:สาขา(?:ที่)?\s*)?(\d{1,5})\b/);
+    if (dm && dm[1]) return dm[1].padStart(5, '0');
+    return '';
+  }
+
   function formatCustomerClipboardText(info) {
     if (!info) return '';
     const lines = [];
@@ -1940,6 +1949,25 @@
     const fullAddr = (info.rawAddress || info.address || '').trim();
     if (fullAddr) {
       lines.push(`ที่อยู่: ${fullAddr}`);
+    }
+    if (info.vat && info.vat.hasVat) {
+      const v = info.vat;
+      const vatLines = [];
+      const branchLabel = v.branch || (v.branchCode === '00000' ? 'สำนักงานใหญ่' : (v.branchCode ? `สาขา ${v.branchCode}` : ''));
+      const branchFmt = branchLabel ? (branchLabel.startsWith('(') ? branchLabel : `(${branchLabel})`) : '';
+      if (v.name || branchFmt) {
+        vatLines.push([v.name, v.isJuristic ? branchFmt : ''].filter(Boolean).join(' ').trim());
+      }
+      if (v.taxId) vatLines.push(`เลขประจำตัวผู้เสียภาษี: ${v.taxId}`);
+      const vatFullAddr = (v.rawAddress || v.address || '').trim();
+      if (vatFullAddr) vatLines.push(`ที่อยู่: ${vatFullAddr}`);
+      if (v.phone) vatLines.push(`เบอร์โทร: ${v.phone}`);
+      if (v.email) vatLines.push(`อีเมล: ${v.email}`);
+      if (vatLines.length > 0) {
+        if (lines.length > 0) lines.push('');
+        lines.push('ใบกำกับภาษี:');
+        lines.push(...vatLines);
+      }
     }
     return lines.join('\n');
   }
@@ -1988,7 +2016,47 @@
     const amphoe = normalizeThai(parsedOrder?.amphoe || '').trim();
     const province = normalizeThai(parsedOrder?.province || '').trim();
 
-    if (!phone && !rawAddress && !fullName) return null;
+    let vat = null;
+    if (parsedOrder?.vat?.hasVat) {
+      const pv = parsedOrder.vat;
+      const vatTaxId = String(pv.taxId || '').replace(/\D/g, '');
+      const vatName = normalizeThai(
+        pv.isJuristic
+          ? (pv.companyName || '')
+          : [pv.firstName, pv.lastName].filter(Boolean).join(' ')
+      ).trim();
+      const vatBranch = normalizeThai(pv.branch || '').trim();
+      const vatBranchCode = normalizeVatBranchCode(vatBranch);
+      const vatPhone = String(pv.phone || '').replace(/\D/g, '');
+      const vatEmail = normalizeThai(pv.email || '').trim();
+      const vatAddr = normalizeThai(pv.address || '').trim();
+      const vatRawAddr = normalizeThai(pv.rawAddress || vatAddr || '').trim();
+      const vatPostal = normalizeThai(pv.postalCode || '').trim();
+      const vatTambon = normalizeThai(pv.tambon || '').trim();
+      const vatAmphoe = normalizeThai(pv.amphoe || '').trim();
+      const vatProvince = normalizeThai(pv.province || '').trim();
+
+      if (vatTaxId || vatName || vatEmail || vatRawAddr) {
+        vat = {
+          hasVat: true,
+          isJuristic: Boolean(pv.isJuristic),
+          taxId: vatTaxId,
+          name: vatName,
+          branch: vatBranch,
+          branchCode: vatBranchCode,
+          address: vatAddr,
+          rawAddress: vatRawAddr,
+          tambon: vatTambon,
+          amphoe: vatAmphoe,
+          province: vatProvince,
+          postalCode: vatPostal,
+          phone: vatPhone || phone,
+          email: vatEmail
+        };
+      }
+    }
+
+    if (!phone && !rawAddress && !fullName && !vat) return null;
 
     const info = {
       name: fullName,
@@ -2000,7 +2068,8 @@
       province,
       postalCode,
       deposit,
-      shirtSize
+      shirtSize,
+      ...(vat ? { vat } : {})
     };
     info.formattedText = formatCustomerClipboardText(info);
     return info.formattedText ? info : null;
@@ -2249,6 +2318,167 @@
     }
   }
 
+  function findLatestVatInfoEntry(sharedScan = null) {
+    const { nodes } = sharedScan || scanCenterChatNodes();
+    const candidates = nodes
+      .filter(({ rect: r, txt }) => {
+        if (r.width < 100 || r.height < 22) return false;
+        if (isZaapiSystemNoiseText(txt)) return false;
+        const hasTax13 = /(?:^|[^\d])\d[\d\s-]{11,17}\d(?!\d)/.test(txt);
+        const hasVatWord = /(?:ใบกำกับภาษี|เลขประจำตัวผู้เสียภาษี|เลขผู้เสียภาษี|สำนักงานใหญ่|TAX\s*ID|\bVAT\b)/i.test(txt);
+        return hasTax13 || hasVatWord;
+      })
+      .map(n => n.el);
+
+    if (candidates.length === 0) return null;
+    const leafCandidates = candidates.filter(el => !candidates.some(other => other !== el && el.contains(other)));
+    leafCandidates.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+
+    for (let i = leafCandidates.length - 1; i >= 0; i--) {
+      const el = leafCandidates[i];
+      const text = normalizeThai(el.innerText || '').trim();
+      const info = extractCustomerInfoForAdmeta(text);
+      if (info && info.vat?.hasVat) {
+        return { el, text, info };
+      }
+      // กรณีบับเบิ้ลมีเฉพาะข้อความ VAT โดยไม่มีหัวข้อ "ใบกำกับภาษี:"
+      const wrappedInfo = extractCustomerInfoForAdmeta(`ใบกำกับภาษี:\n${text}`);
+      if (wrappedInfo && wrappedInfo.vat?.hasVat) {
+        return { el, text, info: wrappedInfo };
+      }
+    }
+    return null;
+  }
+
+  let activeAdmetaPickerCleanup = null;
+  function stopAdmetaChatPicker() {
+    if (typeof activeAdmetaPickerCleanup === 'function') {
+      activeAdmetaPickerCleanup();
+      activeAdmetaPickerCleanup = null;
+    }
+  }
+
+  function startAdmetaChatPicker(onConfirm) {
+    stopAdmetaChatPicker();
+
+    const selected = new Map(); // el -> { prevOutline, prevOffset, prevShadow, prevRadius }
+    const bar = document.createElement('div');
+    bar.id = 'ihc-admeta-chat-picker-bar';
+    bar.style.cssText = `
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000002;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 8px 14px;
+      border-radius: 999px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.35);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 12.5px;
+      white-space: nowrap;
+    `;
+    bar.innerHTML = `
+      <span id="ihc-picker-count" style="font-weight:700;">🎯 จิ้มเลือกข้อความในแชท (0)</span>
+      <button id="ihc-picker-send" type="button" style="background:#00897b; color:#fff; border:none; border-radius:999px; padding:4px 12px; font-weight:700; font-size:12px; cursor:pointer;">วางลง Admeta</button>
+      <button id="ihc-picker-cancel" type="button" style="background:rgba(255,255,255,0.14); color:#e2e8f0; border:none; border-radius:999px; padding:4px 10px; font-weight:600; font-size:12px; cursor:pointer;">ยกเลิก</button>
+    `;
+    document.body.appendChild(bar);
+
+    const updateCount = () => {
+      const cnt = bar.querySelector('#ihc-picker-count');
+      if (cnt) cnt.textContent = `🎯 จิ้มเลือกข้อความในแชท (${selected.size})`;
+    };
+
+    const toggleBubble = (el) => {
+      if (!el) return;
+      if (selected.has(el)) {
+        const prev = selected.get(el);
+        el.style.outline = prev.outline;
+        el.style.outlineOffset = prev.outlineOffset;
+        el.style.boxShadow = prev.boxShadow;
+        el.style.borderRadius = prev.borderRadius;
+        selected.delete(el);
+      } else {
+        selected.set(el, {
+          outline: el.style.outline || '',
+          outlineOffset: el.style.outlineOffset || '',
+          boxShadow: el.style.boxShadow || '',
+          borderRadius: el.style.borderRadius || ''
+        });
+        el.style.outline = '2.5px solid #00897b';
+        el.style.outlineOffset = '2px';
+        el.style.boxShadow = '0 0 0 5px rgba(0, 137, 123, 0.2)';
+        if (!el.style.borderRadius) el.style.borderRadius = '10px';
+      }
+      updateCount();
+    };
+
+    const findClickableBubble = (target) => {
+      if (!target || bar.contains(target)) return null;
+      const orderBar = document.getElementById('chat-order-helper-box');
+      if (orderBar && orderBar.contains(target)) return null;
+      const { nodes } = scanCenterChatNodes();
+      const matched = nodes
+        .filter(({ el }) => el === target || el.contains(target))
+        .map(n => n.el);
+      if (matched.length === 0) return null;
+      matched.sort((a, b) => (a.innerText || '').length - (b.innerText || '').length);
+      return matched[0];
+    };
+
+    const onDocClick = (e) => {
+      if (bar.contains(e.target)) return;
+      const bubble = findClickableBubble(e.target);
+      if (!bubble) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleBubble(bubble);
+    };
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') stopAdmetaChatPicker();
+    };
+
+    const cleanup = () => {
+      document.removeEventListener('click', onDocClick, true);
+      document.removeEventListener('keydown', onKeyDown);
+      for (const [el, prev] of selected.entries()) {
+        try {
+          el.style.outline = prev.outline;
+          el.style.outlineOffset = prev.outlineOffset;
+          el.style.boxShadow = prev.boxShadow;
+          el.style.borderRadius = prev.borderRadius;
+        } catch (_) {}
+      }
+      selected.clear();
+      if (bar.isConnected) bar.remove();
+    };
+    activeAdmetaPickerCleanup = cleanup;
+
+    document.addEventListener('click', onDocClick, true);
+    document.addEventListener('keydown', onKeyDown);
+
+    bar.querySelector('#ihc-picker-cancel').onclick = () => stopAdmetaChatPicker();
+    bar.querySelector('#ihc-picker-send').onclick = async () => {
+      const els = Array.from(selected.keys()).sort(
+        (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top
+      );
+      const texts = els
+        .map(el => normalizeThai(el.innerText || '').trim())
+        .filter(Boolean);
+      stopAdmetaChatPicker();
+      if (texts.length === 0) return;
+      if (typeof onConfirm === 'function') {
+        await onConfirm(texts.join('\n\n'));
+      }
+    };
+  }
+
   // ==================== ปุ่ม 1Click บนหน้าแชท (ใช้ shared/ui_bar.js) ====================
   function manageChatCopyButton() {
     const uiBar = IHC.uiBar;
@@ -2257,6 +2487,7 @@
     initZaapiUiSettingsListener();
     if (!isChatPage()) {
       clearHighlightedBubble();
+      stopAdmetaChatPicker();
       uiBar.removeBar('chat-order-helper-box');
       IHC.zaapiFormDrawer?.removeDrawer();
       IHC.zaapiFormDrawer?.removeBubbleHoverPill?.();
@@ -2286,13 +2517,111 @@
       .filter(item => item.data);
 
     const customerEntry = findLatestCustomerInfoEntry(sharedScan);
+    const hasFormDraft = Boolean(IHC.zaapiFormDrawer?.hasFormDraftForCurrentChat?.());
+
+    const getMergedCustomerAndVatInfo = () => {
+      const freshCust = findLatestCustomerInfoEntry();
+      const rawBase = freshCust?.info || customerEntry?.info || null;
+
+      // 1) ยึดข้อมูลที่เรียง/ตรวจสอบแล้วจาก "ฟอร์มจัดส่ง/VAT" (หรือเอนจินเรียงข้อมูลอัตโนมัติของฟอร์ม) เป็นหลัก
+      const formPayload = IHC.zaapiFormDrawer?.getVerifiedAdmetaPayload?.({ allowAutoClean: true }) || null;
+      if (formPayload) {
+        // คงค่ามัดจำจากแชทออเดอร์ไว้ด้วย (เพราะฟอร์มจัดส่ง/VAT ไม่เก็บยอดมัดจำ)
+        if (!formPayload.deposit && rawBase?.deposit) {
+          formPayload.deposit = rawBase.deposit;
+        }
+        return formPayload;
+      }
+
+      // 2) Fallback: ดึงจากบับเบิ้ลล่าสุดในแชท
+      if (rawBase && rawBase.vat?.hasVat) return rawBase;
+      const freshVat = findLatestVatInfoEntry();
+      if (rawBase && freshVat?.info?.vat?.hasVat) {
+        const merged = {
+          ...rawBase,
+          vat: {
+            ...freshVat.info.vat,
+            phone: freshVat.info.vat.phone || rawBase.phone || ''
+          }
+        };
+        merged.formattedText = formatCustomerClipboardText(merged);
+        return merged;
+      }
+      return rawBase || freshVat?.info || null;
+    };
+
+    const handleAdmetaAction = async (action) => {
+      if (action === 'open_form') {
+        IHC.zaapiFormDrawer?.openDrawer?.();
+        return;
+      }
+
+      if (action === 'open_admeta') {
+        try {
+          chrome.runtime.sendMessage({ type: 'ERP_OPEN_ADMETA_TAB' });
+        } catch (_) {}
+        return;
+      }
+
+      if (action === 'pick_chat') {
+        startAdmetaChatPicker(async (combinedText) => {
+          // ใช้เอนจินเรียงข้อมูลของฟอร์มจัดส่ง/VAT จัดระเบียบข้อความที่จิ้มก่อนส่ง Admeta เพื่อความแม่นยำสูงสุด
+          let info = null;
+          let mode = 'all';
+          if (IHC.zaapiFormDrawer?.parseRawCustomerTextToForm && IHC.zaapiFormDrawer?.buildAdmetaPayloadFromFormState) {
+            const parsedForm = IHC.zaapiFormDrawer.parseRawCustomerTextToForm(combinedText);
+            info = IHC.zaapiFormDrawer.buildAdmetaPayloadFromFormState(parsedForm, 'picked_cleaned');
+          }
+          if (!info) {
+            info = extractCustomerInfoForAdmeta(combinedText);
+          }
+          if (!info) {
+            const vatOnly = extractCustomerInfoForAdmeta(`ใบกำกับภาษี:\n${combinedText}`);
+            if (vatOnly && vatOnly.vat?.hasVat) {
+              info = vatOnly;
+              mode = 'vat_only';
+            }
+          } else if (!info.name && !info.phone && !info.address && info.vat?.hasVat) {
+            mode = 'vat_only';
+          } else if (info.deliveryMode === 'pickup') {
+            mode = 'pickup';
+          }
+          await uiBar.copyCustomerInfoForAdmeta(info, { mode });
+        });
+        return;
+      }
+
+      if (action === 'vat_only') {
+        const merged = getMergedCustomerAndVatInfo();
+        await uiBar.copyCustomerInfoForAdmeta(merged, { mode: 'vat_only' });
+        return;
+      }
+
+      if (action === 'customer_only') {
+        const merged = getMergedCustomerAndVatInfo();
+        await uiBar.copyCustomerInfoForAdmeta(merged, { mode: 'customer_only' });
+        return;
+      }
+
+      if (action === 'pickup') {
+        const merged = getMergedCustomerAndVatInfo();
+        await uiBar.copyCustomerInfoForAdmeta(merged, { mode: 'pickup' });
+        return;
+      }
+
+      // default: 'all' — ถ้าในฟอร์มเลือก "รับหน้าร้าน" ไว้ จะสลับเป็นโหมดรับที่สาขาให้อัตโนมัติ
+      const merged = getMergedCustomerAndVatInfo();
+      const autoMode = merged?.deliveryMode === 'pickup' ? 'pickup' : 'all';
+      await uiBar.copyCustomerInfoForAdmeta(merged, { mode: autoMode });
+    };
 
     uiBar.renderOrderBar({
       containerId: 'chat-order-helper-box',
       posStorageKey: STORAGE_KEYS.POS_CHAT_COPY,
       collapseStorageKey: STORAGE_KEYS.COLLAPSE_CHAT_COPY,
       parsedOrders,
-      customerEntry,
+      customerEntry: null,
+      hasFormDraft: false,
       onSingleClick: async () => {
         const latestOrders = findAllOrderBubbleEntries()
           .map(entry => extractChatOrderData(entry.text))
@@ -2302,20 +2631,10 @@
       onPickOrder: async (item) => {
         await uiBar.dispatchOrderToForm(item?.data || null, true);
       },
-      onCopyCustomer: zaapiUiSettings.enableAdmetaPasteBtn
-        ? async () => {
-            const fresh = findLatestCustomerInfoEntry();
-            await uiBar.copyCustomerInfoForAdmeta(fresh?.info || customerEntry?.info || null);
-          }
-        : null,
-      onOpenShippingForm: zaapiUiSettings.enableShippingForm
-        ? () => {
-            IHC.zaapiFormDrawer?.toggleDrawer();
-          }
-        : null,
-      onHoverCustomer: () => {
-        if (customerEntry?.el) highlightBubbleElement(customerEntry.el);
-      },
+      onCopyCustomer: null,
+      onAdmetaAction: null,
+      onOpenShippingForm: null,
+      onHoverCustomer: null,
       onHoverOrder: (item) => {
         if (item?.el) highlightBubbleElement(item.el);
       },
