@@ -53,7 +53,7 @@
 
   function normalizeBranchDisplay(branchStr) {
     const s = trim(branchStr);
-    if (!s) return 'สำนักงานใหญ่';
+    if (!s) return '';
     if (/สำนักงานใหญ่|สนญ\.?|head\s*office|\bhq\b|^0{5}$/i.test(s)) return 'สำนักงานใหญ่';
     const m = s.match(/(?:สาขา(?:ที่)?\s*)?(\d{1,5})\b/);
     if (m && m[1]) {
@@ -143,11 +143,23 @@
     if (zip) street = street.replace(new RegExp(`\\s*${zip}\\s*$`), '').trim();
     if (tambon || amphoe || province) {
       street = trim(stripTrailingAddressAdminParts(street, { tambon, amphoe, province }));
-      // ตัดซ้ำกรณีชื่อตำบล=อำเภอ (เช่น "มีนบุรี มีนบุรี")
-      if (tambon) street = street.replace(new RegExp(`(?:\\s*(?:ต\\.|แขวง|ตำบล)?\\s*${tambon.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})+$`), '').trim();
-      if (amphoe) street = street.replace(new RegExp(`(?:\\s*(?:อ\\.|เขต|อำเภอ)?\\s*${amphoe.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})+$`), '').trim();
-      if (province) street = street.replace(new RegExp(`(?:\\s*(?:จ\\.|จังหวัด)?\\s*${province.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})+$`), '').trim();
-      if (tambon) street = street.replace(new RegExp(`(?:\\s*(?:ต\\.|แขวง|ตำบล)?\\s*${tambon.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})+$`), '').trim();
+      const streetTailGuardRe = /(?:^|[\s,])(?:ถนน|ถ\.|ซอย|ซ\.|หมู่บ้าน|อาคาร|ตึก|สาขา|คอนโด|หมู่ที่|หมู่)$/;
+      const stripSafeTail = (str, token, prefixRe) => {
+        if (!token) return str;
+        const esc = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`(?:\\s+(?:${prefixRe})\\s*${esc}|\\s+${esc})+$`);
+        const m = str.match(re);
+        if (!m) return str;
+        const candidate = str.slice(0, m.index).trim();
+        const hasExplicitPrefix = new RegExp(`(?:${prefixRe})`).test(m[0]);
+        if (!candidate || (!hasExplicitPrefix && streetTailGuardRe.test(candidate))) return str;
+        return candidate;
+      };
+      // ตัดซ้ำกรณีชื่อตำบล=อำเภอ (เช่น "มีนบุรี มีนบุรี") โดยไม่ตัดชื่อถนน/ซอย (เช่น "ถ.นวลจันทร์")
+      street = stripSafeTail(street, tambon, 'ต\\.|แขวง|ตำบล');
+      street = stripSafeTail(street, amphoe, 'อ\\.|เขต|อำเภอ');
+      street = stripSafeTail(street, province, 'จ\\.|จังหวัด');
+      street = stripSafeTail(street, tambon, 'ต\\.|แขวง|ตำบล');
     }
 
     return {
@@ -179,7 +191,7 @@
       vatIsJuristic: true,
       vatTaxId: '',
       vatName: '',
-      vatBranch: 'สำนักงานใหญ่',
+      vatBranch: '',
       vatStreet: '',
       vatPostalCode: '',
       vatTambon: '',
@@ -347,7 +359,7 @@
     state.vatIsJuristic = Boolean(v.isJuristic);
     if (v.taxId) state.vatTaxId = digits(v.taxId);
     if (v.name) state.vatName = trim(v.name);
-    state.vatBranch = v.isJuristic ? normalizeBranchDisplay(v.branch || v.branchCode || 'สำนักงานใหญ่') : '';
+    state.vatBranch = v.isJuristic ? normalizeBranchDisplay(v.branch || v.branchCode || '') : '';
     if (v.phone) state.vatPhone = digits(v.phone);
     if (v.email) state.vatEmail = trim(v.email);
 
@@ -378,7 +390,7 @@
       vatIsJuristic: true,
       vatTaxId: '',
       vatName: '',
-      vatBranch: 'สำนักงานใหญ่',
+      vatBranch: '',
       vatStreet: '',
       vatPostalCode: '',
       vatTambon: '',
@@ -414,9 +426,82 @@
     return next;
   }
 
+  const EMAIL_DOMAIN_TYPO_MAP = {
+    'gamil.com': 'gmail.com',
+    'gmial.com': 'gmail.com',
+    'gmal.com': 'gmail.com',
+    'gnail.com': 'gmail.com',
+    'gmaill.com': 'gmail.com',
+    'gmail.co': 'gmail.com',
+    'gmail.con': 'gmail.com',
+    'gmail.cm': 'gmail.com',
+    'gmail.cmo': 'gmail.com',
+    'hotmial.com': 'hotmail.com',
+    'hotmal.com': 'hotmail.com',
+    'hotmai.com': 'hotmail.com',
+    'hotmail.co': 'hotmail.com',
+    'hotmail.con': 'hotmail.com',
+    'outlok.com': 'outlook.com',
+    'outllok.com': 'outlook.com',
+    'outlook.co': 'outlook.com',
+    'outlook.con': 'outlook.com',
+    'yaho.com': 'yahoo.com',
+    'yahooo.com': 'yahoo.com',
+    'yahoo.con': 'yahoo.com',
+    'iclod.com': 'icloud.com',
+    'icoud.com': 'icloud.com',
+    'live.co': 'live.com'
+  };
+
+  function detectEmailTypo(rawEmail) {
+    const email = trim(rawEmail).replace(/\s+/g, '');
+    if (!email || !email.includes('@')) return null;
+    const parts = email.split('@');
+    if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+    const [local, domainRaw] = parts;
+    const domain = domainRaw.toLowerCase();
+
+    if (EMAIL_DOMAIN_TYPO_MAP[domain]) {
+      return {
+        suggested: `${local}@${EMAIL_DOMAIN_TYPO_MAP[domain]}`,
+        reason: `โดเมนอาจพิมพ์ผิด — แนะนำ ${local}@${EMAIL_DOMAIN_TYPO_MAP[domain]}`
+      };
+    }
+
+    const tldFixes = [
+      [/\.con$/i, '.com'],
+      [/\.cmo$/i, '.com'],
+      [/\.cm$/i, '.com'],
+      [/\.co\.t$/i, '.co.th'],
+      [/\.or\.t$/i, '.or.th'],
+      [/\.ac\.t$/i, '.ac.th'],
+      [/\.go\.t$/i, '.go.th'],
+      [/\.tec$/i, '.tech']
+    ];
+    for (const [re, replacement] of tldFixes) {
+      if (re.test(domain)) {
+        const fixedDomain = domain.replace(re, replacement);
+        return {
+          suggested: `${local}@${fixedDomain}`,
+          reason: `นามสกุลอีเมลอาจขาด/พิมพ์ผิด — แนะนำ ${local}@${fixedDomain}`
+        };
+      }
+    }
+    return null;
+  }
+
   function validatePanelState(s) {
     const issues = [];
-    if (!trim(s.name)) issues.push({ field: 'name', label: 'ชื่อผู้รับ', reason: 'กรุณากรอกชื่อ-นามสกุล' });
+    const nameStr = trim(s.name);
+    if (!nameStr) {
+      issues.push({ field: 'name', label: 'ชื่อผู้รับ', reason: 'กรุณากรอกชื่อ-นามสกุล' });
+    } else if (!/(?:บริษัท|หจก|ห้างหุ้นส่วน|ร้าน|จำกัด|คลินิก|โรงเรียน|โรงพยาบาล|Co\.|Ltd)/i.test(nameStr)) {
+      const strippedName = nameStr.replace(/^(?:คุณ|นาย|นางสาว|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.|Mr\.?|Ms\.?|Mrs\.?)\s*/i, '').trim();
+      if (strippedName && !/\s+/.test(strippedName)) {
+        issues.push({ field: 'name', label: 'ชื่อผู้รับ', reason: 'พบชื่อคำเดียว (ยังไม่มีนามสกุล — เช็กว่าไม่ใช่ชื่อเล่น)', severity: 'warn' });
+      }
+    }
+
     if (!digits(s.phone)) {
       issues.push({ field: 'phone', label: 'เบอร์โทร', reason: 'กรุณากรอกเบอร์โทร' });
     } else if (!isValidThaiPhone(s.phone)) {
@@ -426,9 +511,18 @@
     if (s.deliveryMode === 'pickup') {
       if (!trim(s.pickupBranch)) issues.push({ field: 'pickupBranch', label: 'สาขาที่รับ', reason: 'กรุณาเลือกสาขาที่รับสินค้า' });
     } else {
-      if (!trim(s.street)) issues.push({ field: 'street', label: 'ที่อยู่จัดส่ง', reason: 'กรุณากรอกบ้านเลขที่/หมู่/ถนน' });
-      if (!/^\d{5}$/.test(digits(s.postalCode))) {
+      const streetStr = trim(s.street);
+      if (!streetStr) {
+        issues.push({ field: 'street', label: 'ที่อยู่จัดส่ง', reason: 'กรุณากรอกบ้านเลขที่/หมู่/ถนน' });
+      } else if (!/\d/.test(streetStr)) {
+        issues.push({ field: 'street', label: 'ที่อยู่จัดส่ง', reason: 'ไม่พบบ้านเลขที่หรือเลขห้องในที่อยู่', severity: 'warn' });
+      }
+
+      const zipDigits = digits(s.postalCode);
+      if (!/^\d{5}$/.test(zipDigits)) {
         issues.push({ field: 'postalCode', label: 'รหัสไปรษณีย์', reason: 'กรุณากรอกรหัส ปณ. 5 หลัก' });
+      } else if (IHC.thaiAddressDb?.lookupByPostalCode && (IHC.thaiAddressDb.lookupByPostalCode(zipDigits) || []).length === 0) {
+        issues.push({ field: 'postalCode', label: 'รหัสไปรษณีย์', reason: `ไม่พบรหัส ปณ. ${zipDigits} ในระบบไปรษณีย์ไทย` });
       } else if (!trim(s.tambon)) {
         issues.push({ field: 'tambon', label: 'ตำบล/อำเภอ/จังหวัด', reason: 'กรุณาเลือกตำบลให้ตรงกับที่อยู่ลูกค้า' });
       }
@@ -444,14 +538,35 @@
         issues.push({ field: 'vatTaxId', label: 'เลขผู้เสียภาษี', reason: 'เลข 13 หลักไม่ผ่านสูตรตรวจสอบ (เช็กตัวเลขอีกครั้ง)' });
       }
 
-      if (!trim(s.vatEmail)) {
-        issues.push({ field: 'vatEmail', label: 'อีเมลใบกำกับภาษี', reason: 'กรุณากรอกอีเมลสำหรับรับใบกำกับภาษี' });
-      } else if (!isValidEmail(s.vatEmail)) {
-        issues.push({ field: 'vatEmail', label: 'อีเมลใบกำกับภาษี', reason: 'รูปแบบอีเมลไม่ถูกต้อง' });
+      if (s.vatIsJuristic && !trim(s.vatBranch)) {
+        issues.push({ field: 'vatBranch', label: 'รหัสสาขา (VAT)', reason: 'ยังไม่ได้ระบุสาขา (สำนักงานใหญ่ หรือ สาขาที่...)' });
       }
 
-      if (s.vatPostalCode && /^\d{5}$/.test(digits(s.vatPostalCode)) && !trim(s.vatTambon)) {
-        issues.push({ field: 'vatTambon', label: 'ตำบล/อำเภอ (VAT)', reason: 'กรุณาเลือกตำบลสำหรับที่อยู่ VAT' });
+      const emailStr = trim(s.vatEmail);
+      if (!emailStr) {
+        issues.push({ field: 'vatEmail', label: 'อีเมลใบกำกับภาษี', reason: 'กรุณากรอกอีเมลสำหรับรับใบกำกับภาษี' });
+      } else if (!isValidEmail(emailStr)) {
+        issues.push({ field: 'vatEmail', label: 'อีเมลใบกำกับภาษี', reason: 'รูปแบบอีเมลไม่ถูกต้อง' });
+      } else {
+        const typo = detectEmailTypo(emailStr);
+        if (typo) {
+          issues.push({
+            field: 'vatEmail',
+            label: 'อีเมลใบกำกับภาษี',
+            reason: typo.reason,
+            suggestedEmail: typo.suggested,
+            severity: 'warn'
+          });
+        }
+      }
+
+      const vatZip = digits(s.vatPostalCode);
+      if (vatZip && /^\d{5}$/.test(vatZip)) {
+        if (IHC.thaiAddressDb?.lookupByPostalCode && (IHC.thaiAddressDb.lookupByPostalCode(vatZip) || []).length === 0) {
+          issues.push({ field: 'vatPostalCode', label: 'รหัส ปณ. (VAT)', reason: `ไม่พบรหัส ปณ. ${vatZip} ในระบบไปรษณีย์ไทย` });
+        } else if (!trim(s.vatTambon)) {
+          issues.push({ field: 'vatTambon', label: 'ตำบล/อำเภอ (VAT)', reason: 'กรุณาเลือกตำบลสำหรับที่อยู่ VAT' });
+        }
       }
     }
 
@@ -496,8 +611,13 @@
 
     if (s.hasVat) {
       const vatLines = [];
+      const cleanVatName = trim(s.vatName)
+        .replace(/\s*\(\s*(?:สำนักงานใหญ่|สนญ\.?|head\s*office|hq)\s*\)\s*/gi, ' ')
+        .replace(/\s+(?:สำนักงานใหญ่|สนญ\.?|head\s*office|hq)\s*$/gi, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
       const br = s.vatIsJuristic && trim(s.vatBranch) ? ` (${trim(s.vatBranch)})` : '';
-      if (trim(s.vatName)) vatLines.push(`${trim(s.vatName)}${br}`);
+      if (cleanVatName) vatLines.push(`${cleanVatName}${br}`);
       if (digits(s.vatTaxId)) vatLines.push(`เลขประจำตัวผู้เสียภาษี: ${digits(s.vatTaxId)}`);
       const vatAdmin = formatFullThaiAdmin(s.vatTambon, s.vatAmphoe, s.vatProvince, digits(s.vatPostalCode));
       const vatFullAddr = [trim(s.vatStreet), vatAdmin].filter(Boolean).join(' ');
@@ -588,7 +708,7 @@
 
     if (s.hasVat) {
       const vAdmin = formatFullThaiAdmin(s.vatTambon, s.vatAmphoe, s.vatProvince, digits(s.vatPostalCode));
-      const vBranch = s.vatIsJuristic ? normalizeBranchDisplay(s.vatBranch || 'สำนักงานใหญ่') : '';
+      const vBranch = s.vatIsJuristic ? normalizeBranchDisplay(s.vatBranch || '') : '';
       payload.vat = {
         hasVat: true,
         isJuristic: Boolean(s.vatIsJuristic),
@@ -932,6 +1052,49 @@
         cursor: pointer;
       }
       .ocz-ask-btn:hover { background: #fef3c7; }
+      .ocz-warn-acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .ocz-fix-btn {
+        border: 1px solid rgba(0, 113, 227, 0.35);
+        background: rgba(255, 255, 255, 0.92);
+        color: #0071e3;
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .ocz-fix-btn:hover { background: #eff6ff; }
+      .ocz-verify-bar {
+        display: none;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 9px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.72);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid rgba(255, 255, 255, 0.85);
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.07);
+        font-size: 10.5px;
+        font-weight: 700;
+      }
+      .ocz-vchip {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        line-height: 1.3;
+      }
+      .ocz-vchip.ok { background: rgba(4, 120, 87, 0.12); color: #047857; }
+      .ocz-vchip.warn { background: rgba(217, 119, 6, 0.15); color: #b45309; }
+      .ocz-vchip.err { background: rgba(220, 38, 38, 0.12); color: #b91c1c; }
       .ocz-pull-menu {
         position: absolute;
         left: 12px;
@@ -1394,12 +1557,25 @@
     // Missing info box
     const warnBox = $('#ocz-warn-box');
     const warnList = $('#ocz-warn-list');
+    const fixEmailBtn = $('#ocz-btn-fix-email');
     if (warnBox && warnList) {
       if (hasAnyData && issues.length > 0) {
         warnBox.style.display = 'flex';
         warnList.innerHTML = issues.map(i => `• <strong>${escapeHtml(i.label)}</strong>: ${escapeHtml(i.reason)}`).join('<br>');
+        const typoIssue = issues.find(i => i.suggestedEmail);
+        if (fixEmailBtn) {
+          if (typoIssue) {
+            fixEmailBtn.style.display = 'inline-flex';
+            fixEmailBtn.dataset.suggested = typoIssue.suggestedEmail;
+            fixEmailBtn.textContent = `แก้เป็น ${typoIssue.suggestedEmail}`;
+          } else {
+            fixEmailBtn.style.display = 'none';
+            fixEmailBtn.dataset.suggested = '';
+          }
+        }
       } else {
         warnBox.style.display = 'none';
+        if (fixEmailBtn) fixEmailBtn.style.display = 'none';
       }
     }
   }
@@ -1507,7 +1683,7 @@
               </div>
               <div id="ocz-vat-branch-wrap" class="ocz-fld">
                 <label>รหัสสาขา</label>
-                <input id="ocz-vat-branch" type="text" placeholder="สำนักงานใหญ่" />
+                <input id="ocz-vat-branch" type="text" placeholder="ระบุสาขา เช่น สำนักงานใหญ่ / 00001" />
               </div>
             </div>
             <div class="ocz-fld">
@@ -1539,12 +1715,16 @@
 
         <div id="ocz-warn-box" class="ocz-warn-box" style="display:none;">
           <div id="ocz-warn-list"></div>
-          <button id="ocz-btn-ask-missing" class="ocz-ask-btn" type="button" style="display:inline-flex;align-items:center;gap:5px;"><svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7A8.4 8.4 0 0 1 4 11.5 8.5 8.5 0 1 1 21 11.5Z"/></svg> ส่งข้อความขอข้อมูลเพิ่มเข้าแชท</button>
+          <div class="ocz-warn-acts">
+            <button id="ocz-btn-fix-email" class="ocz-fix-btn" type="button" style="display:none;"></button>
+            <button id="ocz-btn-ask-missing" class="ocz-ask-btn" type="button" style="display:inline-flex;align-items:center;gap:5px;"><svg viewBox="0 0 24 24" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7A8.4 8.4 0 0 1 4 11.5 8.5 8.5 0 1 1 21 11.5Z"/></svg> ส่งข้อความขอข้อมูลเพิ่มเข้าแชท</button>
+          </div>
         </div>
       </div>
 
       <div id="ocz-pull-menu" class="ocz-pull-menu"></div>
       <div class="ocz-ftr">
+        <div id="ocz-verify-bar" class="ocz-verify-bar"></div>
         <div id="ocz-toast" class="ocz-toast"></div>
         <div class="ocz-hairline-pill">
           <button id="ocz-btn-pull" type="button" title="ดึงข้อมูลจากแชทล่าสุดของลูกค้าคนนี้"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg> ดึงแชท</button>
@@ -1813,7 +1993,7 @@
     panel.querySelectorAll('[data-vtype]').forEach(btn => {
       btn.onclick = () => {
         state.vatIsJuristic = btn.dataset.vtype === 'juristic';
-        if (state.vatIsJuristic && !state.vatBranch) state.vatBranch = 'สำนักงานใหญ่';
+        if (!state.vatIsJuristic) state.vatBranch = '';
         broadcastLiveState();
         renderPanelBody();
       };
@@ -1889,6 +2069,18 @@
       }
     };
 
+    const fixEmailBtn = $('#ocz-btn-fix-email');
+    if (fixEmailBtn) {
+      fixEmailBtn.onclick = () => {
+        const suggested = fixEmailBtn.dataset.suggested || '';
+        if (!suggested) return;
+        state.vatEmail = suggested;
+        broadcastLiveState();
+        renderPanelBody();
+        showToast(`✓ แก้อีเมลเป็น ${suggested} แล้ว`, 'ok', 2400);
+      };
+    }
+
     $('#ocz-btn-ask-missing').onclick = async () => {
       const reply = buildMissingInfoReply(validatePanelState(state));
       if (!reply) return;
@@ -1906,6 +2098,45 @@
       if (!text) return showToast('ยังไม่มีข้อมูลสำหรับคัดลอก', 'warn');
       const ok = await copyText(text);
       showToast(ok ? '✓ คัดลอกข้อความสรุปแล้ว' : 'คัดลอกไม่สำเร็จ', ok ? 'ok' : 'err');
+    };
+
+    let verifyTimer = null;
+    const showPasteVerification = (resp) => {
+      const bar = $('#ocz-verify-bar');
+      if (!bar) return;
+      clearTimeout(verifyTimer);
+      const v = resp?.verification;
+      if (!v) {
+        bar.style.display = 'none';
+        return;
+      }
+      const chip = (ok, label, warnOnly = false) => {
+        const cls = ok ? 'ok' : (warnOnly ? 'warn' : 'err');
+        const icon = ok ? '✓' : '⚠';
+        return `<span class="ocz-vchip ${cls}">${icon} ${escapeHtml(label)}</span>`;
+      };
+      const chips = [
+        chip(v.name, 'ชื่อ'),
+        chip(v.phone, 'เบอร์')
+      ];
+      if (v.mode === 'pickup') {
+        chips.push(chip(true, 'รับสาขา'));
+      } else {
+        chips.push(chip(v.address, 'ที่อยู่'));
+        chips.push(chip(v.postal, 'ตำบล/ปณ.', true));
+      }
+      if (v.vatRequested) {
+        const vatOk = v.vatFilled && v.vatIssueCount === 0;
+        const vatLabel = !v.vatFilled
+          ? 'VAT ไม่สำเร็จ'
+          : (v.vatIssueCount > 0 ? `VAT (เช็ก ${v.vatIssueCount})` : (v.vatRdFound ? 'VAT (RD)' : 'VAT'));
+        chips.push(chip(vatOk, vatLabel, v.vatFilled));
+      }
+      bar.innerHTML = `${chips.join('')}<button type="button" id="ocz-verify-close" style="margin-left:auto;border:none;background:transparent;color:#71717a;font-size:13px;cursor:pointer;padding:0 2px;">×</button>`;
+      bar.style.display = 'flex';
+      const closeV = bar.querySelector('#ocz-verify-close');
+      if (closeV) closeV.onclick = () => { bar.style.display = 'none'; };
+      verifyTimer = setTimeout(() => { bar.style.display = 'none'; }, 9000);
     };
 
     $('#ocz-btn-send-admeta').onclick = async () => {
@@ -1929,6 +2160,7 @@
           );
         });
         if (resp?.ok) {
+          showPasteVerification(resp);
           const allIssues = [...(resp.issues || []), ...(resp.vatIssues || [])];
           if (allIssues.length > 0) {
             showToast(`วางแล้ว (⚠ เช็ก ${allIssues.length} ช่องบน Admeta)`, 'warn', 5000);
@@ -2357,6 +2589,7 @@
     parseShippingIntoState,
     parseVatIntoState,
     validatePanelState,
+    detectEmailTypo,
     buildMissingInfoReply,
     formatPanelSummaryText,
     quickSummarizeBubbleText,

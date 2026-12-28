@@ -100,14 +100,14 @@ function createEnv() {
 
   console.log('Running One Click Zaapi v2.0 Tests...\n');
 
-  await runTest('1. Manifest v2.1.6 loads side_panel.js cleanly without old floating bar', () => {
+  await runTest('1. Manifest v2.1.10 loads side_panel.js cleanly without old floating bar', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
     assert.strictEqual(manifest.name, 'One Click Zaapi');
-    assert.strictEqual(manifest.version, '2.1.6');
+    assert.strictEqual(manifest.version, '2.1.10');
     assert.ok(manifest.content_scripts[0].js.includes('ui/side_panel.js'));
     assert.ok(!manifest.content_scripts[0].js.includes('shared/zaapi_bar.js'));
     const { IHC } = createEnv();
-    assert.strictEqual(IHC.EXT_VERSION, 'v2.1.6');
+    assert.strictEqual(IHC.EXT_VERSION, 'v2.1.10');
     assert.ok(IHC.sidePanel && typeof IHC.sidePanel.resolveThaiAddressWithDb === 'function');
   });
 
@@ -323,6 +323,80 @@ Thailand`;
     assert.strictEqual(ok('รับเองที่สาขาได้ไหมครับ'), false);
     assert.strictEqual(ok('ราคา 25990 บาทครับ'), false);
     assert.strictEqual(ok('WINDOWS 11 HOME (HAJ-00090)'), false);
+  });
+
+  await runTest('13. VAT Head Office sends branchCode=00000 and strips duplicate (สำนักงานใหญ่) from company name', () => {
+    const { IHC } = createEnv();
+    const st = {
+      ...IHC.sidePanel.createEmptyState(),
+      hasVat: true,
+      vatIsJuristic: true,
+      vatTaxId: '0105560137625',
+      vatName: 'บริษัท เอ็มอินเทลลิเจนซ์ จำกัด (สำนักงานใหญ่)',
+      vatBranch: 'สำนักงานใหญ่',
+      vatStreet: '75/42 ชั้น 14 ตึกริชมอนด์',
+      vatPostalCode: '10110',
+      vatTambon: 'คลองตัน',
+      vatAmphoe: 'คลองเตย',
+      vatProvince: 'กรุงเทพมหานคร',
+      vatPhone: '0944847628',
+      vatEmail: 'patid@m-intelligence.tech'
+    };
+    const summary = IHC.sidePanel.formatPanelSummaryText(st);
+    assert.ok(summary.includes('บริษัท เอ็มอินเทลลิเจนซ์ จำกัด (สำนักงานใหญ่)'), `Got:\n${summary}`);
+    assert.ok(!summary.includes('(สำนักงานใหญ่) (สำนักงานใหญ่)'), `Should not duplicate (สำนักงานใหญ่), got:\n${summary}`);
+    const payload = IHC.sidePanel.buildAdmetaPayload(st);
+    assert.strictEqual(payload.vat.branchCode, '00000');
+  });
+
+  await runTest('14. Smart Guardrails: Email Typo Catcher (.tec / gamil.com), single-word name, missing house number & invalid zip', () => {
+    const { IHC } = createEnv();
+    assert.strictEqual(IHC.sidePanel.detectEmailTypo('patid@m-intelligence.tec')?.suggested, 'patid@m-intelligence.tech');
+    assert.strictEqual(IHC.sidePanel.detectEmailTypo('user@gamil.com')?.suggested, 'user@gmail.com');
+    assert.strictEqual(IHC.sidePanel.detectEmailTypo('acc@company.co.t')?.suggested, 'acc@company.co.th');
+    assert.strictEqual(IHC.sidePanel.detectEmailTypo('ok@gmail.com'), null);
+
+    const st = {
+      ...IHC.sidePanel.createEmptyState(),
+      name: 'คุณต้น',
+      phone: '0891234567',
+      street: 'หมู่บ้านพฤกษา ถนนสุขุมวิท',
+      postalCode: '99999',
+      hasVat: true,
+      vatIsJuristic: true,
+      vatTaxId: '0105560137625',
+      vatEmail: 'patid@m-intelligence.tec'
+    };
+    const issues = IHC.sidePanel.validatePanelState(st);
+    assert.ok(issues.some(i => i.field === 'name' && i.reason.includes('คำเดียว')), 'Should warn on single-word name');
+    assert.ok(issues.some(i => i.field === 'street' && i.reason.includes('บ้านเลขที่')), 'Should warn on missing house number');
+    assert.ok(issues.some(i => i.field === 'postalCode' && i.reason.includes('99999')), 'Should flag invalid Thai postal code 99999');
+    const emailIssue = issues.find(i => i.field === 'vatEmail');
+    assert.strictEqual(emailIssue?.suggestedEmail, 'patid@m-intelligence.tech');
+  });
+
+  await runTest('15. Juristic VAT without branch does NOT auto-assume สำนักงานใหญ่ (flags vatBranch) & keeps ถ.นวลจันทร์ intact', () => {
+    const { IHC } = createEnv();
+    const shipMsg = `นาย ปทิต สิริกุลชัยนันท์
+41/305 หมู่บ้าน ไดมอนด์แกรนด์วิลล์ ถ.นวลจันทร์ แขวงนวลจันทร์ เขตบึงกุ่ม
+กรุงเทพมหานคร 10230
+เบอร์โทร 094-484-7628`;
+    const vatMsg = `บริษัท เอ็มอินเทลลิเจนซ์ จำกัด
+เลขประจำตัวผู้เสียภาษี 0105560137625
+เลขที่ 75/42 ชั้น 14 ตึกริชมอนด์ สุขุมวิท 26 แขวง คลองตัน เขตคลองเตย กรุงเทพมหานคร 10110`;
+
+    let st = IHC.sidePanel.createEmptyState();
+    st = IHC.sidePanel.parseShippingIntoState(shipMsg, st);
+    assert.ok(st.street.includes('ถ.นวลจันทร์'), `Should keep ถ.นวลจันทร์ intact, got "${st.street}"`);
+    assert.strictEqual(st.tambon, 'นวลจันทร์');
+
+    st = IHC.sidePanel.parseVatIntoState(vatMsg, st);
+    assert.strictEqual(st.vatIsJuristic, true);
+    assert.strictEqual(st.vatBranch, '', 'Should NOT auto-assume สำนักงานใหญ่ when customer omitted branch');
+    const issues = IHC.sidePanel.validatePanelState(st);
+    assert.ok(issues.some(i => i.field === 'vatBranch'), 'Should flag missing vatBranch for juristic VAT');
+    const summary = IHC.sidePanel.formatPanelSummaryText(st);
+    assert.ok(!summary.includes('สำนักงานใหญ่'), `Summary should not fabricate สำนักงานใหญ่, got:\n${summary}`);
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

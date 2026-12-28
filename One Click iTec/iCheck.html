@@ -115,20 +115,24 @@ select option{background:var(--bg);color:var(--tx)}
 .dbh{padding:0}.dbh h1{margin:2px 0 0;line-height:1.15}.dbh p{margin:4px 0 0;color:var(--sub);font-size:13.5px}
 .dbh .brand{display:inline-block;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--red2);font-weight:800}
 .dbh .bill-meta-pill{display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:2px 10px;border-radius:99px;background:rgba(127,127,127,.10);color:var(--tx);font-size:12px;font-weight:600;vertical-align:middle}
-.dbt-seg{display:inline-flex;padding:3px;border-radius:99px;background:var(--trk);gap:2px}
-.dbt-seg button{border:0;background:none;color:var(--sub);padding:5px 11px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer;transition:.16s}
-.dbt-seg button.on{background:#fff;color:#1d1d1f;box-shadow:0 1px 4px rgba(0,0,0,.12)}
-:root[data-theme=dark] .dbt-seg button.on{background:rgba(255,255,255,.16);color:#fff}
-@media(prefers-color-scheme:dark){:root[data-theme=auto] .dbt-seg button.on{background:rgba(255,255,255,.16);color:#fff}}
+.dbt-seg{position:relative;display:inline-flex;padding:3px;border-radius:99px;background:var(--trk);gap:2px}
+.dbt-seg button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:5px 11px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer;transition:color .2s ease}
+.dbt-seg button.on{color:#1d1d1f}
+:root[data-theme=dark] .dbt-seg button.on{color:#fff}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .dbt-seg button.on{color:#fff}}
+.pill-ind{position:absolute;top:3px;bottom:3px;left:0;border-radius:99px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.12);transition:transform .28s cubic-bezier(.3,1.25,.5,1),width .28s cubic-bezier(.3,1.25,.5,1);pointer-events:none;z-index:0}
+:root[data-theme=dark] .pill-ind{background:rgba(255,255,255,.16);box-shadow:0 2px 10px rgba(0,0,0,.28)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .pill-ind{background:rgba(255,255,255,.16);box-shadow:0 2px 10px rgba(0,0,0,.28)}}
 .dbt-save-grp{display:inline-flex;align-items:center;gap:4px;padding:3px;border-radius:99px;background:var(--trk)}
 .dbt-save-grp button{border:0;background:none;color:var(--tx);padding:5px 10px;border-radius:99px;font:600 11.5px inherit;font-family:inherit;cursor:pointer;transition:.14s}
 .dbt-save-grp button:hover{background:var(--glass)}
 .db-subbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-.ftabs{display:flex;gap:4px;background:var(--trk);padding:4px;border-radius:99px;margin-bottom:0;width:fit-content;max-width:100%;overflow-x:auto}
-.ftabs button{border:0;background:none;color:var(--sub);padding:6px 14px;border-radius:99px;font:600 12.5px inherit;font-family:inherit;cursor:pointer;white-space:nowrap;transition:.2s}
-.ftabs button.on{background:#fff;color:#1d1d1f;box-shadow:0 2px 8px rgba(0,0,0,.10)}
-:root[data-theme=dark] .ftabs button.on{background:rgba(255,255,255,.16);color:#fff}
-@media(prefers-color-scheme:dark){:root[data-theme=auto] .ftabs button.on{background:rgba(255,255,255,.16);color:#fff}}
+.ftabs{position:relative;display:flex;gap:4px;background:var(--trk);padding:4px;border-radius:99px;margin-bottom:0;width:fit-content;max-width:100%;overflow-x:auto}
+.ftabs button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:6px 14px;border-radius:99px;font:600 12.5px inherit;font-family:inherit;cursor:pointer;white-space:nowrap;transition:color .2s ease}
+.ftabs button.on{color:#1d1d1f}
+:root[data-theme=dark] .ftabs button.on{color:#fff}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .ftabs button.on{color:#fff}}
+.ftabs .pill-ind{top:4px;bottom:4px}
 /* การ์ดสินค้าแบบ 1 — Apple Watch Activity Ring (96px) + 3-Layer Apple Depth Shadow + VisionOS Hover Sheen */
 .card{position:relative;overflow:hidden;display:flex;align-items:center;gap:20px;background:#ffffff;border:1px solid rgba(15,23,42,.065);border-radius:24px;padding:20px 22px;margin-bottom:14px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 20px -2px rgba(15,23,42,.06),0 20px 42px -12px rgba(15,23,42,.09),inset 0 1px 0 rgba(255,255,255,.95);opacity:0;animation:up .5s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:var(--d);transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s ease,border-color .22s ease}
 .card::after{content:"";position:absolute;inset:0;background:radial-gradient(360px circle at var(--mx,50%) var(--my,50%),rgba(15,23,42,.032),transparent 65%);opacity:0;transition:opacity .24s ease;pointer-events:none}
@@ -139,13 +143,17 @@ select option{background:var(--bg);color:var(--tx)}
 :root[data-theme=dark] .card:hover{border-color:rgba(255,255,255,.18);box-shadow:0 4px 10px rgba(0,0,0,.45),0 20px 42px -6px rgba(0,0,0,.64),0 34px 64px -14px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.14)}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .card{background:var(--glass);border-color:rgba(255,255,255,.10);box-shadow:0 2px 6px rgba(0,0,0,.35),0 14px 32px -4px rgba(0,0,0,.52),0 26px 52px -12px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.09)}}
 .card.exp{opacity:.68;filter:grayscale(.65);animation-name:upExp}
-.ring{position:relative;width:96px;height:96px;flex:none}
-.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
-.ring circle{fill:none;stroke-width:8}
+.ring{position:relative;width:96px;height:96px;flex:none;display:flex;align-items:center;justify-content:center}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
+.ring circle{fill:none;stroke-width:9.5}
 .ring .tr{stroke:var(--trk)}
-.ring .p{stroke-linecap:round;stroke-dasharray:257.6;stroke-dashoffset:257.6;filter:drop-shadow(0 2px 6px rgba(0,0,0,.12));transition:stroke-dashoffset 1.25s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d)}
+.ring .ticks{stroke:var(--trk);stroke-width:2;stroke-dasharray:1.6 5.6}
+.ring .p{stroke-linecap:round;stroke-dasharray:257.6;stroke-dashoffset:257.6;transition:stroke-dashoffset 1.25s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d)}
 .go .ring .p{stroke-dashoffset:var(--o)}
-.ct{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
+.ring-dome{position:absolute;width:62%;height:62%;border-radius:99px;background:linear-gradient(155deg,rgba(255,255,255,.97) 0%,rgba(241,244,249,.78) 100%);box-shadow:0 5px 14px rgba(15,23,42,.12),inset 0 2px 3px #ffffff;border:1px solid rgba(255,255,255,.92);pointer-events:none}
+:root[data-theme=dark] .ring-dome{background:linear-gradient(155deg,rgba(46,50,64,.95),rgba(24,26,34,.95));border-color:rgba(255,255,255,.14);box-shadow:0 6px 16px rgba(0,0,0,.5)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .ring-dome{background:linear-gradient(155deg,rgba(46,50,64,.95),rgba(24,26,34,.95));border-color:rgba(255,255,255,.14);box-shadow:0 6px 16px rgba(0,0,0,.5)}}
+.ct{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;z-index:1}
 .ct b{font-size:23px;font-weight:800;letter-spacing:-.03em;color:var(--tx)}.ct i{font-style:normal;font-size:10px;font-weight:500;color:var(--sub);margin-top:3px}
 .lt .ring svg{animation:spin 10s linear infinite}
 .low .ring .p{animation:pl 1.8s ease-in-out infinite 2s}
@@ -154,7 +162,8 @@ select option{background:var(--bg);color:var(--tx)}
 .card-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
 .card .n{flex:none;height:22px;padding:0 8px;border-radius:7px;background:rgba(127,127,127,.10);color:var(--sub);font-size:11px;display:inline-flex;align-items:center;gap:4px;font-weight:700;letter-spacing:.01em}
 .card .n svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
-.card .nm{font-size:14.5px;font-weight:700;letter-spacing:-.015em;line-height:1.38;color:var(--tx);word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card .brand-kicker{font-size:10.5px;font-weight:800;letter-spacing:.04em;color:var(--sub);text-transform:uppercase;line-height:1.15;margin-bottom:2px}
+.card .nm{font-size:14.5px;font-weight:700;letter-spacing:-.015em;line-height:1.36;color:var(--tx);word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .card .sn{display:inline-flex;align-items:center;gap:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--sub);padding:2px 7px;border-radius:7px;background:transparent;cursor:pointer;transition:.15s;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card .sn:hover{background:rgba(127,127,127,.11);color:var(--tx)}
 .card .sn.copied{background:rgba(22,163,74,.14)!important;color:#15803d!important;font-weight:700}
@@ -206,11 +215,12 @@ select option{background:var(--bg);color:var(--tx)}
 .plain{font-size:13.5px;color:var(--sub);padding:28px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
 .plain-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 
-/* เมนูนำทาง (Dock) */
+/* เมนูนำทาง (Dock — Sliding Pill) */
 .dock{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(400px,92vw);display:flex;background:var(--glass);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);border:1px solid var(--ln);border-radius:30px;padding:6px;box-shadow:0 12px 40px rgba(0,0,0,.18);z-index:5}
-.dock button{position:relative;flex:1;border:0;background:none;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border-radius:24px;font:11px inherit;font-family:inherit;cursor:pointer;transition:.3s}
+.dock-slider{position:absolute;top:6px;bottom:6px;left:0;border-radius:24px;background:linear-gradient(135deg,#2c2c2e,var(--red));box-shadow:0 4px 16px rgba(159,29,38,.38);transition:transform .32s cubic-bezier(.3,1.25,.5,1),width .32s cubic-bezier(.3,1.25,.5,1);pointer-events:none;z-index:0}
+.dock button{position:relative;z-index:1;flex:1;border:0;background:none;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border-radius:24px;font:11px inherit;font-family:inherit;cursor:pointer;transition:color .24s ease;outline:0}
 .dock svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.dock button.on{color:#fff;background:linear-gradient(135deg,#2c2c2e,var(--red));box-shadow:0 4px 16px rgba(159,29,38,.38)}
+.dock button.on{color:#fff}
 .dock-badge{display:none;position:absolute;top:4px;right:calc(50% - 24px);min-width:17px;height:17px;padding:0 5px;border-radius:99px;background:var(--red2);color:#fff;font-size:10px;font-weight:800;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
 .dock-badge.on{display:inline-flex}
 .dock button.on .dock-badge{background:#fff;color:var(--red)}
@@ -752,6 +762,45 @@ function parseW(name, cat) {
   return null;
 }
 
+// Smart Clean Title: แยกชื่อแบรนด์ + ตัดคำหมวดหมู่ซ้ำและ (3Y)/(LT) ออกจากชื่อที่แสดงบนการ์ด
+const KNOWN_HW_BRANDS = [
+  'COOLER MASTER', 'SUPER FLOWER', 'LIAN LI', 'TEAMGROUP', 'POWERCOLOR', 'SILVERSTONE', 'THERMALTAKE',
+  'VIEWSONIC', 'GIGABYTE', 'KINGSTON', 'CORSAIR', 'SAMSUNG', 'CRUCIAL', 'SEAGATE', 'TOSHIBA',
+  'HIKSEMI', 'DEEPCOOL', 'MONTECH', 'AEROCOOL', 'SEASONIC', 'TSUNAMI', 'IHAVECPU', 'SAPPHIRE',
+  'COLORFUL', 'G.SKILL', 'TP-LINK', 'D-LINK', 'LENOVO', 'ASROCK', 'INTEL', 'PALIT', 'GALAX',
+  'ZOTAC', 'LEXAR', 'ADATA', 'APACER', 'KLEVV', 'ANTEC', 'ASUS', 'ACER', 'BENQ', 'DELL',
+  'LOGA', 'NZXT', 'AMD', 'MSI', 'PNY', 'XFX', 'FSP', 'WD', 'LG', 'HP', 'AOC'
+];
+
+function cleanProductDisplayName(rawName) {
+  let s = String(rawName || '').replace(/\s+/g, ' ').trim();
+  if (!s) return { brand: '', title: '' };
+
+  // 1) ตัดคำหมวดหมู่ซ้ำด้านหน้า เช่น "CPU (ซีพียู) ", "MAINBOARD (เมนบอร์ด)(1700) ", "VGA (การ์ดจอ) "
+  s = s.replace(
+    /^(?:CPU|MAINBOARD|MB|VGA(?:\s*CARD)?|RAM|M\.2|SSD|HDD|PSU|POWER\s*SUPPLY|CASE|MONITOR|LIQUID\s*COOLER|WATER\s*COOLING|AIR\s*COOLER|COOLER|HEATSINK|FAN|NETWORK|ACCESSORY|SOFTWARE)\s*(?:\([^)]*[ก-๙][^)]*\)\s*)*/i,
+    ''
+  ).trim();
+  // ตัดวงเล็บซ็อกเก็ตลอยๆ ด้านหน้า เช่น "(1700) " หรือ "(AM5) " ถ้ายังติดหน้าชื่อแบรนด์
+  const socketPrefix = s.match(/^(\((?:1700|1851|1200|AM4|AM5|DDR4|DDR5)\))\s+(.+)$/i);
+  if (socketPrefix) s = socketPrefix[2].trim();
+
+  // 2) ตัดระยะประกันท้ายชื่อ เช่น "(3Y)", "(5Y)", "(LT)", "(LIFETIME)", "(L/T)"
+  s = s.replace(/\s*\(\s*(?:LIFETIME|L\/T|LT\.?|\d+\s*[YMD])\s*\)\s*$/i, '').trim();
+
+  // 3) แยกแบรนด์ดังเป็น kicker ด้านบน (ถ้ามีชื่อรุ่นตามหลัง)
+  let brand = '';
+  const up = s.toUpperCase();
+  for (const b of KNOWN_HW_BRANDS) {
+    if (up.startsWith(b + ' ') && s.length > b.length + 3) {
+      brand = s.slice(0, b.length).trim();
+      s = s.slice(b.length).trim();
+      break;
+    }
+  }
+  return { brand, title: s || rawName };
+}
+
 // คำนวณวันหมดประกัน (ตั้งเวลาเป็นสิ้นวัน 23:59:59 และป้องกันวันสิ้นเดือน/ปีอธิกสุรทินล้นข้ามเดือน)
 function endOf(s, w) {
   if (!s || !w || w.lt) return null;
@@ -932,17 +981,28 @@ function lerpHex(stops, pct) {
   return stops[stops.length - 1][1];
 }
 
+// G15 — Crystal Aqua & Lime (3-Stop Luminous Gradient)
 const PCT_STOPS = {
-  c0: [[0, '#f87171'], [32, '#fb923c'], [52, '#fbbf24'], [70, '#a3e635'], [90, '#34d399'], [100, '#34d399']],
-  c1: [[0, '#dc2626'], [32, '#ea580c'], [52, '#d97706'], [70, '#65a30d'], [90, '#16a34a'], [100, '#16a34a']],
-  txL: [[0, '#dc2626'], [32, '#c2410c'], [52, '#b45309'], [70, '#4d7c0f'], [90, '#15803d'], [100, '#15803d']],
-  txD: [[0, '#f87171'], [32, '#fb923c'], [52, '#fbbf24'], [70, '#a3e635'], [90, '#4ade80'], [100, '#4ade80']]
+  c0: [[0, '#ff8a80'], [15, '#ff8a80'], [34, '#ffd740'], [60, '#eeff41'], [88, '#69f0ae'], [100, '#69f0ae']],
+  c1: [[0, '#ff5252'], [15, '#ff5252'], [34, '#ffab40'], [60, '#b2ff59'], [88, '#00e676'], [100, '#00e676']],
+  c2: [[0, '#d50000'], [15, '#d50000'], [34, '#ff6e40'], [60, '#69f0ae'], [88, '#00bfa5'], [100, '#00bfa5']],
+  txL: [[0, '#dc2626'], [15, '#dc2626'], [34, '#ea580c'], [60, '#65a30d'], [88, '#059669'], [100, '#059669']],
+  txD: [[0, '#ff8a80'], [15, '#ff8a80'], [34, '#ffb74d'], [60, '#b2ff59'], [88, '#69f0ae'], [100, '#69f0ae']]
 };
 
-function pctColor(pct, dark) {
+function pctColor(pct, dark, isLt = false) {
+  if (isLt) {
+    return {
+      c0: '#00f5d4',
+      c1: '#00e5ff',
+      c2: '#00b0ff',
+      tx: dark ? '#38bdf8' : '#0284c7'
+    };
+  }
   return {
     c0: lerpHex(PCT_STOPS.c0, pct),
     c1: lerpHex(PCT_STOPS.c1, pct),
+    c2: lerpHex(PCT_STOPS.c2, pct),
     tx: lerpHex(dark ? PCT_STOPS.txD : PCT_STOPS.txL, pct)
   };
 }
@@ -1016,9 +1076,10 @@ function renderDash() {
     }
     const pct = !it.w ? 0 : isLt ? 100 : isExp ? 0 : Math.round(p);
     const off = (257.6 * (1 - (pct ? p : 0) / 100)).toFixed(1);
-    const col = pctColor(pct, dark);
+    const col = pctColor(pct, dark, isLt);
     const c0 = col.c0;
     const c1 = col.c1;
+    const c2 = col.c2;
     const iconSvg = getCatIcon(it.cat);
     const pastel = getCatPastel(it.cat, dark);
     const VALID_CS = ['n2', 'x8'];
@@ -1043,9 +1104,12 @@ function renderDash() {
     const snChip = (S.dbSn && it.sn)
       ? '<div class="sn" data-sn="' + esc(it.sn) + '" title="แตะเพื่อคัดลอก SN"><span>' + esc(it.sn) + '</span><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></div>'
       : '';
-    const ringHtml = '<div class="ring"><svg viewBox="0 0 100 100"><defs><linearGradient id="g' + i + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c0 + '"/><stop offset="1" stop-color="' + c1 + '"/></linearGradient></defs><circle class="tr" cx="50" cy="50" r="41"/><circle class="p" style="stroke:url(#g' + i + ')" cx="50" cy="50" r="41"/></svg>' +
+    const ringGlow = (!it.w || isExp) ? '' : (';filter:drop-shadow(0 3px 8px ' + c1 + '66)');
+    const ringHtml = '<div class="ring"><svg viewBox="0 0 100 100"><defs><linearGradient id="g' + i + '" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="' + c0 + '"/><stop offset="50%" stop-color="' + c1 + '"/><stop offset="100%" stop-color="' + c2 + '"/></linearGradient></defs><circle class="tr" cx="50" cy="50" r="41"/><circle class="p" style="stroke:url(#g' + i + ')' + ringGlow + '" cx="50" cy="50" r="41"/><circle class="ticks" cx="50" cy="50" r="32"/></svg><div class="ring-dome"></div>' +
       '<div class="ct"><b>' + (!it.w ? '?' : isLt ? 'LT' : (pct + '%')) + '</b><i>' + (!it.w ? 'ไม่ระบุ' : isLt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ') + '</i></div></div>';
-    const metaAndName = '<div><div class="card-meta"><div class="n">' + iconSvg + '<span>' + catText + '</span></div>' + snChip + '</div><div class="nm" title="' + esc(it.name) + '">' + esc(it.name) + '</div></div>';
+    const cleanInfo = cleanProductDisplayName(it.name);
+    const brandKickerHtml = cleanInfo.brand ? '<div class="brand-kicker">' + esc(cleanInfo.brand) + '</div>' : '';
+    const metaAndName = '<div><div class="card-meta"><div class="n">' + iconSvg + '<span>' + catText + '</span></div>' + snChip + '</div>' + brandKickerHtml + '<div class="nm" title="' + esc(it.name) + '">' + esc(cleanInfo.title) + '</div></div>';
 
     const cardCls = 'card st-' + cs + (isLt ? ' lt' : '') + (isExp ? ' exp' : '') + (it.w && pct < 20 && !isExp ? ' low' : '');
     const cardStyle = '--d:' + d + ';--o:' + off;
@@ -1104,7 +1168,10 @@ function renderDash() {
 
   $('#list').classList.remove('go');
   void $('#list').offsetWidth;
-  requestAnimationFrame(() => $('#list').classList.add('go'));
+  requestAnimationFrame(() => {
+    $('#list').classList.add('go');
+    if (typeof syncAllSliders === 'function') syncAllSliders();
+  });
 }
 
 // ข้อมูลตัวอย่าง (Demo Data) สำหรับทดสอบและสอนงาน
@@ -1142,6 +1209,7 @@ function refresh() {
 function go(id) {
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === id));
   document.querySelectorAll('.dock button').forEach(b => b.classList.toggle('on', b.dataset.p === id));
+  if (typeof syncAllSliders === 'function') syncAllSliders();
   if (id === 'p-db') renderDash();
   scrollTo(0, 0);
 }
@@ -1250,17 +1318,18 @@ async function saveImage(quality = 'high', copyToClip = false) {
     ? {bg: '#0b0c10', card: '#161820', tx: '#f5f5f7', sub: '#a1a1aa', ln: 'rgba(255,255,255,.10)', div: 'rgba(255,255,255,.08)', pill: 'rgba(255,255,255,.08)', pillTx: '#d4d4d8', trk: 'rgba(255,255,255,.11)', statBg: 'rgba(255,255,255,.05)', catBg: 'rgba(255,255,255,.09)', catTx: '#d4d4d8', tagBg: 'rgba(255,255,255,.09)', tagTx: '#f5f5f7', accent: '#f87171'}
     : {bg: '#f2f3f7', card: '#ffffff', tx: '#1d1d1f', sub: '#6e6e73', ln: 'rgba(15,23,42,.075)', div: 'rgba(15,23,42,.07)', pill: '#ffffff', pillTx: '#6e6e73', trk: 'rgba(15,23,42,.07)', statBg: '#f6f7f9', catBg: '#f2f3f7', catTx: '#424245', tagBg: '#f2f3f7', tagTx: '#1d1d1f', accent: '#9f1d26'};
 
-  // Smart Grid: หากมีสินค้าเกิน 6 ชิ้น ปรับเป็น 2 คอลัมน์อัตโนมัติ
+  // Smart Grid + AppleCare+ Digital Certificate Safe Margin & Footer
   const VALID_CS = ['n2', 'x8'];
   const cs = VALID_CS.includes(S.cardStyle) ? S.cardStyle : 'n2';
   const showSum = !!S.dbSum;
   const COLS = V.length > 6 ? 2 : 1;
   const isOdd2Col = showSum && COLS === 2 && V.length % 2 === 1;
   const ROWS = Math.ceil(V.length / COLS);
-  const CW = 960, CH = 236, GAP = 24, PAD = 44, HEAD = S.dbBrand ? 196 : 168, SUM_H = 196;
+  const CW = 960, CH = 236, GAP = 24, PAD = 56, HEAD = S.dbBrand ? 216 : 186, SUM_H = 196, FOOT_H = 74;
   const W = PAD * 2 + COLS * CW + (COLS - 1) * GAP;
   const cardsBottom = HEAD + ROWS * (CH + GAP);
-  const H = !showSum ? (cardsBottom + 24) : isOdd2Col ? (cardsBottom + 24) : (cardsBottom + SUM_H + 36);
+  const contentBottom = !showSum ? cardsBottom : isOdd2Col ? cardsBottom : (cardsBottom + SUM_H + 18);
+  const H = contentBottom + FOOT_H + 16;
 
   // ปรับสเกลและรูปแบบไฟล์ตามความละเอียดที่เลือก (จำกัดไม่เกิน 16MP เพื่อรองรับ iOS Safari)
   const maxSc = Math.min(2.5, 16000 / Math.max(W, H), Math.sqrt(1.6e7 / (W * H)));
@@ -1292,13 +1361,29 @@ async function saveImage(quality = 'high', copyToClip = false) {
   }
 
   const now = new Date();
+  // AppleCare+ Digital Certificate Header Strip (นุ่มตา + Hairline Divider ไม่มีป้ายคุ้มครองครบ)
+  const hdrH = HEAD - 24;
+  const hdrGrad = c.createLinearGradient(0, 0, W, hdrH);
+  if (dark) {
+    hdrGrad.addColorStop(0, 'rgba(220,38,38,.12)');
+    hdrGrad.addColorStop(1, 'rgba(99,102,241,.06)');
+  } else {
+    hdrGrad.addColorStop(0, 'rgba(159,29,38,.06)');
+    hdrGrad.addColorStop(1, 'rgba(148,163,184,.06)');
+  }
+  c.fillStyle = hdrGrad;
+  c.fillRect(0, 0, W, hdrH);
+  c.strokeStyle = P.div; c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(PAD, hdrH); c.lineTo(W - PAD, hdrH); c.stroke();
+
   c.textBaseline = 'alphabetic'; c.textAlign = 'left';
   if (S.dbBrand) {
-    c.fillStyle = P.accent; font(800, 19); c.fillText(String(S.shop || '').toUpperCase(), PAD + 4, 62);
+    c.fillStyle = P.accent; font(800, 18);
+    c.fillText(String(S.shop || '').toUpperCase() + '  •  DIGITAL WARRANTY', PAD + 4, 64);
   }
   const titleY = S.dbBrand ? 118 : 92;
   const subY = S.dbBrand ? 158 : 132;
-  c.fillStyle = P.tx; font(800, 46); c.fillText('การรับประกันสินค้า', PAD + 4, titleY);
+  c.fillStyle = P.tx; font(800, 44); c.fillText('ใบสรุปการรับประกันสินค้า', PAD + 4, titleY);
 
   const bMeta = S.dbBillMeta ? (window.__icheckBillMeta || null) : null;
   const subParts = [];
@@ -1306,7 +1391,7 @@ async function saveImage(quality = 'high', copyToClip = false) {
   subParts.push(V.length + ' รายการ');
   if (bMeta?.customer) subParts.push(bMeta.customer);
   if (bMeta?.docNo) subParts.push('บิล #' + bMeta.docNo);
-  c.fillStyle = P.sub; font(500, 21);
+  c.fillStyle = P.sub; font(500, 20);
   c.fillText(subParts.join(' • '), PAD + 4, subY, W - 460);
 
   // ป้ายกรอบมน (Pill Badge) วันที่ตรวจสอบสถานะมุมขวาบน
@@ -1314,7 +1399,7 @@ async function saveImage(quality = 'high', copyToClip = false) {
     const checkTxt = 'ตรวจสอบสถานะ ณ วันที่ ' + fmt(now);
     font(600, 17);
     const cwPill = c.measureText(checkTxt).width + 36;
-    const pillY = S.dbBrand ? 128 : 102;
+    const pillY = S.dbBrand ? 124 : 98;
     rr(c, W - PAD - cwPill, pillY, cwPill, 38, 19);
     c.fillStyle = P.pill; c.fill();
     c.strokeStyle = P.ln; c.lineWidth = 1.5; c.stroke();
@@ -1325,23 +1410,42 @@ async function saveImage(quality = 'high', copyToClip = false) {
 
   const MONTHS_EN = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
   let timedCnt = 0, ltCnt = 0, expCnt = 0;
-  const drawRing = (cx, cy, rad, lw, pct, p, c0, c1, isLt, isExp) => {
-    c.lineWidth = lw; c.lineCap = 'butt'; c.strokeStyle = P.trk;
+  const drawRing = (cx, cy, rad, lw, pct, p, c0, c1, c2, isLt, isExp) => {
+    // M6: Track + G15 3-Stop Glowing Ring + Inner Scale Ticks + Convex Glass Dome
+    c.lineWidth = lw + 2; c.lineCap = 'butt'; c.strokeStyle = P.trk;
     c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.stroke();
     const frac = pct ? p / 100 : 0;
     if (frac > 0) {
       const g = c.createLinearGradient(cx - rad, cy - rad, cx + rad, cy + rad);
-      g.addColorStop(0, c0); g.addColorStop(1, c1);
+      g.addColorStop(0, c0); g.addColorStop(0.5, c1); g.addColorStop(1, c2 || c1);
       c.save(); c.strokeStyle = g; c.lineCap = 'round';
-      c.shadowColor = dark ? 'rgba(0,0,0,.3)' : 'rgba(15,23,42,.12)'; c.shadowBlur = 8;
+      c.shadowColor = dark ? (c1 + '66') : (c1 + '77'); c.shadowBlur = 14; c.shadowOffsetY = 3;
       c.beginPath(); c.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); c.stroke(); c.restore();
     }
+    // Inner Scale Ticks
+    c.save();
+    c.strokeStyle = P.trk; c.lineWidth = 2.6; c.setLineDash([2.2, 8.2]);
+    c.beginPath(); c.arc(cx, cy, rad * 0.77, 0, Math.PI * 2); c.stroke();
+    c.restore();
+
+    // Convex Glass Dome Disc
+    const domeR = rad * 0.68;
+    c.save();
+    c.shadowColor = dark ? 'rgba(0,0,0,.48)' : 'rgba(15,23,42,.13)'; c.shadowBlur = 14; c.shadowOffsetY = 5;
+    const dg = c.createLinearGradient(cx - domeR, cy - domeR, cx + domeR, cy + domeR);
+    if (dark) { dg.addColorStop(0, '#2e3240'); dg.addColorStop(1, '#181a22'); }
+    else { dg.addColorStop(0, '#ffffff'); dg.addColorStop(1, '#eff2f7'); }
+    c.beginPath(); c.arc(cx, cy, domeR, 0, Math.PI * 2); c.fillStyle = dg; c.fill();
+    c.restore();
+    c.beginPath(); c.arc(cx, cy, domeR, 0, Math.PI * 2);
+    c.strokeStyle = dark ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.95)'; c.lineWidth = 1.5; c.stroke();
+
     c.textAlign = 'center';
     c.fillStyle = isExp ? P.sub : P.tx;
-    font(800, Math.round(rad * 0.53));
-    c.fillText(isLt ? 'LT' : (pct + '%'), cx, cy + Math.round(rad * 0.12));
-    c.fillStyle = P.sub; font(500, Math.max(13, Math.round(rad * 0.23)));
-    c.fillText(isLt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ', cx, cy + Math.round(rad * 0.48));
+    font(800, Math.round(rad * 0.50));
+    c.fillText(isLt ? 'LT' : (pct + '%'), cx, cy + Math.round(rad * 0.11));
+    c.fillStyle = P.sub; font(500, Math.max(12, Math.round(rad * 0.21)));
+    c.fillText(isLt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ', cx, cy + Math.round(rad * 0.43));
     c.textAlign = 'left';
   };
 
@@ -1360,8 +1464,8 @@ async function saveImage(quality = 'high', copyToClip = false) {
       p = span > 0 ? Math.max(2, Math.min(100, (it.end - now) / span * 100)) : 0;
     }
     const pct = isLt ? 100 : isExp ? 0 : Math.round(p);
-    const col = pctColor(pct, dark);
-    const c0 = col.c0, c1 = col.c1;
+    const col = pctColor(pct, dark, isLt);
+    const c0 = col.c0, c1 = col.c1, c2 = col.c2;
     const remCol = isExp ? P.sub : col.tx;
     const pastel = getCatPastel(it.cat, dark);
     const catLbl = pastel.lbl ? (pastel.lbl + ' #' + (i + 1)) : ('#' + (i + 1));
@@ -1397,19 +1501,23 @@ async function saveImage(quality = 'high', copyToClip = false) {
       rr(c, x0, y + 34, catW, 30, 9); c.fillStyle = P.catBg; c.fill();
       c.fillStyle = P.catTx; c.textAlign = 'center'; c.fillText(catLbl, x0 + catW / 2, y + 55); c.textAlign = 'left';
       if (S.dbSn && it.sn) { c.fillStyle = P.sub; font(500, 15); c.textAlign = 'right'; c.fillText(it.sn, rx, y + 55, maxW - catW - 14); c.textAlign = 'left'; }
-      c.fillStyle = P.tx; font(700, 23); wrapT(c, it.name, maxW, 2).forEach((l, n) => c.fillText(l, x0, y + 100 + n * 31));
+      const cleanItem = cleanProductDisplayName(it.name);
+      const dispName = cleanItem.brand ? (cleanItem.brand + ' ' + cleanItem.title) : cleanItem.title;
+      c.fillStyle = P.tx; font(700, 23); wrapT(c, dispName, maxW, 2).forEach((l, n) => c.fillText(l, x0, y + 100 + n * 31));
       c.fillStyle = remCol; font(700, 19); c.fillText(remFullTxt + '  •  ประกัน ' + wTag, x0, y + CH - 36, maxW);
-      drawRing(x + w - 92, y + CH / 2, 56, 11, pct, p, c0, c1, isLt, isExp);
+      drawRing(x + w - 92, y + CH / 2, 56, 11, pct, p, c0, c1, c2, isLt, isExp);
     } else {
       // N2: Concentric Dynamic Capsule (เพิ่มระยะขอบขวาปลอดภัย 78px ไม่ให้ SN / ป้ายชิดขอบโค้ง)
       c.beginPath(); c.arc(x + 118, y + CH / 2, 76, 0, Math.PI * 2); c.fillStyle = dark ? 'rgba(255,255,255,.06)' : '#f3f4f8'; c.fill();
-      drawRing(x + 118, y + CH / 2, 62, 12, pct, p, c0, c1, isLt, isExp);
+      drawRing(x + 118, y + CH / 2, 62, 12, pct, p, c0, c1, c2, isLt, isExp);
       const x0 = x + 224, rx = x + w - 78, maxW = rx - x0;
       font(700, 16); const catW = c.measureText(catLbl).width + 24;
       rr(c, x0, y + 36, catW, 30, 15); c.fillStyle = P.catBg; c.fill();
       c.fillStyle = P.catTx; c.textAlign = 'center'; c.fillText(catLbl, x0 + catW / 2, y + 56); c.textAlign = 'left';
       if (S.dbSn && it.sn) { c.fillStyle = P.sub; font(500, 16); c.textAlign = 'right'; c.fillText(it.sn, rx, y + 56, maxW - catW - 18); c.textAlign = 'left'; }
-      c.fillStyle = P.tx; font(700, 23); wrapT(c, it.name, maxW, 2).forEach((l, n) => c.fillText(l, x0, y + 104 + n * 31));
+      const cleanItem = cleanProductDisplayName(it.name);
+      const dispName = cleanItem.brand ? (cleanItem.brand + ' ' + cleanItem.title) : cleanItem.title;
+      c.fillStyle = P.tx; font(700, 23); wrapT(c, dispName, maxW, 2).forEach((l, n) => c.fillText(l, x0, y + 104 + n * 31));
       c.fillStyle = remCol; font(700, 19); c.fillText(remFullTxt, x0, y + CH - 40);
       c.fillStyle = P.sub; font(500, 16); c.textAlign = 'center'; c.fillText(dtLabel + ' ' + dtVal, x0 + maxW * 0.56, y + CH - 40);
       font(800, 16); const pw = Math.max(58, c.measureText(wTag).width + 26);
@@ -1458,6 +1566,17 @@ async function saveImage(quality = 'high', copyToClip = false) {
       c.fillText('ข้อมูลคำนวณ ณ วันที่ ' + fmt(now) + ' • เงื่อนไขการรับประกันเป็นไปตามที่บริษัทฯ กำหนด', sx + 34, sy + sh - 18, sw - 68);
     }
   }
+
+  // AppleCare+ Certificate Footer (แถบปิดท้ายมินิมอล)
+  const footY = contentBottom + 14;
+  c.strokeStyle = P.div; c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(PAD, footY); c.lineTo(W - PAD, footY); c.stroke();
+  c.fillStyle = P.sub; font(500, 16.5);
+  c.textAlign = 'left';
+  c.fillText(D.start ? ('วันที่ซื้อ: ' + fmt(D.start)) : ('ตรวจสอบ ณ วันที่ ' + fmt(now)), PAD + 4, footY + 38);
+  c.textAlign = 'right';
+  c.fillText('เช็กประกันโดย iCheck' + (S.dbBrand && S.shop ? (' • ' + S.shop) : ''), W - PAD - 4, footY + 38);
+  c.textAlign = 'left';
 
   cv.toBlob(async b => {
     if (!b) return toast('สร้างภาพไม่สำเร็จ');
@@ -1520,33 +1639,49 @@ $('#cpImg').onclick = () => saveImage('high', true);
 $('#img').onclick = () => saveImage('high', false);
 $('#imgMed').onclick = () => saveImage('med', false);
 $('#imgLow').onclick = () => saveImage('low', false);
+// Sliding Pill Indicator สำหรับ Dock ล่าง + แถบสลับโหมด (.dbt-seg, .ftabs)
+function ensureSlider(container, cls) {
+  if (!container) return null;
+  let sl = container.querySelector(':scope > .' + cls);
+  if (!sl) {
+    sl = document.createElement('div');
+    sl.className = cls;
+    container.insertBefore(sl, container.firstChild);
+  }
+  return sl;
+}
+function syncSlider(container, cls) {
+  if (!container) return;
+  const cr = container.getBoundingClientRect();
+  if (cr.width <= 0 || cr.height <= 0) return;
+  const active = container.querySelector('button.on');
+  const sl = ensureSlider(container, cls);
+  if (!active || !sl || active.offsetWidth <= 0) {
+    if (sl) sl.style.opacity = '0';
+    return;
+  }
+  sl.style.opacity = '1';
+  sl.style.width = active.offsetWidth + 'px';
+  sl.style.transform = 'translateX(' + active.offsetLeft + 'px)';
+}
+function syncAllSliders() {
+  syncSlider(document.querySelector('.dock'), 'dock-slider');
+  document.querySelectorAll('.dbt-seg, .ftabs').forEach(el => syncSlider(el, 'pill-ind'));
+}
+window.addEventListener('resize', syncAllSliders);
+
 const syncExportTplPills = () => {
   const cur = S.exportTpl === 'carbon' ? 'carbon' : 'classic';
   document.querySelectorAll('#exportTplPills button[data-tpl]').forEach(b => {
     b.classList.toggle('on', b.dataset.tpl === cur);
   });
+  syncAllSliders();
 };
 document.querySelectorAll('#exportTplPills button[data-tpl]').forEach(b => {
   b.onclick = () => {
     S.exportTpl = b.dataset.tpl;
     save();
     syncExportTplPills();
-const syncCardStylePills = () => {
-  const cur = ['n2', 'x8'].includes(S.cardStyle) ? S.cardStyle : 'n2';
-  document.querySelectorAll('#cardStylePills button[data-cs]').forEach(b => {
-    b.classList.toggle('on', b.dataset.cs === cur);
-  });
-};
-document.querySelectorAll('#cardStylePills button[data-cs]').forEach(b => {
-  b.onclick = () => {
-    S.cardStyle = b.dataset.cs;
-    save();
-    syncCardStylePills();
-    renderDash();
-    toast('เปลี่ยนสไตล์การ์ด: ' + b.textContent);
-  };
-});
-syncCardStylePills();
     toast('เลือกสไตล์ภาพ: ' + b.textContent);
   };
 });
@@ -1556,6 +1691,7 @@ const syncCardStylePills = () => {
   document.querySelectorAll('#cardStylePills button[data-cs]').forEach(b => {
     b.classList.toggle('on', b.dataset.cs === cur);
   });
+  syncAllSliders();
 };
 document.querySelectorAll('#cardStylePills button[data-cs]').forEach(b => {
   b.onclick = () => {
@@ -1673,6 +1809,8 @@ document.querySelectorAll('#theme button').forEach(b => b.onclick = () => { S.th
 document.querySelectorAll('.dock button').forEach(b => b.onclick = () => go(b.dataset.p));
 
 renderHide(); apply(); refresh();
+requestAnimationFrame(syncAllSliders);
+setTimeout(syncAllSliders, 120);
 
 // ==================== เชื่อมต่อ Local Bridge ของ One Click iTec ====================
 (() => {
@@ -2525,6 +2663,7 @@ renderHide(); apply(); refresh();
     const on = Boolean(enabled);
     if (stockEnableTg) stockEnableTg.classList.toggle('on', on);
     if (stockDockBtn) stockDockBtn.style.display = on ? '' : 'none';
+    if (typeof syncAllSliders === 'function') requestAnimationFrame(syncAllSliders);
     if (!on) {
       const stockPage = $('#p-stock');
       if (stockPage && stockPage.classList.contains('on')) {

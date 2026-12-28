@@ -2211,26 +2211,42 @@
 
     let vatPostalMatched = true;
 
+    const stripHeadOfficeFromVatName = (rawName) => {
+      return String(rawName || '')
+        .replace(/\s*\(\s*(?:สำนักงานใหญ่|สนญ\.?|head\s*office|hq)\s*\)\s*/gi, ' ')
+        .replace(/\s+(?:สำนักงานใหญ่|สนญ\.?|head\s*office|hq)\s*$/gi, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+    };
+
     const isHeadOffice = effectiveBranchCode === '00000' || /สำนักงานใหญ่|สนญ\.?|head\s*office|\bhq\b/i.test(String(vatData.branch || ''));
     const branchValueToFill = isHeadOffice
-      ? 'สำนักงานใหญ่'
-      : (effectiveBranchCode || String(vatData.branch || '').trim());
+      ? '00000'
+      : (effectiveBranchCode || normalizeVatBranchCode(vatData.branch) || '');
 
     if (rdFound) {
-      // กรณีภาพที่ 3: พบข้อมูลในระบบกรมสรรพากร → ยึดข้อมูลจากระบบ แล้วใส่รหัสสาขา ("สำนักงานใหญ่" หรือเลขสาขา) + เบอร์โทร + อีเมล
+      // กรณีภาพที่ 3: พบข้อมูลในระบบกรมสรรพากร → ลบ "(สำนักงานใหญ่)" ออกจากชื่อนิติบุคคลกันซ้ำ แล้วใส่รหัสสาขา 00000 (หรือเลขสาขา) + เบอร์โทร + อีเมล
+      const nameInp = getNameInput();
+      if (nameInp && !nameInp.disabled && nameInp.value) {
+        const cleanedRdName = stripHeadOfficeFromVatName(nameInp.value);
+        if (cleanedRdName && cleanedRdName !== String(nameInp.value).trim()) {
+          setReactInputValue(nameInp, cleanedRdName);
+        }
+      }
+
       const branchInp = getBranchInput();
       if (branchInp && !branchInp.disabled) {
         if (branchValueToFill) {
           setReactInputValue(branchInp, branchValueToFill);
-        } else if (String(branchInp.value || '').trim() === '00000') {
-          setReactInputValue(branchInp, 'สำนักงานใหญ่');
+        } else if (/สำนักงานใหญ่|สนญ\.?|head\s*office|\bhq\b/i.test(String(branchInp.value || '').trim())) {
+          setReactInputValue(branchInp, '00000');
         }
       }
 
       const phoneInp = getPhoneInput();
       if (phoneInp && !phoneInp.disabled) {
         const currentPhone = String(phoneInp.value || '').replace(/\D/g, '');
-        if (!currentPhone && effectivePhone) {
+        if (effectivePhone && effectivePhone !== currentPhone) {
           setReactInputValue(phoneInp, effectivePhone);
         }
         const finalPhone = String(phoneInp.value || '').replace(/\D/g, '');
@@ -2244,7 +2260,7 @@
       const emailInp = getEmailInput();
       if (emailInp && !emailInp.disabled) {
         const currentEmail = String(emailInp.value || '').trim();
-        if (!currentEmail && effectiveEmail) {
+        if (effectiveEmail && effectiveEmail.toLowerCase() !== currentEmail.toLowerCase()) {
           setReactInputValue(emailInp, effectiveEmail);
         }
         const finalEmail = String(emailInp.value || '').trim();
@@ -2265,8 +2281,9 @@
 
       const nameInp = getNameInput();
       if (nameInp && !nameInp.disabled) {
-        if (effectiveName) {
-          setReactInputValue(nameInp, effectiveName);
+        const cleanEffectiveName = stripHeadOfficeFromVatName(effectiveName);
+        if (cleanEffectiveName) {
+          setReactInputValue(nameInp, cleanEffectiveName);
         } else {
           pushIssue('ชื่อลูกค้า/นิติบุคคล', 'ยังไม่มีชื่อลูกค้า/นิติบุคคล', nameInp);
         }
@@ -2275,8 +2292,11 @@
       if (vatData.isJuristic) {
         const branchInp = getBranchInput();
         if (branchInp && !branchInp.disabled) {
-          const valToFill = branchValueToFill || 'สำนักงานใหญ่';
-          setReactInputValue(branchInp, valToFill);
+          if (branchValueToFill) {
+            setReactInputValue(branchInp, branchValueToFill);
+          } else {
+            pushIssue('รหัสสาขา (VAT)', 'ยังไม่ได้ระบุสาขา (สำนักงานใหญ่ / เลขสาขา)', branchInp, 'warn');
+          }
         }
       }
 
@@ -2644,6 +2664,13 @@
       setBtnState('วางข้อมูลแล้ว', '#16a34a', 2000);
     }
 
+    const verifyName = Boolean(nameInput && String(nameInput.value || '').trim());
+    const verifyPhone = Boolean(phoneInput && String(phoneInput.value || '').replace(/\D/g, ''));
+    const verifyAddrEl = !isPickupMode
+      ? (card.querySelector('input[placeholder*="บ้านเลขที่"], textarea[placeholder*="บ้านเลขที่"]') || null)
+      : null;
+    const verifyAddress = isPickupMode ? true : Boolean(verifyAddrEl && String(verifyAddrEl.value || '').trim());
+
     return {
       ok: true,
       postalMatched,
@@ -2651,7 +2678,18 @@
       vatFilled: Boolean(vatResult?.vatFilled),
       vatRdFound: Boolean(vatResult?.rdFound),
       vatPostalMatched: vatResult ? Boolean(vatResult.postalMatched) : true,
-      vatIssues: vatResult?.issues || []
+      vatIssues: vatResult?.issues || [],
+      verification: {
+        mode: isPickupMode ? 'pickup' : 'shipping',
+        name: verifyName,
+        phone: verifyPhone,
+        address: verifyAddress,
+        postal: isPickupMode ? true : Boolean(postalMatched),
+        vatRequested: Boolean(mode !== 'customer_only' && parsed.vat && parsed.vat.hasVat),
+        vatFilled: Boolean(vatResult?.vatFilled),
+        vatRdFound: Boolean(vatResult?.rdFound),
+        vatIssueCount: Array.isArray(vatResult?.issues) ? vatResult.issues.length : 0
+      }
     };
   }
 
