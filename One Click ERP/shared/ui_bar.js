@@ -617,6 +617,7 @@
   function removeBar(containerId = activeContainerId) {
     const existingBox = document.getElementById(containerId);
     if (existingBox) {
+      if (typeof onLeaveOrder === 'function') onLeaveOrder(null);
       if (typeof existingBox.__ihcDragCleanup === 'function') existingBox.__ihcDragCleanup();
       if (typeof existingBox.__ihcOutsideCleanup === 'function') existingBox.__ihcOutsideCleanup();
       existingBox.remove();
@@ -783,6 +784,7 @@
     }
 
     if (existingBox) {
+      if (typeof onLeaveOrder === 'function') onLeaveOrder(null);
       if (typeof existingBox.__ihcDragCleanup === 'function') existingBox.__ihcDragCleanup();
       if (typeof existingBox.__ihcOutsideCleanup === 'function') existingBox.__ihcOutsideCleanup();
       existingBox.remove();
@@ -986,6 +988,12 @@
         e.stopPropagation();
         closeAdmetaMenu();
         const willOpen = dropdownMenu.style.display === 'none';
+        if (willOpen) {
+          const rect = container.getBoundingClientRect();
+          const openUpward = rect.top > 310;
+          dropdownMenu.style.top = openUpward ? 'auto' : 'calc(100% + 8px)';
+          dropdownMenu.style.bottom = openUpward ? 'calc(100% + 8px)' : 'auto';
+        }
         dropdownMenu.style.display = willOpen ? 'block' : 'none';
         dropdownBtn.innerText = willOpen ? `${parsedOrders.length} ออเดอร์ ▴` : `${parsedOrders.length} ออเดอร์ ▾`;
       };

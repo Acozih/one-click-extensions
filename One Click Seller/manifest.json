@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "One Click Seller",
-  "version": "1.7.4",
+  "version": "1.7.6",
   "description": "แสดงชื่อสินค้าเต็มในการ์ดแชท TikTok / Shopee / Lazada Seller ลากคลุมคัดลอกบางส่วนได้ง่าย พร้อมปุ่มคัดลอก ค้นหา และเปิด Admeta อัตโนมัติ",
   "icons": {
     "16": "icons/icon16.png",
@@ -47,14 +47,9 @@
     },
     {
       "matches": [
-        "https://sites.google.com/*",
-        "https://*.googleusercontent.com/*",
-        "https://www.gstatic.com/*"
+        "https://admeta.me/case-picker*"
       ],
       "js": ["case_picker.js"],
-      "all_frames": true,
-      "match_about_blank": true,
-      "match_origin_as_fallback": true,
       "run_at": "document_idle"
     },
     {

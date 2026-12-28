@@ -145,7 +145,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.23.1, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.23.2, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -155,7 +155,7 @@ async function runTest(name, fn) {
       'platforms/zaapi.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.23.1');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.23.2');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -3569,6 +3569,74 @@ VAT
     const html = bar.children[1].innerHTML;
     assert.ok(html.includes('ใช้ข้อมูลจากฟอร์ม ✓'), 'Popover header should show form draft active status');
     assert.ok(html.includes('data-action="open_form"'), 'Popover should include open_form action');
+  });
+
+  // 76. v3.23.2 Multi-order keeps scrolled-above-header bubbles & highlights block parent instead of inline span
+  await runTest('76. v3.23.2 Multi-order detects scrolled order bubbles above header & highlights block container', () => {
+    const { IHC } = createBaseEnv();
+    const orderTextA = `DEC26-D4-028 INTEL I5-12400F / RX 9050
+฿27,990
+ยอดรวมสุทธิ: ฿34,580
+มัดจำ: ฿9,500
+ยอดคงเหลือ: ฿25,080
+เสื้อ: L
+ลูกค้า: ธีรภัทร์ ศรีชัยวาน 0934084034
+ที่อยู่: บ้านยางโทน หมู่7 บ้านเลขที่41 ต.เทอดไทย อ.ทุ่งเขาหลวง จ.ร้อยเอ็ด 45170`;
+
+    const orderTextB = `DEC26-D4-028 INTEL I5-12400F / RX 9050
+฿27,990
+ยอดรวมสุทธิ: ฿34,580
+มัดจำ: ฿9,500
+ยอดคงเหลือ: ฿25,080
+เสื้อ: L
+ลูกค้า: ธีรภัทร์ ศรีชัยวาน 0934084034
+ที่อยู่: บ้านยางโทน หมู่7 บ้านเลขที่41 ต.เทอดไทย อ.ทุ่งเขาหลวง จ.ร้อยเอ็ด 45170`;
+
+    const headerTag = {
+      tagName: 'DIV',
+      innerText: 'iHAVECPU',
+      style: {},
+      getBoundingClientRect: () => ({ left: 420, top: 38, right: 500, bottom: 58, width: 80, height: 20 }),
+      contains: (o) => o === headerTag
+    };
+    const bubbleTop = {
+      tagName: 'DIV',
+      innerText: orderTextA,
+      style: {},
+      // เลื่อนขึ้นเลยหัวแชทด้านบนบางส่วน (top = -40 < pane.top = 58, bottom = 260)
+      getBoundingClientRect: () => ({ left: 420, top: -40, right: 860, bottom: 260, width: 440, height: 300 }),
+      contains: (o) => o === bubbleTop
+    };
+    const bubbleBottomDiv = {
+      tagName: 'DIV',
+      innerText: orderTextB,
+      style: {},
+      getBoundingClientRect: () => ({ left: 420, top: 300, right: 860, bottom: 620, width: 440, height: 320 }),
+      contains: (o) => o === bubbleBottomDiv || o === bubbleBottomSpan
+    };
+    const bubbleBottomSpan = {
+      tagName: 'SPAN',
+      innerText: orderTextB,
+      parentElement: bubbleBottomDiv,
+      style: {},
+      getBoundingClientRect: () => ({ left: 420, top: 300, right: 860, bottom: 620, width: 440, height: 320 }),
+      contains: (o) => o === bubbleBottomSpan
+    };
+
+    global.document.querySelectorAll = (sel) => {
+      if (sel.includes('div')) return [headerTag, bubbleTop, bubbleBottomDiv, bubbleBottomSpan];
+      return [];
+    };
+
+    const entries = IHC.zaapi.findAllOrderBubbleEntries();
+    assert.strictEqual(entries.length, 2, `Expected 2 order bubbles even when top bubble is scrolled above header, got ${entries.length}`);
+
+    // Inline SPAN highlight should promote to parent block DIV
+    IHC.zaapi.highlightBubbleElement(bubbleBottomSpan);
+    assert.strictEqual(bubbleBottomDiv.style.outline, '3px solid #00897b', 'Should outline block parent DIV, not inline SPAN');
+    assert.strictEqual(bubbleBottomSpan.style.outline || '', '', 'Inline SPAN itself should not receive squiggly outline');
+    IHC.zaapi.clearHighlightedBubble();
+    assert.strictEqual(bubbleBottomDiv.style.outline, '');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

@@ -340,16 +340,18 @@
     return document;
   }
 
-  function isElementOccludedAtPoint(el, rect) {
+  function isElementOccludedAtPoint(el, rect, paneTop = 0) {
     if (typeof document.elementsFromPoint !== 'function' || !el || !rect) return false;
     const vw = window.innerWidth || 0;
     const vh = window.innerHeight || 0;
     if (!vw || !vh) return false;
     const rectRight = typeof rect.right === 'number' ? rect.right : (rect.left + (rect.width || 0));
     const rectBottom = typeof rect.bottom === 'number' ? rect.bottom : (rect.top + (rect.height || 0));
-    if (rectBottom < 0 || rect.top > vh || rectRight < 0 || rect.left > vw) return false;
+    const visibleTop = Math.max(rect.top, paneTop > 0 ? paneTop + 4 : 2, 2);
+    const visibleBottom = Math.min(rectBottom, vh - 2);
+    if (visibleBottom <= visibleTop || rectRight < 0 || rect.left > vw) return false;
     const cx = Math.min(vw - 2, Math.max(2, rect.left + Math.min((rect.width || 0) * 0.5, 80)));
-    const cy = Math.min(vh - 2, Math.max(2, rect.top + Math.min((rect.height || 0) * 0.5, 24)));
+    const cy = Math.min(visibleBottom - 2, Math.max(visibleTop, visibleTop + Math.min((visibleBottom - visibleTop) * 0.5, 24)));
     try {
       const stack = document.elementsFromPoint(cx, cy);
       if (!Array.isArray(stack) || stack.length === 0) return false;
@@ -419,7 +421,10 @@
   function isInsideCenterChatPane(rect, pane) {
     if (!rect || !pane) return false;
     const rectRight = typeof rect.right === 'number' ? rect.right : (rect.left + (rect.width || 0));
-    return rect.left >= pane.left - 8 && rectRight <= pane.right + 16 && rect.top >= pane.top - 4;
+    const rectBottom = typeof rect.bottom === 'number' ? rect.bottom : (rect.top + (rect.height || 0));
+    // ข้ามเฉพาะแถบหัวแชทด้านบน (เช่น ชื่อลูกค้า / #Ticket) แต่ยังคงจับออเดอร์ที่เลื่อนขึ้นบางส่วนหรือพ้นหัวแชทไปแล้ว
+    const isInTopHeader = pane.top > 0 && rect.top >= -4 && rectBottom <= pane.top + 8;
+    return rect.left >= pane.left - 8 && rectRight <= pane.right + 16 && !isInTopHeader;
   }
 
   const ZAAPI_SYSTEM_NOISE_PATTERNS = [
@@ -465,7 +470,7 @@
       } else {
         if (r.width < 40 || r.height < 14 || !isInsideCenterChatPane(r, pane)) continue;
       }
-      if (isElementOccludedAtPoint(el, r)) continue;
+      if (isElementOccludedAtPoint(el, r, pane.top)) continue;
       let txt = normalizeThai(el.innerText || '').trim();
       if (hasMapHref && !GOOGLE_MAPS_URL_REGEX.test(txt)) {
         txt = txt ? `${txt}\n${hrefVal}` : hrefVal;
@@ -1898,25 +1903,46 @@
     highlightedPrevStyles = null;
   }
 
+  function resolveHighlightTarget(el) {
+    if (!el) return null;
+    let cur = el;
+    const baseLen = normalizeThai(el.innerText || '').trim().length;
+    for (let d = 0; d < 4 && cur && cur !== document.body; d++) {
+      let display = '';
+      try {
+        display = typeof window.getComputedStyle === 'function' ? (window.getComputedStyle(cur).display || '') : '';
+      } catch (_) {}
+      const isInline = display === 'inline' || (!display && (cur.tagName || '').toUpperCase() === 'SPAN');
+      if (!isInline) return cur;
+      const parent = cur.parentElement;
+      if (!parent || parent === document.body) break;
+      const parentLen = normalizeThai(parent.innerText || '').trim().length;
+      if (baseLen > 0 && parentLen > baseLen * 1.4 + 120) break;
+      cur = parent;
+    }
+    return cur;
+  }
+
   function highlightBubbleElement(el) {
     clearHighlightedBubble();
-    if (!el || !el.style) return;
-    highlightedBubbleEl = el;
+    const target = resolveHighlightTarget(el);
+    if (!target || !target.style) return;
+    highlightedBubbleEl = target;
     highlightedPrevStyles = {
-      outline: el.style.outline || '',
-      outlineOffset: el.style.outlineOffset || '',
-      boxShadow: el.style.boxShadow || '',
-      borderRadius: el.style.borderRadius || '',
-      transition: el.style.transition || ''
+      outline: target.style.outline || '',
+      outlineOffset: target.style.outlineOffset || '',
+      boxShadow: target.style.boxShadow || '',
+      borderRadius: target.style.borderRadius || '',
+      transition: target.style.transition || ''
     };
     try {
-      el.style.transition = 'outline 0.15s ease, box-shadow 0.15s ease';
-      el.style.outline = '3px solid #00897b';
-      el.style.outlineOffset = '3px';
-      el.style.boxShadow = '0 0 0 6px rgba(0, 137, 123, 0.18)';
-      if (!el.style.borderRadius) el.style.borderRadius = '10px';
-      if (typeof el.scrollIntoView === 'function') {
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      target.style.transition = 'outline 0.15s ease, box-shadow 0.15s ease';
+      target.style.outline = '3px solid #00897b';
+      target.style.outlineOffset = '3px';
+      target.style.boxShadow = '0 0 0 6px rgba(0, 137, 123, 0.18)';
+      if (!target.style.borderRadius) target.style.borderRadius = '10px';
+      if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     } catch (_) {}
   }

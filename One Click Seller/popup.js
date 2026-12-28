@@ -5,7 +5,8 @@ const DEFAULTS = {
   showSearchBtn: true,
   stripBrandPrefix: true,
   hoverOnlyBar: true,
-  showZaapiCaseDock: true
+  showZaapiCaseDock: true,
+  showAdmetaCopySpecBtn: true
 };
 
 const settingsForm = document.getElementById('settingsForm');
@@ -14,6 +15,7 @@ const showSearchBtnInput = document.getElementById('showSearchBtn');
 const stripBrandPrefixInput = document.getElementById('stripBrandPrefix');
 const hoverOnlyBarInput = document.getElementById('hoverOnlyBar');
 const showZaapiCaseDockInput = document.getElementById('showZaapiCaseDock');
+const showAdmetaCopySpecBtnInput = document.getElementById('showAdmetaCopySpecBtn');
 const saveBtn = document.getElementById('saveBtn');
 const statusEl = document.getElementById('status');
 
@@ -63,6 +65,7 @@ function applySettingsToForm(items) {
   stripBrandPrefixInput.checked = Boolean(items.stripBrandPrefix);
   hoverOnlyBarInput.checked = items.hoverOnlyBar !== false;
   showZaapiCaseDockInput.checked = items.showZaapiCaseDock !== false;
+  showAdmetaCopySpecBtnInput.checked = items.showAdmetaCopySpecBtn !== false;
 }
 
 saveBtn.disabled = true;
@@ -100,7 +103,8 @@ settingsForm.addEventListener('submit', (event) => {
       showSearchBtn: showSearchBtnInput.checked,
       stripBrandPrefix: stripBrandPrefixInput.checked,
       hoverOnlyBar: hoverOnlyBarInput.checked,
-      showZaapiCaseDock: showZaapiCaseDockInput.checked
+      showZaapiCaseDock: showZaapiCaseDockInput.checked,
+      showAdmetaCopySpecBtn: showAdmetaCopySpecBtnInput.checked
     },
     () => {
       saveBtn.disabled = false;

@@ -3,6 +3,9 @@
 
   const COPY_BTN_ID = 'tts-admeta-copy-spec-btn';
   const COPY_BTN_DEFAULT_LABEL = 'คัดลอกสเปค';
+  const STORAGE_SHOW_COPY_SPEC_KEY = 'showAdmetaCopySpecBtn';
+
+  let showCopySpecBtn = true;
 
   function escapeRegex(str) {
     return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -755,7 +758,7 @@
   function ensureCopySpecButton() {
     if (!document.body) return;
 
-    if (!isSpecBuilderPage()) {
+    if (!showCopySpecBtn || !isSpecBuilderPage()) {
       removeCopySpecButton();
       return;
     }
@@ -1001,7 +1004,33 @@
     }
   }
 
+  function loadCopySpecBtnSetting() {
+    if (!chrome?.storage?.sync) return;
+    chrome.storage.sync.get({ [STORAGE_SHOW_COPY_SPEC_KEY]: true }, (items) => {
+      if (chrome.runtime?.lastError) return;
+      showCopySpecBtn = items?.[STORAGE_SHOW_COPY_SPEC_KEY] !== false;
+      if (showCopySpecBtn) {
+        ensureCopySpecButton();
+      } else {
+        removeCopySpecButton();
+      }
+    });
+  }
+
+  if (chrome?.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== 'sync' || !changes[STORAGE_SHOW_COPY_SPEC_KEY]) return;
+      showCopySpecBtn = changes[STORAGE_SHOW_COPY_SPEC_KEY].newValue !== false;
+      if (showCopySpecBtn) {
+        ensureCopySpecButton();
+      } else {
+        removeCopySpecButton();
+      }
+    });
+  }
+
   function start() {
+    loadCopySpecBtnSetting();
     initSpecObserver();
     runAutoSelect().catch(() => {});
     runInventoryAutoSearch().catch(() => {});

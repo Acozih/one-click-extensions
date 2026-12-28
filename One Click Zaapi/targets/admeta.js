@@ -1407,17 +1407,32 @@
 
     const joined = lines.join('\n');
 
-    // เลขประจำตัวผู้เสียภาษี (รองรับทั้ง 13 หลัก หรือที่มีขีด/เว้นวรรค หรือเลขไม่ครบเพื่อให้แจ้งเตือนได้)
+    // เลขประจำตัวผู้เสียภาษี (จับทีละบรรทัดไม่ข้ามขึ้นบรรทัดใหม่ เพื่อไม่ให้เลขบ้านเลขที่บรรทัดถัดไปมาต่อท้าย)
     let taxId = '';
-    const labeledTaxMatch = joined.match(/(?:เลขประจำตัวผู้เสียภาษี|หมายเลขประจำตัวผู้เสียภาษี|หมายเลขผู้เสียภาษี|เลขผู้เสียภาษี|เลขที่เสียภาษี|เลขบัตรประชาชน|บัตรประชาชน|TAX\s*ID)\s*[:：]?\s*([\d\s-]{9,22})/i);
+    const labeledTaxMatch = joined.match(/(?:เลขประจำตัวผู้เสียภาษี|หมายเลขประจำตัวผู้เสียภาษี|หมายเลขผู้เสียภาษี|เลขผู้เสียภาษี|เลขที่เสียภาษี|เลขบัตรประชาชน|บัตรประชาชน|TAX\s*ID)\s*[:：]?\s*([\d \t-]{9,22})/i);
     if (labeledTaxMatch) {
       taxId = labeledTaxMatch[1].replace(/\D/g, '');
     }
     if (!taxId) {
-      const m13 = joined.match(/(?:^|[^\d])(\d[\d\s-]{11,17}\d)(?!\d)/);
-      if (m13) {
-        const d = m13[1].replace(/\D/g, '');
-        if (d.length === 13) taxId = d;
+      for (const line of lines) {
+        const m13 = line.match(/(?:^|[^\d])(\d[\d \t-]{11,17}\d)(?!\d)/);
+        if (m13) {
+          const d = m13[1].replace(/\D/g, '');
+          if (d.length === 13) {
+            taxId = d;
+            break;
+          }
+        }
+      }
+    }
+    if (!taxId) {
+      // กรณีลูกค้าพิมพ์เลขผู้เสียภาษีเดี่ยวๆ 1 บรรทัดแต่พิมพ์ตกหล่น (11–14 หลัก) ให้ดึงเข้าช่องเลขผู้เสียภาษีเพื่อแจ้งเตือน
+      for (const line of lines) {
+        const onlyDigits = line.replace(/[\s-]/g, '');
+        if (/^\d{11,14}$/.test(onlyDigits) && !/^0\d{8,9}$/.test(onlyDigits)) {
+          taxId = onlyDigits;
+          break;
+        }
       }
     }
 
@@ -2130,6 +2145,19 @@
     const effectiveName = String(vatData.name || fallbackCustomer?.name || '').trim();
     const effectiveBranchCode = normalizeVatBranchCode(vatData.branchCode || vatData.branch || '');
 
+    // 0) เคลียร์ข้อมูลเก่าในหน้าต่าง VAT ก่อนวางเลขผู้เสียภาษีใหม่
+    const prevNameInp = getNameInput();
+    const prevAddrInp = getAddrInput();
+    const prevZipInp = getZipInput();
+    const prevPhoneInp = getPhoneInput();
+    const prevEmailInp = getEmailInput();
+    if (prevPhoneInp && !prevPhoneInp.disabled) setReactInputValue(prevPhoneInp, '');
+    if (prevEmailInp && !prevEmailInp.disabled) setReactInputValue(prevEmailInp, '');
+    if (prevNameInp && !prevNameInp.disabled) setReactInputValue(prevNameInp, '');
+    if (prevAddrInp && !prevAddrInp.disabled) setReactInputValue(prevAddrInp, '');
+    if (prevZipInp && !prevZipInp.disabled) setReactInputValue(prevZipInp, '');
+    if (taxInput && !taxInput.disabled) setReactInputValue(taxInput, '');
+
     // 1) ตรวจสอบและวางเลขประจำตัวผู้เสียภาษี 13 หลักก่อน (จำเป็นเพื่อปลดล็อกช่องด้านล่าง)
     if (!cleanTaxId) {
       pushIssue('เลขผู้เสียภาษี', 'ไม่พบเลขประจำตัวผู้เสียภาษี 13 หลัก (กรุณากรอกเพื่อปลดล็อกช่องด้านล่าง)', taxInput);
@@ -2461,6 +2489,23 @@
 
     const findControlByLabel = (labelText) => findControlByLabelIn(card, [labelText]);
 
+    // 0) เคลียร์ข้อมูลลูกค้าเดิมในกล่อง "ข้อมูลลูกค้า" บน Admeta ออกก่อนวางข้อมูลใหม่
+    const clearNameInp = card.querySelector('input[placeholder*="สมชาย"]') || findControlByLabel('ชื่อ');
+    const clearPhoneInp = card.querySelector('input[placeholder*="08X"]') || findControlByLabel('โทร');
+    const clearAddrInp = card.querySelector('input[placeholder*="บ้านเลขที่"], textarea[placeholder*="บ้านเลขที่"]');
+    const clearZipInp = card.querySelector('input[placeholder*="รหัส ปณ"]') || findControlByLabel('รหัส ปณ.');
+    const clearDepInp = findControlByLabel('มัดจำ');
+    const clearShirtSel = findControlByLabel('เสื้อ');
+    if (clearNameInp) setReactInputValue(clearNameInp, '');
+    if (clearPhoneInp) setReactInputValue(clearPhoneInp, '');
+    if (clearAddrInp) setReactInputValue(clearAddrInp, '');
+    if (clearZipInp) setReactInputValue(clearZipInp, '');
+    if (clearDepInp) setReactInputValue(clearDepInp, '0');
+    if (clearShirtSel && clearShirtSel.tagName === 'SELECT' && clearShirtSel.options?.length > 0) {
+      clearShirtSel.value = clearShirtSel.options[0].value;
+      clearShirtSel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
     // 1) ชื่อ
     const nameInput = card.querySelector('input[placeholder*="สมชาย"]') || findControlByLabel('ชื่อ');
     if (parsed.name) {
@@ -2789,6 +2834,8 @@
   }
 
   function init() {
+    const host = String(window.location?.hostname || '').toLowerCase();
+    if (!host.includes('admeta.me')) return;
     initAdmetaCustomerPasteObserver();
     initAdmetaCustomerMessageListener();
   }

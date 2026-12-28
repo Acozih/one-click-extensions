@@ -6,7 +6,6 @@ const ROOT = path.resolve(__dirname, '..');
 
 function createEnv() {
   const storageData = {};
-  const sessionData = {};
   const makeEl = (tag = 'div') => ({
     tagName: String(tag).toUpperCase(),
     id: '',
@@ -19,6 +18,7 @@ function createEnv() {
     children: [],
     parentElement: null,
     isConnected: true,
+    classList: { toggle() {}, add() {}, remove() {} },
     appendChild(child) {
       this.children.push(child);
       child.parentElement = this;
@@ -29,9 +29,7 @@ function createEnv() {
       child.parentElement = this;
       return child;
     },
-    remove() {
-      this.isConnected = false;
-    },
+    remove() { this.isConnected = false; },
     querySelector() { return null; },
     querySelectorAll() { return []; },
     addEventListener() {},
@@ -41,13 +39,14 @@ function createEnv() {
 
   const body = makeEl('body');
   global.window = {
-    location: { hostname: 'app.zaapi.com', pathname: '/th/tickets', search: '?chatId=test123', href: 'https://app.zaapi.com/th/tickets?chatId=test123' },
+    location: { hostname: 'app.zaapi.com', pathname: '/th/tickets', search: '?chatId=v2test', href: 'https://app.zaapi.com/th/tickets?chatId=v2test' },
     innerWidth: 1440,
     innerHeight: 900,
     getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1', position: 'static' })
   };
   global.document = {
     readyState: 'complete',
+    head: makeEl('head'),
     body,
     documentElement: body,
     createElement: (tag) => makeEl(tag),
@@ -57,17 +56,7 @@ function createEnv() {
     addEventListener() {},
     removeEventListener() {}
   };
-  global.localStorage = {
-    getItem: () => null,
-    setItem() {},
-    removeItem() {}
-  };
-  global.sessionStorage = {
-    getItem: (k) => (k in sessionData ? sessionData[k] : null),
-    setItem: (k, v) => { sessionData[k] = String(v); },
-    removeItem: (k) => { delete sessionData[k]; }
-  };
-  const sentMessages = [];
+  global.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   global.chrome = {
     storage: {
       local: {
@@ -77,10 +66,7 @@ function createEnv() {
       onChanged: { addListener() {} }
     },
     runtime: {
-      sendMessage: (msg, cb) => {
-        sentMessages.push(msg);
-        if (typeof cb === 'function') cb({ ok: true, vatFilled: msg.mode === 'vat_only', vatRdFound: false });
-      },
+      sendMessage: (_msg, cb) => { if (typeof cb === 'function') cb({ ok: true }); },
       onMessage: { addListener() {} }
     }
   };
@@ -88,15 +74,14 @@ function createEnv() {
   for (const rel of [
     'shared/utils.js',
     'shared/thai_address_db.js',
-    'shared/zaapi_bar.js',
     'platforms/zaapi.js',
-    'platforms/zaapi_form_drawer.js',
-    'targets/admeta.js'
+    'targets/admeta.js',
+    'ui/side_panel.js'
   ]) {
     eval(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
   }
 
-  return { IHC: global.window.IHC_EXT, storageData, sentMessages };
+  return { IHC: global.window.IHC_EXT, storageData };
 }
 
 (async () => {
@@ -113,99 +98,41 @@ function createEnv() {
     }
   }
 
-  console.log('Running One Click Zaapi Tests...\n');
+  console.log('Running One Click Zaapi v2.0 Tests...\n');
 
-  await runTest('1. Manifest v1.0.5, version sync & isolated OCZ storage keys', () => {
+  await runTest('1. Manifest v2.1.4 loads side_panel.js cleanly without old floating bar', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
     assert.strictEqual(manifest.name, 'One Click Zaapi');
-    assert.strictEqual(manifest.version, '1.0.5');
-    assert.ok(manifest.permissions.includes('alarms'), 'Should include alarms permission for auto update check');
+    assert.strictEqual(manifest.version, '2.1.4');
+    assert.ok(manifest.content_scripts[0].js.includes('ui/side_panel.js'));
+    assert.ok(!manifest.content_scripts[0].js.includes('shared/zaapi_bar.js'));
     const { IHC } = createEnv();
-    assert.strictEqual(IHC.EXT_VERSION, 'v1.0.5');
-    assert.strictEqual(IHC.STORAGE_KEYS.OCZ_SETTINGS, 'oczSettings');
-    assert.strictEqual(IHC.STORAGE_KEYS.COPIED_CUSTOMER_FOR_ADMETA, 'oczCopiedCustomerForAdmeta');
-    assert.ok(IHC.thaiAddressDb && typeof IHC.thaiAddressDb.lookupByPostalCode === 'function');
+    assert.strictEqual(IHC.EXT_VERSION, 'v2.1.4');
+    assert.ok(IHC.sidePanel && typeof IHC.sidePanel.resolveThaiAddressWithDb === 'function');
   });
 
-  await runTest('2. Form Drawer parses shipping + Juristic VAT & builds verified Admeta payload', () => {
+  await runTest('2. resolveThaiAddressWithDb accurately locks "มีนบุรี มีนบุรี 10510" to แขวงมีนบุรี (NOT แสนแสบ)', () => {
     const { IHC } = createEnv();
-    const formState = {
-      firstName: 'สมศักดิ์',
-      lastName: 'รุ่งเรือง',
-      phone: '0891234567',
-      address: '99/1 ม.2 ต.บางพลีใหญ่ อ.บางพลี จ.สมุทรปราการ 10540',
-      deliveryMode: 'shipping',
-      shirtSize: 'XL',
-      hasVat: true,
-      vatType: 'juristic',
-      vatCompanyName: 'บริษัท รุ่งเรือง เทค จำกัด',
-      vatBranch: 'สาขาที่ 00001',
-      vatTaxId: '0115550007125',
-      vatAddress: '371/6-7 ม.8 ต.ท้ายบ้านใหม่ อ.เมืองสมุทรปราการ จ.สมุทรปราการ 10280',
-      vatPhone: '',
-      vatEmail: 'vat@rungruang.co.th'
-    };
-
-    const payload = IHC.zaapiFormDrawer.buildAdmetaPayloadFromFormState(formState, 'form');
-    assert.strictEqual(payload.name, 'สมศักดิ์ รุ่งเรือง');
-    assert.strictEqual(payload.postalCode, '10540');
-    assert.strictEqual(payload.shirtSize, 'XL');
-    assert.strictEqual(payload.vat.taxId, '0115550007125');
-    assert.strictEqual(payload.vat.branchCode, '00001');
-    assert.strictEqual(payload.vat.phone, '0891234567');
-    assert.strictEqual(payload.vat.email, 'vat@rungruang.co.th');
+    const res = IHC.sidePanel.resolveThaiAddressWithDb(
+      '55 ถ.สุวินทวงศ์ เต็นท์รถ ราชประดิษฐ์ออโต้ สาขา ข้างปั๊ม PT ทางเข้าสนามกอล์ฟ มีนบุรี มีนบุรี กรุงเทพมหานคร 10510'
+    );
+    assert.strictEqual(res.postalCode, '10510');
+    assert.strictEqual(res.tambon, 'มีนบุรี', `Expected มีนบุรี, got ${res.tambon}`);
+    assert.strictEqual(res.amphoe, 'มีนบุรี');
+    assert.strictEqual(res.ambiguous, false);
+    assert.ok(res.street.includes('55 ถ.สุวินทวงศ์'));
   });
 
-  await runTest('3. Branch pickup mode maps cleanly and clears shipping address', () => {
+  await runTest('3. resolveThaiAddressWithDb flags ambiguous postal code when tambon is omitted', () => {
     const { IHC } = createEnv();
-    const parsed = IHC.zaapiFormDrawer.parseRawCustomerTextToForm(`เสื้อ 2XL
-- ผู้รับ ( ธีรนันท์ ผัดเขียว )
-- 0956765796
-- รับเองสาขา เชียงใหม่`);
-    assert.strictEqual(parsed.deliveryMode, 'pickup');
-    assert.strictEqual(parsed.pickupBranch, 'เชียงใหม่');
-    const payload = IHC.zaapiFormDrawer.buildAdmetaPayloadFromFormState(parsed, 'form');
-    assert.strictEqual(payload.deliveryMode, 'pickup');
-    assert.strictEqual(payload.address, '');
+    const res = IHC.sidePanel.resolveThaiAddressWithDb('99/1 ถ.สุวินทวงศ์ กรุงเทพมหานคร 10510');
+    assert.strictEqual(res.postalCode, '10510');
+    assert.strictEqual(res.ambiguous, true, 'Should mark 10510 without tambon name as ambiguous');
+    assert.strictEqual(res.tambon, '');
+    assert.ok(res.candidates.length > 1);
   });
 
-  await runTest('4. Standalone Zaapi bar renders 2 buttons + compact 3-action Admeta Menu & sends OCZ message', async () => {
-    const { IHC, sentMessages } = createEnv();
-    const bar = IHC.uiBar.renderZaapiBar({
-      hasFormDraft: true,
-      customerEntry: { info: { name: 'สมชาย', phone: '0812345678', formattedText: 'ลูกค้า: สมชาย 0812345678' } },
-      onCopyCustomer: async () => {},
-      onAdmetaAction: async () => {},
-      onOpenShippingForm: () => {}
-    });
-    const html = bar.children[2].innerHTML;
-    assert.ok(html.includes('ocz-btn-paste-admeta'));
-    assert.ok(html.includes('ocz-btn-admeta-menu-toggle'));
-    assert.ok(html.includes('ocz-btn-open-shipping-form'));
-    assert.ok(html.includes('ใช้ข้อมูลจากฟอร์ม ✓'));
-    for (const act of ['customer_only', 'vat_only', 'pick_chat']) {
-      assert.ok(html.includes(`data-action="${act}"`), `Missing action ${act}`);
-    }
-
-    const ok = await IHC.uiBar.copyCustomerInfoForAdmeta({
-      name: 'สมชาย',
-      formattedText: 'ลูกค้า: สมชาย',
-      vat: { hasVat: true, taxId: '0115550007125', name: 'บริษัท ทดสอบ จำกัด' }
-    }, { mode: 'vat_only' });
-    assert.strictEqual(ok, true);
-    assert.strictEqual(sentMessages[sentMessages.length - 1].type, 'OCZ_PASTE_CUSTOMER_TO_OPEN_ADMETA');
-    assert.strictEqual(sentMessages[sentMessages.length - 1].mode, 'vat_only');
-  });
-
-  await runTest('5. Admeta VAT parser & Tax ID checksum work in One Click Zaapi', () => {
-    const { IHC } = createEnv();
-    assert.strictEqual(IHC.admeta.normalizeVatBranchCode('สำนักงานใหญ่'), '00000');
-    assert.strictEqual(IHC.admeta.normalizeVatBranchCode('สาขา 2'), '00002');
-    assert.strictEqual(IHC.admeta.isValidThaiTaxId13('0115550007125'), true);
-    assert.strictEqual(IHC.admeta.isValidThaiTaxId13('0115550007129'), false);
-  });
-
-  await runTest('6. Separated Shipping + standalone VAT block parses accurately & ignores closed stale draft', () => {
+  await runTest('4. Separated Shipping + VAT bubble parses cleanly into v2.0 Side Panel & Admeta payload', () => {
     const { IHC } = createEnv();
     const bubble = `เสื้อ: L
 ลูกค้า: ธีรภัทร์ ศรีชัยวาน 0934084034
@@ -217,27 +144,136 @@ VAT
 เลขประจำตัวผู้เสียภาษี 1239900137520
 normalman90@gmail.com`;
 
-    const info = IHC.zaapi.extractCustomerInfoForAdmeta(bubble);
-    assert.strictEqual(info.name, 'ธีรภัทร์ ศรีชัยวาน');
-    assert.strictEqual(info.phone, '0934084034');
-    assert.strictEqual(info.postalCode, '45170');
-    assert.strictEqual(info.shirtSize, 'L');
-    assert.ok(info.vat && info.vat.hasVat);
-    assert.strictEqual(info.vat.name, 'นาย วัฒนศักดิ์ อื๊ดเหล็ง');
-    assert.strictEqual(info.vat.taxId, '1239900137520');
-    assert.strictEqual(info.vat.postalCode, '22140');
-    assert.strictEqual(info.vat.phone, '0991928244');
-    assert.strictEqual(info.vat.email, 'normalman90@gmail.com');
+    let st = IHC.sidePanel.createEmptyState();
+    st = IHC.sidePanel.parseShippingIntoState(bubble, st);
+    assert.strictEqual(st.name, 'ธีรภัทร์ ศรีชัยวาน');
+    assert.strictEqual(st.phone, '0934084034');
+    assert.strictEqual(st.postalCode, '45170');
+    assert.strictEqual(st.tambon, 'เทอดไทย');
+    assert.strictEqual(st.shirtSize, 'L');
+    assert.strictEqual(st.hasVat, true);
+    assert.strictEqual(st.vatName, 'นาย วัฒนศักดิ์ อื๊ดเหล็ง');
+    assert.strictEqual(st.vatTaxId, '1239900137520');
+    assert.strictEqual(st.vatPostalCode, '22140');
+    assert.strictEqual(st.vatTambon, 'หนองตาคง');
+    assert.strictEqual(st.vatEmail, 'normalman90@gmail.com');
 
-    // Stale draft in sessionStorage must NOT override when drawer is closed
-    global.sessionStorage.setItem(IHC.zaapiFormDrawer.getDraftStorageKey(), JSON.stringify({
-      firstName: 'เก่า',
-      lastName: 'ค้างไว้',
-      phone: '0800000000',
-      address: 'ร้านเก่า 123'
-    }));
-    assert.strictEqual(IHC.zaapiFormDrawer.isDrawerOpen(), false);
-    assert.strictEqual(IHC.zaapiFormDrawer.getVerifiedAdmetaPayload({ allowAutoClean: false }), null);
+    const payload = IHC.sidePanel.buildAdmetaPayload(st);
+    assert.strictEqual(payload.tambon, 'เทอดไทย');
+    assert.strictEqual(payload.vat.tambon, 'หนองตาคง');
+  });
+
+  await runTest('5. Branch pickup & validation + missing info reply builder work accurately', () => {
+    const { IHC } = createEnv();
+    let st = IHC.sidePanel.createEmptyState();
+    st = IHC.sidePanel.parseShippingIntoState('ลูกค้า: สมชาย ใจดี 0812345678\nรับเองสาขา รังสิต\nเสื้อ XL', st);
+    assert.strictEqual(st.deliveryMode, 'pickup');
+    assert.strictEqual(st.pickupBranch, 'รังสิต');
+    assert.strictEqual(st.shirtSize, 'XL');
+    assert.strictEqual(IHC.sidePanel.validatePanelState(st).length, 0);
+
+    // Missing email & bad taxId triggers clear issues + reply
+    st.hasVat = true;
+    st.vatTaxId = '12345';
+    st.vatEmail = '';
+    const issues = IHC.sidePanel.validatePanelState(st);
+    assert.ok(issues.some(i => i.field === 'vatTaxId'));
+    assert.ok(issues.some(i => i.field === 'vatEmail'));
+    const reply = IHC.sidePanel.buildMissingInfoReply(issues);
+    assert.ok(reply.includes('อีเมลใบกำกับภาษี'));
+  });
+
+  await runTest('6. parseVatIntoState splits full order bubble at ที่อยู่ออกใบกำกับภาษี (no NOTEBOOK leak)', () => {
+    const { IHC } = createEnv();
+    const fullOrder = `สินค้าแยกชิ้น
+NOTEBOOK (โน๊ตบุ๊ค) ACER ASPIRE LITE 14 AL14-48P-R2D1 (2Y)
+15,990.00
+ที่อยู่ในการจัดส่ง
+วิศวัสน์ จันทรกุล
+55 ถ.สุวินทวงศ์ มีนบุรี มีนบุรี กรุงเทพมหานคร 10510
+โทรศัพท์ : 0922739345
+
+ที่อยู่ออกใบกำกับภาษี
+ราชประดิษฐ์ออโต้ จำกัด (สำนักงานใหญ่)
+1/1 ถนนนิมิตใหม่ เต็นท์รถราชประดิษฐ์ ออโต้ มีนบุรี มีนบุรี กรุงเทพมหานคร 10510
+โทรศัพท์ : 0877427710
+หมายเลขผู้เสียภาษี : 0105557106030
+ohooho141@gmail.com`;
+    let st = IHC.sidePanel.createEmptyState();
+    st = IHC.sidePanel.parseVatIntoState(fullOrder, st);
+    assert.strictEqual(st.vatName, 'ราชประดิษฐ์ออโต้ จำกัด');
+    assert.strictEqual(st.vatBranch, 'สำนักงานใหญ่');
+    assert.strictEqual(st.vatTaxId, '0105557106030');
+    assert.strictEqual(st.vatPhone, '0877427710');
+    assert.strictEqual(st.vatEmail, 'ohooho141@gmail.com');
+    assert.strictEqual(st.vatTambon, 'มีนบุรี');
+    assert.ok(!st.vatStreet.includes('NOTEBOOK'));
+  });
+
+  await runTest('7. Strips duplicate name, +66 international phone & Thailand from street address (ปวีณา)', () => {
+    const { IHC } = createEnv();
+    const msg = `ปวีณา ไตรยวงศ์
++66801763345
+24หมู่5บ.นาซาว
+หนองหัวช้าง
+พรเจริญ
+บึงกาฬ
+38180
+Thailand`;
+    let st = IHC.sidePanel.createEmptyState();
+    st = IHC.sidePanel.parseShippingIntoState(msg, st);
+    assert.strictEqual(st.name, 'ปวีณา ไตรยวงศ์');
+    assert.strictEqual(st.phone, '0801763345');
+    assert.strictEqual(st.street, '24หมู่5บ.นาซาว');
+    assert.strictEqual(st.postalCode, '38180');
+    assert.strictEqual(st.tambon, 'หนองหัวช้าง');
+    assert.strictEqual(st.amphoe, 'พรเจริญ');
+    assert.strictEqual(st.province, 'บึงกาฬ');
+  });
+
+  await runTest('8. Standalone 13-digit Tax ID directly above house number does NOT cross newline or leak into VAT address', () => {
+    const { IHC } = createEnv();
+    const vatMsg = `ใบกำกับภาษี
+นางสาวอรรถวรรณ พรหมหงษ์
+3320800353228
+91ม.4 ต.หนองระฆัง อ.สนม จ.สุรินทร์ 32160`;
+    let st = IHC.sidePanel.createEmptyState();
+    st = IHC.sidePanel.parseVatIntoState(vatMsg, st);
+    assert.strictEqual(st.vatTaxId, '3320800353228');
+    assert.strictEqual(st.vatName, 'นางสาวอรรถวรรณ พรหมหงษ์');
+    assert.strictEqual(st.vatStreet, '91ม.4');
+    assert.strictEqual(st.vatPostalCode, '32160');
+    assert.strictEqual(st.vatTambon, 'หนองระฆัง');
+    assert.strictEqual(st.vatAmphoe, 'สนม');
+    assert.strictEqual(st.vatProvince, 'สุรินทร์');
+  });
+
+  await runTest('9. Single-line branch pickup ("สิทธินันท์ ... สาขาบางนา เสื้อไซต์L") switches to pickup & cleans name', () => {
+    const { IHC } = createEnv();
+    let st = IHC.sidePanel.createEmptyState();
+    st = IHC.sidePanel.parseShippingIntoState('สิทธินันท์ แสนวงษ์สา เบอร์ 0622097327 สาขาบางนา เสื้อไซต์L', st);
+    assert.strictEqual(st.deliveryMode, 'pickup');
+    assert.strictEqual(st.pickupBranch, 'บางนา');
+    assert.strictEqual(st.name, 'สิทธินันท์ แสนวงษ์สา');
+    assert.strictEqual(st.phone, '0622097327');
+    assert.strictEqual(st.shirtSize, 'L');
+    assert.strictEqual(IHC.sidePanel.validatePanelState(st).length, 0);
+  });
+
+  await runTest('10. Bullet-prefixed branch pickup ("-เสื้อ 2xl / -กฤติยา ... / -0909858454 / -รับเองที่สาขา บางนา") parses all fields', () => {
+    const { IHC } = createEnv();
+    const msg = `-เสื้อ 2xl
+-กฤติยา กนกวรรณากร
+-0909858454
+-รับเองที่สาขา บางนา`;
+    let st = IHC.sidePanel.createEmptyState();
+    st = IHC.sidePanel.parseShippingIntoState(msg, st);
+    assert.strictEqual(st.deliveryMode, 'pickup');
+    assert.strictEqual(st.pickupBranch, 'บางนา');
+    assert.strictEqual(st.name, 'กฤติยา กนกวรรณากร');
+    assert.strictEqual(st.phone, '0909858454');
+    assert.strictEqual(st.shirtSize, '2XL');
+    assert.strictEqual(IHC.sidePanel.validatePanelState(st).length, 0);
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

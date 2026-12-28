@@ -9,7 +9,7 @@
 
   const DEFAULT_SEARCH_URL = 'https://ihavecpu.com/product/search/{query}';
   const OLD_PLACEHOLDER_URL = 'https://ihavecpu.com/search?q={query}';
-  const CASE_PICKER_URL = 'https://sites.google.com/view/ihc-case-setpc';
+  const CASE_PICKER_URL = 'https://admeta.me/case-picker';
   const CASE_ZONES = ['ZONE D', 'ZONE C', 'ZONE A', 'ZONE B'];
   let lastSelectedCaseZone = 'ZONE B';
   if (typeof chrome !== 'undefined' && chrome.storage?.local) {
@@ -21,13 +21,13 @@
   }
   const CASE_COPY_TEXT_BY_ZONE = {
     'ZONE D':
-      'ลิงค์เคส >> sites.google.com/view/ihc-case-setpc\n\nZONE เคส D เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม',
+      'ลิงค์เคส >> admeta.me/case-picker\n\nZONE เคส D เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม',
     'ZONE C':
-      'ลิงค์เคส >> sites.google.com/view/ihc-case-setpc\n\nZONE เคส D + C เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม',
+      'ลิงค์เคส >> admeta.me/case-picker\n\nZONE เคส D + C เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม',
     'ZONE A':
-      'ลิงค์เคส >> sites.google.com/view/ihc-case-setpc\n\nZONE เคส D + C + A เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม',
+      'ลิงค์เคส >> admeta.me/case-picker\n\nZONE เคส D + C + A เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม',
     'ZONE B':
-      'ลิงค์เคส >> sites.google.com/view/ihc-case-setpc\n\nZONE เคส D + C + A + B เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม'
+      'ลิงค์เคส >> admeta.me/case-picker\n\nZONE เคส D + C + A + B เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม'
   };
 
   const DEFAULT_SETTINGS = {

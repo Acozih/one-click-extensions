@@ -1,17 +1,17 @@
-// ==================== One Click Zaapi Bootstrap (v1.0.0) ====================
+// ==================== One Click Zaapi v2.0 Bootstrap ====================
 (function () {
   const IHC = window.IHC_EXT || {};
   let timer = null;
 
   function tick() {
     try {
-      IHC.zaapi?.manageZaapiBar?.();
+      IHC.sidePanel?.syncPage?.();
     } catch (_) {}
   }
 
   function scheduleTick() {
     clearTimeout(timer);
-    timer = setTimeout(tick, 350);
+    timer = setTimeout(tick, 300);
   }
 
   if (document.readyState === 'loading') {
@@ -24,5 +24,5 @@
     const obs = new MutationObserver(scheduleTick);
     obs.observe(document.documentElement || document.body, { childList: true, subtree: true });
   }
-  setInterval(tick, 2200);
+  setInterval(tick, 2000);
 })();

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "One Click Zaapi",
-  "version": "1.0.5",
-  "description": "เรียงข้อมูลจัดส่ง + ใบกำกับภาษี (7,436 ตำบล) จากแชท Zaapi และวางลง Admeta อัตโนมัติพร้อมตรวจสอบรายช่อง",
+  "version": "2.1.4",
+  "description": "แผงข้างปักหมุดด้านขวาหน้าแชท Zaapi เรียงข้อมูลจัดส่ง/รับหน้าร้าน/VAT (7,436 ตำบล) แม่นยำและวางลง Admeta ในคลิกเดียว",
   "permissions": [
     "storage",
     "tabs",
@@ -33,11 +33,12 @@
       "js": [
         "shared/utils.js",
         "shared/thai_address_db.js",
-        "shared/zaapi_bar.js",
         "platforms/zaapi.js",
-        "platforms/zaapi_form_drawer.js",
+        "targets/admeta.js",
+        "ui/side_panel.js",
         "bootstrap.js"
-      ]
+      ],
+      "run_at": "document_idle"
     },
     {
       "matches": [
@@ -46,7 +47,8 @@
       "js": [
         "shared/utils.js",
         "targets/admeta.js"
-      ]
+      ],
+      "run_at": "document_idle"
     }
   ]
 }

@@ -5,17 +5,17 @@
   const STORAGE_POS_KEY = 'zaapiCaseDockPos';
   const STORAGE_COLLAPSED_KEY = 'zaapiCaseDockCollapsed';
   const STORAGE_SHOW_DOCK_KEY = 'showZaapiCaseDock';
-  const CASE_PICKER_URL = 'https://sites.google.com/view/ihc-case-setpc';
+  const CASE_PICKER_URL = 'https://admeta.me/case-picker';
   const CASE_ZONES = ['ZONE D', 'ZONE C', 'ZONE A', 'ZONE B'];
   const CASE_COPY_TEXT_BY_ZONE = {
     'ZONE D':
-      'ลิงค์เคส >> sites.google.com/view/ihc-case-setpc\n\nZONE เคส D เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม',
+      'ลิงค์เคส >> admeta.me/case-picker\n\nZONE เคส D เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม',
     'ZONE C':
-      'ลิงค์เคส >> sites.google.com/view/ihc-case-setpc\n\nZONE เคส D + C เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม',
+      'ลิงค์เคส >> admeta.me/case-picker\n\nZONE เคส D + C เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม',
     'ZONE A':
-      'ลิงค์เคส >> sites.google.com/view/ihc-case-setpc\n\nZONE เคส D + C + A เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม',
+      'ลิงค์เคส >> admeta.me/case-picker\n\nZONE เคส D + C + A เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม',
     'ZONE B':
-      'ลิงค์เคส >> sites.google.com/view/ihc-case-setpc\n\nZONE เคส D + C + A + B เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม'
+      'ลิงค์เคส >> admeta.me/case-picker\n\nZONE เคส D + C + A + B เปลี่ยนฟรีครับ\nถ้ากดลิ้งค์ไม่ได้ ให้ลูกค้าคัดลอกวางบนเบราเซอร์แทนครับผม'
   };
 
   let activePopup = null;

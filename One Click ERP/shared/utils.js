@@ -2,7 +2,7 @@
 (function () {
   const IHC = (window.IHC_EXT = window.IHC_EXT || {});
 
-  const EXT_VERSION = 'v3.23.1';
+  const EXT_VERSION = 'v3.23.2';
   const STORAGE_KEYS = {
     LATEST_CHAT_ORDER: 'latestChatOrder',
     PENDING_AUTO_PASTE: 'pendingChatAutoPaste',
