@@ -100,14 +100,14 @@ function createEnv() {
 
   console.log('Running One Click Zaapi v2.0 Tests...\n');
 
-  await runTest('1. Manifest v2.1.4 loads side_panel.js cleanly without old floating bar', () => {
+  await runTest('1. Manifest v2.1.6 loads side_panel.js cleanly without old floating bar', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8'));
     assert.strictEqual(manifest.name, 'One Click Zaapi');
-    assert.strictEqual(manifest.version, '2.1.4');
+    assert.strictEqual(manifest.version, '2.1.6');
     assert.ok(manifest.content_scripts[0].js.includes('ui/side_panel.js'));
     assert.ok(!manifest.content_scripts[0].js.includes('shared/zaapi_bar.js'));
     const { IHC } = createEnv();
-    assert.strictEqual(IHC.EXT_VERSION, 'v2.1.4');
+    assert.strictEqual(IHC.EXT_VERSION, 'v2.1.6');
     assert.ok(IHC.sidePanel && typeof IHC.sidePanel.resolveThaiAddressWithDb === 'function');
   });
 
@@ -274,6 +274,55 @@ Thailand`;
     assert.strictEqual(st.phone, '0909858454');
     assert.strictEqual(st.shirtSize, '2XL');
     assert.strictEqual(IHC.sidePanel.validatePanelState(st).length, 0);
+  });
+
+  await runTest('11. quickSummarizeBubbleText formats shipping, VAT-only, and missing-field warnings without mutating panel state', () => {
+    const { IHC } = createEnv();
+    const shipMsg = `ชื่อ นาย ธนภัทร ยั่งยืนวณิชสกุล
+ที่อยู่ 324 หมู่ 1 ต.พนมสารคาม อ.พนมสารคาม จ.ฉะเชิงเทรา
+รหัสไปรษณีย์ 24120
+เบอร์โทร 094-090-2240
+ไซต์เสื้อ L ครับ`;
+    const shipRes = IHC.sidePanel.quickSummarizeBubbleText(shipMsg);
+    assert.strictEqual(shipRes.kind, 'shipping');
+    assert.strictEqual(shipRes.shortWarn, '');
+    assert.ok(shipRes.text.includes('เสื้อ: L'));
+    assert.ok(shipRes.text.includes('ลูกค้า: นาย ธนภัทร ยั่งยืนวณิชสกุล 0940902240') || shipRes.text.includes('0940902240'));
+    assert.ok(shipRes.text.includes('ต.พนมสารคาม อ.พนมสารคาม จ.ฉะเชิงเทรา 24120'));
+
+    const vatOnlyMsg = `ใบกำกับภาษี
+นางสาวอรรถวรรณ พรหมหงษ์
+3320800353228
+91ม.4 ต.หนองระฆัง อ.สนม จ.สุรินทร์ 32160`;
+    const vatRes = IHC.sidePanel.quickSummarizeBubbleText(vatOnlyMsg);
+    assert.strictEqual(vatRes.kind, 'vat');
+    assert.ok(vatRes.text.startsWith('ใบกำกับภาษี:'), `Expected VAT-only output, got:\n${vatRes.text}`);
+    assert.ok(vatRes.text.includes('3320800353228'));
+    assert.ok(vatRes.shortWarn.includes('อีเมล'), `Expected missing email warning, got "${vatRes.shortWarn}"`);
+    assert.ok(!vatRes.issues.some(i => i.field === 'postalCode' || i.field === 'street'), 'VAT-only should not flag shipping issues');
+  });
+
+  await runTest('12. isActionableBubbleText shows Hover Pill ONLY on real customer/address/VAT bubbles', () => {
+    const { IHC } = createEnv();
+    const ok = (txt) => IHC.sidePanel.isActionableBubbleText(txt);
+
+    // Should SHOW
+    assert.strictEqual(ok('ชื่อ นาย ธนภัทร ยั่งยืนวณิชสกุล\nที่อยู่ 324 หมู่ 1 ต.พนมสารคาม อ.พนมสารคาม จ.ฉะเชิงเทรา\n24120\n094-090-2240'), true);
+    assert.strictEqual(ok('สิทธินันท์ แสนวงษ์สา เบอร์ 0622097327 สาขาบางนา เสื้อไซต์L'), true);
+    assert.strictEqual(ok('ใบกำกับภาษี\nนางสาวอรรถวรรณ พรหมหงษ์\n3320800353228\n91ม.4 ต.หนองระฆัง อ.สนม จ.สุรินทร์ 32160'), true);
+    assert.strictEqual(ok('account@company.co.th'), true);
+    assert.strictEqual(ok('0105557106030'), true);
+    assert.strictEqual(ok('ธัชพรรธน์ เปี่ยมบุญกรณ์\n0876569254'), true);
+
+    // Should HIDE (admin spec, templates, warranty, system noise, casual questions, bare prices/SKUs)
+    assert.strictEqual(ok('DEC26-D4-028 INTEL I5-12400F / RX 9050\n฿27,990\nยอดรวมสุทธิ: ฿34,580\nลูกค้า: ธีรภัทร์ 0934084034'), false);
+    assert.strictEqual(ok('รบกวนลูกค้าแจ้งข้อมูลจัดส่งได้เลยครับผม\nชื่อ-นามสกุล\nที่อยู่จัดส่ง'), false);
+    assert.strictEqual(ok('**การรับประกัน I HAVE CPU\nชิ้นส่วนต่างๆประกัน 3ปี\nเงื่อนไข นอก ประกัน'), false);
+    assert.strictEqual(ok('เพิ่มที่อยู่ สำหรับลูกค้ารายนี้'), false);
+    assert.strictEqual(ok('ไม่เอาใบกำกับภาษีครับ'), false);
+    assert.strictEqual(ok('รับเองที่สาขาได้ไหมครับ'), false);
+    assert.strictEqual(ok('ราคา 25990 บาทครับ'), false);
+    assert.strictEqual(ok('WINDOWS 11 HOME (HAJ-00090)'), false);
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

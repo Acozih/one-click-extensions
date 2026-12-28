@@ -515,6 +515,58 @@
     return lines.join('\n').trim();
   }
 
+  const QUICK_ISSUE_SHORT_MAP = {
+    name: 'ชื่อ',
+    phone: 'เบอร์',
+    street: 'ที่อยู่',
+    postalCode: 'ปณ.',
+    tambon: 'ตำบล',
+    pickupBranch: 'สาขา',
+    vatTaxId: 'เลขภาษี',
+    vatEmail: 'อีเมล',
+    vatTambon: 'ตำบล VAT'
+  };
+
+  function quickSummarizeBubbleText(rawText) {
+    const clean = normalizeThai(rawText || '').trim();
+    if (!clean) return { text: '', issues: [], shortWarn: '', kind: 'empty' };
+
+    const vatHeaderRe = /(?:^|\n)\s*(?![^\n]*ไม่(?:เอา|รับ|ออก|ต้องการ))(?:ที่อยู่ออกใบกำกับภาษี|ที่อยู่ใบกำกับภาษี|ข้อมูลออกใบกำกับภาษี|ข้อมูลใบกำกับภาษี|ขอออกใบกำกับภาษี|ขอใบกำกับภาษี|ออกใบกำกับภาษี|ใบกำกับภาษีเต็มรูปแบบ|(?:ส่วน)?(?:บิล)?ใบกำกับภาษี[^\n:：]{0,60}|VAT|TAX\s*INVOICE)(?:\s*[:：]?\s*\n|\s*[:：]\s*)/i;
+    const vatSplit = clean.match(vatHeaderRe);
+    const hasTax13 = /(?:^|[^\d])\d(?:[ \t-]?\d){12}(?!\d)/.test(clean);
+    const hasVatCue = Boolean(vatSplit) || hasTax13 || /(?:สำนักงานใหญ่|เลขประจำตัวผู้เสียภาษี|เลขผู้เสียภาษี)/i.test(clean);
+    const leadingText = vatSplit ? clean.slice(0, vatSplit.index).trim() : '';
+    const startsWithVatHeader = Boolean(vatSplit) && leadingText.length < 15;
+    const isVatOnly = startsWithVatHeader || (
+      hasVatCue &&
+      !vatSplit &&
+      !/(?:ที่อยู่จัดส่ง|ส่งมาที่|ผู้รับ|รับสินค้า|รับหน้าร้าน|รับเอง|เสื้อ\s*[:：]|ไซ(?:[ซสคต]์?)?\s*[:：]?)/i.test(clean)
+    );
+
+    let temp = createEmptyState();
+    let issues = [];
+    let kind = 'shipping';
+
+    if (isVatOnly) {
+      kind = 'vat';
+      temp = parseVatIntoState(clean, temp);
+      issues = validatePanelState(temp).filter(i => i.field.startsWith('vat'));
+    } else {
+      temp = parseShippingIntoState(clean, temp);
+      if (vatSplit && !temp.hasVat) {
+        temp = parseVatIntoState(clean, temp);
+      }
+      kind = temp.hasVat ? 'both' : (temp.deliveryMode === 'pickup' ? 'pickup' : 'shipping');
+      issues = validatePanelState(temp);
+    }
+
+    const text = formatPanelSummaryText(temp) || clean;
+    const shortLabels = Array.from(new Set(issues.map(i => QUICK_ISSUE_SHORT_MAP[i.field] || i.label))).slice(0, 2);
+    const shortWarn = shortLabels.length > 0 ? shortLabels.join(', ') : '';
+
+    return { text, issues, shortWarn, kind, state: temp };
+  }
+
   function buildAdmetaPayload(s) {
     const admin = formatFullThaiAdmin(s.tambon, s.amphoe, s.province, digits(s.postalCode));
     const isPickup = s.deliveryMode === 'pickup';
@@ -1932,17 +1984,81 @@
     }
   }
 
-  // ==================== 2-Button Hover Pill (+ จัดส่ง / + ใบกำกับภาษี) ====================
+  // ==================== 3-Button Hover Pill (+ จัดส่ง / + ใบกำกับภาษี / คัดลอก) ====================
+  const NON_CUSTOMER_BUBBLE_RE =
+    /(?:ยอดรวมสุทธิ|เลขที่จัดสเป[กค]|รายการปรับแต่ง\s*:|สเป[กค]\s*จัดประกอบ|ดูรูปภาพอุปกรณ์และสเป[กค]|เปิด\s*Admeta|admeta\.me\/|การรับประกัน\s*I\s*HAVE\s*CPU|เงื่อนไข\s*นอก\s*ประกัน|รบกวนลูกค้าแจ้งข้อมูลจัดส่ง|ซื้อเครื่องประกอบแจ้งไซ|ออกใบกำกับภาษีรบกวนแจ้ง|กรณีต้องการจัดส่งด่วน|แอดมินรบกวนขอโลเคชั่น|วิธีแชร์โลเคชั่น|ถ่ายคลิปวิดีโอ|หากมารับเอง\s*\*?ต้องรอสาขา|ขอบคุณที่ใช้บริการ|บ้านเลขที่\s*,\s*หมู่|เพิ่มที่อยู่\s*สำหรับลูกค้ารายนี้|ทิกเก็ตนี้ถูกปิดแล้ว|เปิดทิกเก็ตอีกครั้ง|สร้างทิกเก็ตใหม่|ดูทิกเก็ตก่อนหน้า|มอบหมายทิกเก็ต|ข้อความไม่รองรับโดย\s*API)/i;
+
+  function hasValidThaiPostalCode(txt) {
+    const matches = String(txt || '').match(/(?:^|[^\d])(\d{5})(?!\d)/g);
+    if (!matches) return false;
+    const db = IHC.thaiAddressDb;
+    for (const m of matches) {
+      const zip = m.replace(/\D/g, '');
+      if (zip.length !== 5) continue;
+      if (db && typeof db.lookupByPostalCode === 'function') {
+        if ((db.lookupByPostalCode(zip) || []).length > 0) return true;
+      } else if (/^(?:1[0-8]|2[0-7]|3[0-9]|4[0-9]|5[0-8]|6[0-7]|7[0-7]|8[0-6]|9[0-6])\d{3}$/.test(zip)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function isActionableBubbleText(txt) {
-    const clean = trim(txt);
-    if (clean.length < 10 || clean.length > 1600) return false;
-    return Boolean(
-      extractPhoneNumber(clean) ||
-      extractEmailAddress(clean) ||
-      /\b\d{5}\b/.test(clean) ||
-      /(?:^|[^\d])\d[\d\s-]{11,17}\d(?!\d)/.test(clean) ||
-      /(?:ที่อยู่|ใบกำกับภาษี|เลขประจำตัวผู้เสียภาษี|บริษัท|หจก\.|สำนักงานใหญ่|รับหน้าร้าน|รับที่สาขา|รับเอง)/i.test(clean)
-    );
+    const clean = normalizeThai(txt || '').trim();
+    if (clean.length < 6 || clean.length > 1600) return false;
+    if (NON_CUSTOMER_BUBBLE_RE.test(clean)) return false;
+    if (/^(?:DEC|NOV|OCT|SEP|AUG|JUL|JUN|MAY|APR|MAR|FEB|JAN)\d{2}[A-Z0-9-]*\s/i.test(clean)) return false;
+
+    const phone = extractPhoneNumber(clean);
+    const email = extractEmailAddress(clean);
+    const hasTax13 = clean.split('\n').some(line => /(?:^|[^\d])\d(?:[ \t-]?\d){12}(?!\d)/.test(line));
+    const hasRealZip = hasValidThaiPostalCode(clean);
+
+    // ปฏิเสธข้อความคุย/ถามทั่วไปที่ไม่มีข้อมูลจริง (เช่น "ไม่เอาใบกำกับภาษีครับ", "รับเองที่สาขาได้ไหมครับ")
+    if (!phone && !email && !hasTax13 && !hasRealZip) {
+      if (/ไม่(?:เอา|รับ|ออก|ต้องการ)\s*ใบกำกับภาษี/i.test(clean)) return false;
+      if (/(?:ไหม|มั้ย|ได้ไหม|ได้มั้ย|หรือเปล่า|รึเปล่า|หรอ|เหรอ|กี่วัน|เท่าไหร่|\?)\s*(?:ครับ|ค่ะ|คะ|คับ)?\s*$/i.test(clean)) {
+        return false;
+      }
+    }
+
+    // 1) ข้อมูล VAT ชัดเจน: เลขผู้เสียภาษี 13 หลัก หรือ อีเมล
+    if (hasTax13 || email) return true;
+
+    // 2) นิติบุคคล/บริษัท พร้อมที่อยู่หรือเบอร์หรือหัวข้อใบกำกับภาษี (ไม่จับคำว่า "บริษัท" ลอยๆ ในประโยคคุยทั่วไป)
+    const hasCompanyEntity = /(?:บริษัท\s+[ก-๙A-Za-z0-9]|หจก\.?\s*[ก-๙A-Za-z0-9]|ห้างหุ้นส่วน\s+[ก-๙A-Za-z0-9]|สำนักงานใหญ่)/i.test(clean);
+    const addrCueCount = [
+      /(?:บ้านเลขที่|\b\d+\/\d+\b|\b\d+\s*ม\.?\s*\d)/i,
+      /(?:หมู่(?:ที่)?\s*\d|ม\.\s*\d)/i,
+      /(?:ซอย|ซ\.|ถนน|ถ\.|อาคาร|คอนโด|ชั้น\s*\d)/i,
+      /(?:ตำบล|แขวง|ต\.|อำเภอ|เขต|อ\.)/i,
+      /(?:จังหวัด|จ\.|กรุงเทพ|กทม\.?)/i
+    ].filter(re => re.test(clean)).length;
+
+    if (hasCompanyEntity && (hasRealZip || phone || addrCueCount >= 1 || /ใบกำกับภาษี|\bVAT\b/i.test(clean))) {
+      return true;
+    }
+
+    // 3) ที่อยู่จัดส่งจริง: รหัส ปณ. จริงในไทย + คำบอกที่อยู่/เบอร์/หลายบรรทัด หรือมีคำบอกที่อยู่ >= 2 จุด
+    if (hasRealZip && (addrCueCount >= 1 || Boolean(phone) || clean.split('\n').filter(l => trim(l)).length >= 2)) {
+      return true;
+    }
+    if (addrCueCount >= 2) return true;
+
+    // 4) รับหน้าร้าน: มีเบอร์โทร + ชื่อสาขา/คำว่ารับหน้าร้าน
+    const hasBranchCue = Boolean(matchBranchFromText(clean)) || /(?:รับ(?:สินค้า)?(?:เอง)?(?:ที่)?สาขา|รับหน้าร้าน|สาขา\s*[ก-๙])/i.test(clean);
+    if (phone && hasBranchCue) return true;
+
+    // 5) ชื่อลูกค้า + เบอร์โทร (ต้องมีคำว่า ชื่อ/ผู้รับ/ลูกค้า หรือมีข้อความชื่อคนคู่กับเบอร์ ไม่ใช่แค่เบอร์ลอยๆ)
+    if (phone) {
+      const withoutPhone = clean.replace(/(?:\+?66|0)[\d\s-]{8,13}/g, '').replace(/(?:เบอร์(?:โทร(?:ศัพท์)?|ติดต่อ)?|โทร\.?|Tel\.?)\s*[:：]?/gi, '').trim();
+      const hasNameLabel = /(?:ชื่อ|ผู้รับ|ลูกค้า)/i.test(clean);
+      const hasPersonText = /[ก-๙A-Za-z]{2,}/.test(withoutPhone) && withoutPhone.length >= 4 && withoutPhone.length <= 160;
+      if (hasNameLabel || hasPersonText) return true;
+    }
+
+    return false;
   }
 
   function ensureHoverPill() {
@@ -1960,12 +2076,23 @@
       font-family: 'LINE Seed Sans TH', -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
     `;
     pill.innerHTML = `
-      <button type="button" data-h="shipping" style="border:none;border-right:1px solid rgba(0,0,0,0.07);background:transparent;color:#18181b;padding:3px 8px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;line-height:1.3;">+ จัดส่ง</button>
-      <button type="button" data-h="vat" style="border:none;background:transparent;color:#3f3f46;padding:3px 8px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;line-height:1.3;">+ ใบกำกับภาษี</button>
+      <button type="button" data-h="shipping" style="border:none;border-right:1px solid rgba(0,0,0,0.07);background:transparent;color:#0071e3;padding:3px 8px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;line-height:1.3;">+ จัดส่ง</button>
+      <button type="button" data-h="vat" style="border:none;border-right:1px solid rgba(0,0,0,0.07);background:transparent;color:#6d28d9;padding:3px 8px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;line-height:1.3;">+ ใบกำกับภาษี</button>
+      <button type="button" data-h="copy" title="สรุปข้อความด่วนลง Clipboard" style="display:inline-flex;align-items:center;gap:3px;border:none;background:transparent;color:#047857;padding:3px 8px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;line-height:1.3;"><svg viewBox="0 0 24 24" style="width:10.5px;height:10.5px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>คัดลอก</span></button>
     `;
+    const pillHoverBg = {
+      shipping: 'rgba(0, 113, 227, 0.11)',
+      vat: 'rgba(109, 40, 217, 0.10)',
+      copy: 'rgba(4, 120, 87, 0.10)'
+    };
+    const pillBaseColor = {
+      shipping: '#0071e3',
+      vat: '#6d28d9',
+      copy: '#047857'
+    };
     pill.querySelectorAll('button[data-h]').forEach(b => {
-      b.addEventListener('mouseenter', () => { b.style.background = 'rgba(24, 24, 27, 0.08)'; b.style.color = '#18181b'; });
-      b.addEventListener('mouseleave', () => { b.style.background = 'transparent'; b.style.color = b.dataset.h === 'shipping' ? '#18181b' : '#3f3f46'; });
+      b.addEventListener('mouseenter', () => { b.style.background = pillHoverBg[b.dataset.h] || 'rgba(24, 24, 27, 0.08)'; });
+      b.addEventListener('mouseleave', () => { b.style.background = 'transparent'; b.style.color = pillBaseColor[b.dataset.h] || '#18181b'; });
     });
     pill.addEventListener('mouseenter', () => clearTimeout(hoverHideTimer));
     pill.addEventListener('mouseleave', () => {
@@ -1978,6 +2105,27 @@
         if (!hoverTargetEl) return;
         const txt = normalizeThai(hoverTargetEl.innerText || '').trim();
         if (!txt) return;
+
+        if (btn.dataset.h === 'copy') {
+          const res = quickSummarizeBubbleText(txt);
+          if (!res.text) return;
+          const ok = await copyText(res.text);
+          clearTimeout(hoverHideTimer);
+          const origHtml = btn.innerHTML;
+          const origColor = btn.style.color;
+          if (ok) {
+            btn.style.color = res.shortWarn ? '#b45309' : '#047857';
+            btn.textContent = res.shortWarn ? `✓ คัดลอก (เช็ก ${res.shortWarn})` : '✓ คัดลอกแล้ว';
+          } else {
+            btn.style.color = '#dc2626';
+            btn.textContent = 'คัดลอกไม่สำเร็จ';
+          }
+          setTimeout(() => {
+            btn.innerHTML = origHtml;
+            btn.style.color = origColor || '#18181b';
+          }, res.shortWarn ? 2200 : 1400);
+          return;
+        }
 
         let popoutOpen = false;
         try {
@@ -2041,6 +2189,17 @@
       }
       if (!hit) return;
 
+      // ถ้ากล่องข้อความนี้อยู่ภายในกล่องสรุปสเปก/ออเดอร์ของแอดมิน หรือเทมเพลตแอดมิน ให้ซ่อนปุ่มลอย
+      let checkAnc = hit.parentElement;
+      for (let up = 0; up < 3 && checkAnc && checkAnc !== document.body; up++, checkAnc = checkAnc.parentElement) {
+        const ar = checkAnc.getBoundingClientRect();
+        if (ar.height > 950 || ar.width > window.innerWidth * 0.78) break;
+        const ancTxt = normalizeThai(checkAnc.innerText || '');
+        if (ancTxt.length <= 2800 && NON_CUSTOMER_BUBBLE_RE.test(ancTxt)) {
+          return;
+        }
+      }
+
       // ถ้าเมาส์เลื่อนออกจากตัวข้อความไปโดนกล่องแม่ที่หุ้มอยู่ (เช่น ช่องว่างรอบบับเบิล หรือแถว "เพิ่มที่อยู่")
       // ระหว่างกำลังเลื่อนไปกดปุ่มลอย ให้ล็อกตำแหน่งเดิมไว้ ไม่ให้ปุ่มกระโดดหนีเมาส์
       if (
@@ -2075,7 +2234,7 @@
       hoverTargetEl = hit;
       const r = hit.getBoundingClientRect();
       // วางไว้มุมซ้ายล่างของกล่องข้อความนั้นๆ แบบชิดขอบ ไม่ให้มีช่องว่างจนปุ่มกระโดดหนี
-      const pillW = 136;
+      const pillW = 208;
       const placeBelow = r.bottom + 26 < window.innerHeight - 60;
       pill.style.top = `${placeBelow ? (r.bottom + 1) : Math.max(8, r.top - 25)}px`;
       pill.style.left = `${Math.max(8, Math.min(window.innerWidth - pillW - 12, r.left))}px`;
@@ -2200,6 +2359,8 @@
     validatePanelState,
     buildMissingInfoReply,
     formatPanelSummaryText,
+    quickSummarizeBubbleText,
+    isActionableBubbleText,
     buildAdmetaPayload,
     setPanelOpen,
     mountStandaloneWindow,

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "One Click Zaapi",
-  "version": "2.1.4",
+  "version": "2.1.6",
   "description": "แผงข้างปักหมุดด้านขวาหน้าแชท Zaapi เรียงข้อมูลจัดส่ง/รับหน้าร้าน/VAT (7,436 ตำบล) แม่นยำและวางลง Admeta ในคลิกเดียว",
   "permissions": [
     "storage",

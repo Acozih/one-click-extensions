@@ -2,7 +2,7 @@
 (function () {
   const IHC = (window.IHC_EXT = window.IHC_EXT || {});
 
-  const EXT_VERSION = 'v2.1.4';
+  const EXT_VERSION = 'v2.1.6';
   const STORAGE_KEYS = {
     OCZ_SETTINGS: 'oczSettings',
     COPIED_CUSTOMER_FOR_ADMETA: 'oczCopiedCustomerForAdmeta',
