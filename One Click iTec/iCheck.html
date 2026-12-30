@@ -1314,22 +1314,22 @@ async function saveImage(quality = 'high', copyToClip = false) {
 
   const tpl = S.exportTpl === 'carbon' ? 'carbon' : 'classic';
   const dark = tpl === 'carbon';
+  // Carbon = CB12 Obsidian Crisp Boost | Classic = Brushed Titanium Silver High-Contrast
   const P = tpl === 'carbon'
-    ? {bg: '#0b0c10', card: '#161820', tx: '#f5f5f7', sub: '#a1a1aa', ln: 'rgba(255,255,255,.10)', div: 'rgba(255,255,255,.08)', pill: 'rgba(255,255,255,.08)', pillTx: '#d4d4d8', trk: 'rgba(255,255,255,.11)', statBg: 'rgba(255,255,255,.05)', catBg: 'rgba(255,255,255,.09)', catTx: '#d4d4d8', tagBg: 'rgba(255,255,255,.09)', tagTx: '#f5f5f7', accent: '#f87171'}
-    : {bg: '#f2f3f7', card: '#ffffff', tx: '#1d1d1f', sub: '#6e6e73', ln: 'rgba(15,23,42,.075)', div: 'rgba(15,23,42,.07)', pill: '#ffffff', pillTx: '#6e6e73', trk: 'rgba(15,23,42,.07)', statBg: '#f6f7f9', catBg: '#f2f3f7', catTx: '#424245', tagBg: '#f2f3f7', tagTx: '#1d1d1f', accent: '#9f1d26'};
+    ? {bg: '#101218', card: '#1d202b', tx: '#ffffff', sub: '#d1d5db', ln: 'rgba(255,255,255,.18)', div: 'rgba(255,255,255,.14)', pill: 'rgba(255,255,255,.14)', pillTx: '#f3f4f6', well: 'rgba(255,255,255,.08)', trk: 'rgba(255,255,255,.18)', statBg: 'rgba(255,255,255,.08)', statLn: 'rgba(255,255,255,.14)', catBg: 'rgba(255,255,255,.14)', catTx: '#f3f4f6', tagBg: '#ffffff', tagTx: '#18181b', accent: '#fca5a5', dome0: '#383e52', dome1: '#202430'}
+    : {bg: '#d5dae3', card: '#f5f7fa', tx: '#18181b', sub: '#4b5563', ln: 'rgba(255,255,255,.95)', div: 'rgba(15,23,42,.12)', pill: '#ffffff', pillTx: '#374151', well: '#e5e9f0', trk: 'rgba(15,23,42,.11)', statBg: '#e7ebf2', statLn: 'rgba(15,23,42,.10)', catBg: '#e5e9f0', catTx: '#1f2937', tagBg: '#171920', tagTx: '#ffffff', accent: '#9f1d26', dome0: '#ffffff', dome1: '#eaedf3'};
 
-  // Smart Grid + AppleCare+ Digital Certificate Safe Margin & Footer
+  // Smart Grid + Safe Margin (ไม่มีแถบ footer "เช็กประกันโดย iCheck • iHAVECPU")
   const VALID_CS = ['n2', 'x8'];
   const cs = VALID_CS.includes(S.cardStyle) ? S.cardStyle : 'n2';
   const showSum = !!S.dbSum;
   const COLS = V.length > 6 ? 2 : 1;
   const isOdd2Col = showSum && COLS === 2 && V.length % 2 === 1;
   const ROWS = Math.ceil(V.length / COLS);
-  const CW = 960, CH = 236, GAP = 24, PAD = 56, HEAD = S.dbBrand ? 216 : 186, SUM_H = 196, FOOT_H = 74;
+  const CW = 960, CH = 236, GAP = 24, PAD = 56, HEAD = S.dbBrand ? 216 : 186, SUM_H = 196;
   const W = PAD * 2 + COLS * CW + (COLS - 1) * GAP;
   const cardsBottom = HEAD + ROWS * (CH + GAP);
-  const contentBottom = !showSum ? cardsBottom : isOdd2Col ? cardsBottom : (cardsBottom + SUM_H + 18);
-  const H = contentBottom + FOOT_H + 16;
+  const H = !showSum ? (cardsBottom + 32) : isOdd2Col ? (cardsBottom + 32) : (cardsBottom + SUM_H + 44);
 
   // ปรับสเกลและรูปแบบไฟล์ตามความละเอียดที่เลือก (จำกัดไม่เกิน 16MP เพื่อรองรับ iOS Safari)
   const maxSc = Math.min(2.5, 16000 / Math.max(W, H), Math.sqrt(1.6e7 / (W * H)));
@@ -1365,11 +1365,11 @@ async function saveImage(quality = 'high', copyToClip = false) {
   const hdrH = HEAD - 24;
   const hdrGrad = c.createLinearGradient(0, 0, W, hdrH);
   if (dark) {
-    hdrGrad.addColorStop(0, 'rgba(220,38,38,.12)');
-    hdrGrad.addColorStop(1, 'rgba(99,102,241,.06)');
+    hdrGrad.addColorStop(0, 'rgba(220,38,38,.18)');
+    hdrGrad.addColorStop(1, 'rgba(148,163,184,.08)');
   } else {
-    hdrGrad.addColorStop(0, 'rgba(159,29,38,.06)');
-    hdrGrad.addColorStop(1, 'rgba(148,163,184,.06)');
+    hdrGrad.addColorStop(0, 'rgba(159,29,38,.07)');
+    hdrGrad.addColorStop(1, 'rgba(255,255,255,.22)');
   }
   c.fillStyle = hdrGrad;
   c.fillRect(0, 0, W, hdrH);
@@ -1431,14 +1431,13 @@ async function saveImage(quality = 'high', copyToClip = false) {
     // Convex Glass Dome Disc
     const domeR = rad * 0.68;
     c.save();
-    c.shadowColor = dark ? 'rgba(0,0,0,.48)' : 'rgba(15,23,42,.13)'; c.shadowBlur = 14; c.shadowOffsetY = 5;
+    c.shadowColor = dark ? 'rgba(0,0,0,.45)' : 'rgba(15,23,42,.15)'; c.shadowBlur = 14; c.shadowOffsetY = 5;
     const dg = c.createLinearGradient(cx - domeR, cy - domeR, cx + domeR, cy + domeR);
-    if (dark) { dg.addColorStop(0, '#2e3240'); dg.addColorStop(1, '#181a22'); }
-    else { dg.addColorStop(0, '#ffffff'); dg.addColorStop(1, '#eff2f7'); }
+    dg.addColorStop(0, P.dome0); dg.addColorStop(1, P.dome1);
     c.beginPath(); c.arc(cx, cy, domeR, 0, Math.PI * 2); c.fillStyle = dg; c.fill();
     c.restore();
     c.beginPath(); c.arc(cx, cy, domeR, 0, Math.PI * 2);
-    c.strokeStyle = dark ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.95)'; c.lineWidth = 1.5; c.stroke();
+    c.strokeStyle = dark ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.95)'; c.lineWidth = 1.5; c.stroke();
 
     c.textAlign = 'center';
     c.fillStyle = isExp ? P.sub : P.tx;
@@ -1476,12 +1475,12 @@ async function saveImage(quality = 'high', copyToClip = false) {
     const cardRad = cs === 'n2' ? 112 : 34;
 
     c.save();
-    if (isExp) c.globalAlpha = 0.68;
-    c.shadowColor = dark ? 'rgba(0,0,0,.45)' : 'rgba(15,23,42,.08)';
-    c.shadowBlur = 32; c.shadowOffsetY = 12;
+    if (isExp) c.globalAlpha = dark ? 0.76 : 0.72;
+    c.shadowColor = dark ? 'rgba(0,0,0,.42)' : 'rgba(15,23,42,.15)';
+    c.shadowBlur = 34; c.shadowOffsetY = 12;
     rr(c, x, y, w, CH, cardRad); c.fillStyle = P.card; c.fill();
     c.restore();
-    rr(c, x, y, w, CH, cardRad); c.lineWidth = 1.5; c.strokeStyle = P.ln; c.stroke();
+    rr(c, x, y, w, CH, cardRad); c.lineWidth = 1.6; c.strokeStyle = P.ln; c.stroke();
 
     if (cs === 'x8') {
       // X8: Apple Calendar Expiry Block
@@ -1508,7 +1507,7 @@ async function saveImage(quality = 'high', copyToClip = false) {
       drawRing(x + w - 92, y + CH / 2, 56, 11, pct, p, c0, c1, c2, isLt, isExp);
     } else {
       // N2: Concentric Dynamic Capsule (เพิ่มระยะขอบขวาปลอดภัย 78px ไม่ให้ SN / ป้ายชิดขอบโค้ง)
-      c.beginPath(); c.arc(x + 118, y + CH / 2, 76, 0, Math.PI * 2); c.fillStyle = dark ? 'rgba(255,255,255,.06)' : '#f3f4f8'; c.fill();
+      c.beginPath(); c.arc(x + 118, y + CH / 2, 76, 0, Math.PI * 2); c.fillStyle = P.well; c.fill();
       drawRing(x + 118, y + CH / 2, 62, 12, pct, p, c0, c1, c2, isLt, isExp);
       const x0 = x + 224, rx = x + w - 78, maxW = rx - x0;
       font(700, 16); const catW = c.measureText(catLbl).width + 24;
@@ -1534,9 +1533,9 @@ async function saveImage(quality = 'high', copyToClip = false) {
     const sh = isOdd2Col ? CH : SUM_H;
 
     c.save();
-    c.shadowColor = dark ? 'rgba(0,0,0,.45)' : 'rgba(15,23,42,.08)'; c.shadowBlur = 32; c.shadowOffsetY = 12;
+    c.shadowColor = dark ? 'rgba(0,0,0,.42)' : 'rgba(15,23,42,.14)'; c.shadowBlur = 34; c.shadowOffsetY = 12;
     rr(c, sx, sy, sw, sh, 34); c.fillStyle = P.card; c.fill(); c.restore();
-    rr(c, sx, sy, sw, sh, 34); c.lineWidth = 1.5; c.strokeStyle = P.ln; c.stroke();
+    rr(c, sx, sy, sw, sh, 34); c.lineWidth = 1.6; c.strokeStyle = P.ln; c.stroke();
 
     c.fillStyle = P.tx; font(700, 22); c.fillText('สรุปสถานะการรับประกัน', sx + 34, sy + 46);
     if (S.dbBrand) {
@@ -1547,8 +1546,8 @@ async function saveImage(quality = 'high', copyToClip = false) {
 
     const itemsSum = [
       {lbl: 'ประกันตามระยะเวลา', val: timedCnt, col: dark ? '#4ade80' : '#15803d'},
-      {lbl: 'Lifetime (LT)', val: ltCnt, col: dark ? '#4ade80' : '#15803d'},
-      {lbl: 'หมดประกันแล้ว', val: expCnt, col: expCnt > 0 ? (dark ? '#f87171' : '#b91c1c') : P.sub}
+      {lbl: 'Lifetime (LT)', val: ltCnt, col: dark ? '#38bdf8' : '#0284c7'},
+      {lbl: 'หมดประกันแล้ว', val: expCnt, col: expCnt > 0 ? (dark ? '#f87171' : '#dc2626') : P.sub}
     ];
     const boxGap = 16;
     const bw = (sw - 68 - boxGap * 2) / 3;
@@ -1556,6 +1555,7 @@ async function saveImage(quality = 'high', copyToClip = false) {
     itemsSum.forEach((st, idx) => {
       const bx = sx + 34 + idx * (bw + boxGap), by = sy + 64;
       rr(c, bx, by, bw, bh, 18); c.fillStyle = P.statBg; c.fill();
+      c.strokeStyle = P.statLn; c.lineWidth = 1.2; c.stroke();
       c.textAlign = 'center';
       c.fillStyle = st.col; font(700, 34); c.fillText(String(st.val), bx + bw / 2, by + bh / 2 + 4);
       c.fillStyle = P.sub; font(500, 16); c.fillText(st.lbl, bx + bw / 2, by + bh - (S.dbSumNote ? 16 : 22));
@@ -1566,17 +1566,6 @@ async function saveImage(quality = 'high', copyToClip = false) {
       c.fillText('ข้อมูลคำนวณ ณ วันที่ ' + fmt(now) + ' • เงื่อนไขการรับประกันเป็นไปตามที่บริษัทฯ กำหนด', sx + 34, sy + sh - 18, sw - 68);
     }
   }
-
-  // AppleCare+ Certificate Footer (แถบปิดท้ายมินิมอล)
-  const footY = contentBottom + 14;
-  c.strokeStyle = P.div; c.lineWidth = 1.5;
-  c.beginPath(); c.moveTo(PAD, footY); c.lineTo(W - PAD, footY); c.stroke();
-  c.fillStyle = P.sub; font(500, 16.5);
-  c.textAlign = 'left';
-  c.fillText(D.start ? ('วันที่ซื้อ: ' + fmt(D.start)) : ('ตรวจสอบ ณ วันที่ ' + fmt(now)), PAD + 4, footY + 38);
-  c.textAlign = 'right';
-  c.fillText('เช็กประกันโดย iCheck' + (S.dbBrand && S.shop ? (' • ' + S.shop) : ''), W - PAD - 4, footY + 38);
-  c.textAlign = 'left';
 
   cv.toBlob(async b => {
     if (!b) return toast('สร้างภาพไม่สำเร็จ');
