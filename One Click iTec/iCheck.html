@@ -1326,7 +1326,7 @@ async function saveImage(quality = 'high', copyToClip = false) {
   const COLS = V.length > 6 ? 2 : 1;
   const isOdd2Col = showSum && COLS === 2 && V.length % 2 === 1;
   const ROWS = Math.ceil(V.length / COLS);
-  const CW = 960, CH = 236, GAP = 24, PAD = 56, HEAD = S.dbBrand ? 216 : 186, SUM_H = 196;
+  const CW = 960, CH = 236, GAP = 24, PAD = 56, HDR_TOP = 34, HDR_H = S.dbBrand ? 164 : 136, HEAD = HDR_TOP + HDR_H + 28, SUM_H = 196;
   const W = PAD * 2 + COLS * CW + (COLS - 1) * GAP;
   const cardsBottom = HEAD + ROWS * (CH + GAP);
   const H = !showSum ? (cardsBottom + 32) : isOdd2Col ? (cardsBottom + 32) : (cardsBottom + SUM_H + 44);
@@ -1361,29 +1361,60 @@ async function saveImage(quality = 'high', copyToClip = false) {
   }
 
   const now = new Date();
-  // AppleCare+ Digital Certificate Header Strip (นุ่มตา + Hairline Divider ไม่มีป้ายคุ้มครองครบ)
-  const hdrH = HEAD - 24;
-  const hdrGrad = c.createLinearGradient(0, 0, W, hdrH);
+  // Classic = HD13 Floating Crimson-Obsidian | Carbon = CH10 Dual Sheen Graphite (Crimson Brand + Cool Aqua Right)
+  const hx = PAD, hy = HDR_TOP, hw = W - PAD * 2, hh = HDR_H, hRad = 32;
+  c.save();
+  c.shadowColor = dark ? 'rgba(0,0,0,.52)' : 'rgba(159,29,38,.30)';
+  c.shadowBlur = 36; c.shadowOffsetY = 14;
+  rr(c, hx, hy, hw, hh, hRad);
   if (dark) {
-    hdrGrad.addColorStop(0, 'rgba(220,38,38,.18)');
-    hdrGrad.addColorStop(1, 'rgba(148,163,184,.08)');
+    c.fillStyle = '#1b1f2b';
+    c.fill();
   } else {
-    hdrGrad.addColorStop(0, 'rgba(159,29,38,.07)');
-    hdrGrad.addColorStop(1, 'rgba(255,255,255,.22)');
+    const hdrGrad = c.createLinearGradient(hx, hy, hx + hw, hy + hh * 0.65);
+    hdrGrad.addColorStop(0, '#18181b');
+    hdrGrad.addColorStop(0.62, '#7f1d1d');
+    hdrGrad.addColorStop(1, '#dc2626');
+    c.fillStyle = hdrGrad;
+    c.fill();
   }
-  c.fillStyle = hdrGrad;
-  c.fillRect(0, 0, W, hdrH);
-  c.strokeStyle = P.div; c.lineWidth = 1.5;
-  c.beginPath(); c.moveTo(PAD, hdrH); c.lineTo(W - PAD, hdrH); c.stroke();
+  c.restore();
+
+  // แสงสะท้อนภายในการ์ดหัว (Carbon: แสงแดงฝั่งแบรนด์ซ้าย + แสงอควาเย็นฝั่งขวา | Classic: แสงมุกมุมขวาบน)
+  c.save();
+  rr(c, hx, hy, hw, hh, hRad);
+  c.clip();
+  if (dark) {
+    const gLeft = c.createRadialGradient(hx + 90, hy, 10, hx + 90, hy, 380);
+    gLeft.addColorStop(0, 'rgba(220,38,38,.30)');
+    gLeft.addColorStop(1, 'rgba(220,38,38,0)');
+    c.fillStyle = gLeft;
+    c.fillRect(hx, hy, hw, hh);
+    const gRight = c.createRadialGradient(hx + hw - 90, hy + hh, 10, hx + hw - 90, hy + hh, 420);
+    gRight.addColorStop(0, 'rgba(0,229,255,.24)');
+    gRight.addColorStop(1, 'rgba(0,229,255,0)');
+    c.fillStyle = gRight;
+    c.fillRect(hx, hy, hw, hh);
+  } else {
+    const hOrb = c.createRadialGradient(hx + hw - 80, hy - 30, 10, hx + hw - 80, hy - 30, 320);
+    hOrb.addColorStop(0, 'rgba(255,255,255,.18)');
+    hOrb.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = hOrb;
+    c.fillRect(hx, hy, hw, hh);
+  }
+  c.restore();
+
+  rr(c, hx, hy, hw, hh, hRad);
+  c.strokeStyle = dark ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.20)'; c.lineWidth = 1.5; c.stroke();
 
   c.textBaseline = 'alphabetic'; c.textAlign = 'left';
   if (S.dbBrand) {
-    c.fillStyle = P.accent; font(800, 18);
-    c.fillText(String(S.shop || '').toUpperCase() + '  •  DIGITAL WARRANTY', PAD + 4, 64);
+    c.fillStyle = '#fca5a5'; font(800, 17);
+    c.fillText(String(S.shop || '').toUpperCase() + '  •  DIGITAL WARRANTY', hx + 34, hy + 44);
   }
-  const titleY = S.dbBrand ? 118 : 92;
-  const subY = S.dbBrand ? 158 : 132;
-  c.fillStyle = P.tx; font(800, 44); c.fillText('ใบสรุปการรับประกันสินค้า', PAD + 4, titleY);
+  const titleY = S.dbBrand ? (hy + 96) : (hy + 66);
+  const subY = S.dbBrand ? (hy + 134) : (hy + 104);
+  c.fillStyle = '#ffffff'; font(800, 42); c.fillText('ใบสรุปการรับประกันสินค้า', hx + 34, titleY);
 
   const bMeta = S.dbBillMeta ? (window.__icheckBillMeta || null) : null;
   const subParts = [];
@@ -1391,20 +1422,21 @@ async function saveImage(quality = 'high', copyToClip = false) {
   subParts.push(V.length + ' รายการ');
   if (bMeta?.customer) subParts.push(bMeta.customer);
   if (bMeta?.docNo) subParts.push('บิล #' + bMeta.docNo);
-  c.fillStyle = P.sub; font(500, 20);
-  c.fillText(subParts.join(' • '), PAD + 4, subY, W - 460);
+  c.fillStyle = dark ? '#d1d5db' : '#fecdd3'; font(500, 19.5);
+  c.fillText(subParts.join(' • '), hx + 34, subY, hw - 430);
 
-  // ป้ายกรอบมน (Pill Badge) วันที่ตรวจสอบสถานะมุมขวาบน
+  // ป้ายกรอบมน (Frosted Pill Badge) วันที่ตรวจสอบสถานะมุมขวาภายในการ์ดหัว
   if (S.dbCheckDate) {
     const checkTxt = 'ตรวจสอบสถานะ ณ วันที่ ' + fmt(now);
     font(600, 17);
     const cwPill = c.measureText(checkTxt).width + 36;
-    const pillY = S.dbBrand ? 124 : 98;
-    rr(c, W - PAD - cwPill, pillY, cwPill, 38, 19);
-    c.fillStyle = P.pill; c.fill();
-    c.strokeStyle = P.ln; c.lineWidth = 1.5; c.stroke();
-    c.fillStyle = P.pillTx; c.textAlign = 'center';
-    c.fillText(checkTxt, W - PAD - cwPill / 2, pillY + 25);
+    const pillX = hx + hw - 32 - cwPill;
+    const pillY = hy + hh - 64;
+    rr(c, pillX, pillY, cwPill, 38, 19);
+    c.fillStyle = dark ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.18)'; c.fill();
+    c.strokeStyle = dark ? 'rgba(255,255,255,.26)' : 'rgba(255,255,255,.32)'; c.lineWidth = 1.5; c.stroke();
+    c.fillStyle = '#ffffff'; c.textAlign = 'center';
+    c.fillText(checkTxt, pillX + cwPill / 2, pillY + 25);
     c.textAlign = 'left';
   }
 
