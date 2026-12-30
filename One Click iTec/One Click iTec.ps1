@@ -320,18 +320,18 @@ public static class ITecNative
             if (!IsWindowVisible(hWnd)) return true;
             string title = GetWinText(hWnd);
             if (string.IsNullOrEmpty(title)) return true;
+            string cls = GetWinClass(hWnd);
+            bool isBrowser = cls.Equals("Chrome_WidgetWin_1", StringComparison.OrdinalIgnoreCase) ||
+                             cls.IndexOf("MozillaWindowClass", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             cls.Equals("ApplicationFrameWindow", StringComparison.OrdinalIgnoreCase);
+            if (!isBrowser) return true;
             if (title.IndexOf("iCheck", StringComparison.OrdinalIgnoreCase) >= 0 &&
                 title.IndexOf("One Click iTec", StringComparison.OrdinalIgnoreCase) < 0)
             {
                 found = hWnd;
                 return false;
             }
-            string cls = GetWinClass(hWnd);
-            if (cls.Equals("Chrome_WidgetWin_1", StringComparison.OrdinalIgnoreCase) ||
-                cls.IndexOf("MozillaWindowClass", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                browserHwnds.Add(hWnd);
-            }
+            browserHwnds.Add(hWnd);
             return true;
         }, IntPtr.Zero);
 
@@ -454,12 +454,51 @@ public static class ITecNative
     }
     private static readonly Dictionary<string, CachedBillEntry> billMemoryCache = new Dictionary<string, CachedBillEntry>(StringComparer.OrdinalIgnoreCase);
     private const int BILL_CACHE_TTL_MS = 120000; // แคชบิล 2 นาที สลับดูบิลเดิมได้ใน <5ms โดยไม่ปลุก iTec
+    private static string activeITecBillQuery = "";
+    private static string activeITecBillBranch = "";
+    private static string lastServedBillQuery = "";
+    private static string lastServedBillBranch = "";
+
+    private static DataObject BackupClipboard()
+    {
+        try
+        {
+            var src = Clipboard.GetDataObject();
+            if (src == null) return null;
+            string[] formats = src.GetFormats(false);
+            if (formats == null || formats.Length == 0) return null;
+            var copy = new DataObject();
+            bool hasAny = false;
+            foreach (string fmt in formats)
+            {
+                try
+                {
+                    object val = src.GetData(fmt, false);
+                    if (val != null)
+                    {
+                        copy.SetData(fmt, false, val);
+                        hasAny = true;
+                    }
+                }
+                catch { }
+            }
+            return hasAny ? copy : null;
+        }
+        catch { return null; }
+    }
+
+    private static void RestoreClipboard(DataObject snapshot)
+    {
+        if (snapshot == null) return;
+        try { Clipboard.SetDataObject(snapshot, true); } catch { }
+    }
 
     private static IntPtr FindSellBillHwnd()
     {
         IntPtr found = IntPtr.Zero;
         EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
         {
+            if (!IsWindowVisible(hWnd)) return true;
             string title = GetWinText(hWnd);
             if (string.IsNullOrEmpty(title)) return true;
             if (title.IndexOf("Sell Bill View", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -815,11 +854,21 @@ public static class ITecNative
         try
         {
             IntPtr hwnd = new IntPtr(win.Current.NativeWindowHandle);
-            if (hwnd != IntPtr.Zero)
+            if (hwnd != IntPtr.Zero && IsWindow(hwnd))
             {
-                if (IsIconic(hwnd)) ShowWindowAsync(hwnd, SW_RESTORE);
-                SetForegroundWindow(hwnd);
-                Thread.Sleep(55);
+                if (IsIconic(hwnd))
+                {
+                    ShowWindow(hwnd, SW_RESTORE);
+                    var swRestore = Stopwatch.StartNew();
+                    while (swRestore.ElapsedMilliseconds < 240)
+                    {
+                        RECT wr;
+                        if (GetWindowRect(hwnd, out wr) && wr.Left > -10000 && wr.Width > 200) break;
+                        Thread.Sleep(15);
+                    }
+                }
+                ForceForegroundWindow(hwnd);
+                Thread.Sleep(35);
             }
         }
         catch { }
@@ -1171,6 +1220,7 @@ public static class ITecNative
             return result;
         }
 
+        IntPtr prevFg = GetForegroundWindow();
         IntPtr stockHwnd = IntPtr.Zero;
         try { stockHwnd = new IntPtr(win.Current.NativeWindowHandle); } catch { }
         bool stockWasIconic = stockHwnd != IntPtr.Zero && IsIconic(stockHwnd);
@@ -1188,8 +1238,7 @@ public static class ITecNative
             cachedStockSearchBtn = null;
         }
 
-        string prevClip = null;
-        try { if (Clipboard.ContainsText()) prevClip = Clipboard.GetText(); } catch { }
+        var prevClip = BackupClipboard();
 
         try
         {
@@ -1291,13 +1340,14 @@ public static class ITecNative
         }
         finally
         {
-            if (prevClip != null)
-            {
-                try { Clipboard.SetText(prevClip); } catch { }
-            }
+            RestoreClipboard(prevClip);
             if (stockWasIconic && stockHwnd != IntPtr.Zero && IsWindow(stockHwnd))
             {
                 ShowWindow(stockHwnd, SW_MINIMIZE);
+            }
+            if (prevFg != IntPtr.Zero && prevFg != stockHwnd && IsWindow(prevFg))
+            {
+                ForceForegroundWindow(prevFg);
             }
         }
     }
@@ -1381,16 +1431,35 @@ public static class ITecNative
     public static SellBillResult FetchSellBill(string query, int billIndex = -1, bool skipSearch = false, string branchCode = "", bool restorePrevWindow = true, bool forceRefresh = false)
     {
         string normQ = (query ?? "").Trim();
+        string normQLower = normQ.ToLowerInvariant();
         string normBr = (branchCode ?? "").Trim();
-        string cacheKey = normQ.ToLowerInvariant() + "|" + normBr + "|" + billIndex;
+        string cacheKey = normQLower + "|" + normBr + "|" + billIndex;
         if (!forceRefresh && !string.IsNullOrEmpty(normQ))
         {
             CachedBillEntry hit;
             if (billMemoryCache.TryGetValue(cacheKey, out hit) && (DateTime.UtcNow - hit.SavedAt).TotalMilliseconds <= BILL_CACHE_TTL_MS && hit.Data != null && hit.Data.ok)
             {
+                lastServedBillQuery = normQ;
+                lastServedBillBranch = normBr;
                 return hit.Data;
             }
         }
+
+        // Prevent cross-customer scrape: if skipSearch is requested for a customer/branch that is not currently loaded in iTec, force a live search first
+        if (skipSearch && !string.IsNullOrEmpty(normQ))
+        {
+            bool iTecSynced = !string.IsNullOrEmpty(activeITecBillQuery) &&
+                              activeITecBillQuery == normQLower &&
+                              (string.IsNullOrEmpty(normBr) || activeITecBillBranch == normBr);
+            if (!iTecSynced)
+            {
+                skipSearch = false;
+            }
+        }
+
+        bool isSameCustomer = !string.IsNullOrEmpty(activeITecBillQuery) &&
+                              activeITecBillQuery == normQLower &&
+                              (string.IsNullOrEmpty(normBr) || activeITecBillBranch == normBr);
 
         var res = new SellBillResult
         {
@@ -1413,8 +1482,7 @@ public static class ITecNative
         IntPtr prevFg = GetForegroundWindow();
         bool wasIconic = IsIconic(billHwnd);
 
-        string prevClip = null;
-        try { if (Clipboard.ContainsText()) prevClip = Clipboard.GetText(); } catch { }
+        var prevClip = BackupClipboard();
 
         try
         {
@@ -1536,16 +1604,23 @@ public static class ITecNative
 
             // ดึงรายชื่อบิลทั้งหมดในตารางกลาง (Zero-Mouse + Smart Change-Detection)
             string billsRaw = CopyGridByHwnd(billHwnd, cachedBillListGridHwnd);
+            bool gridChanged = !string.IsNullOrEmpty(billsRaw) && billsRaw != beforeBillsRaw;
             if (!skipSearch)
             {
                 var swSearch = Stopwatch.StartNew();
-                while (swSearch.ElapsedMilliseconds < 420)
+                while (swSearch.ElapsedMilliseconds < 1500)
                 {
                     var parsedNow = ParseBillSummaries(billsRaw);
-                    bool changed = !string.IsNullOrEmpty(billsRaw) && billsRaw != beforeBillsRaw;
-                    if (parsedNow.Count > 0 && (changed || string.IsNullOrEmpty(beforeBillsRaw))) break;
+                    gridChanged = !string.IsNullOrEmpty(billsRaw) && billsRaw != beforeBillsRaw;
+                    if (parsedNow.Count > 0 && (gridChanged || string.IsNullOrEmpty(beforeBillsRaw))) break;
                     Thread.Sleep(40);
                     billsRaw = CopyGridByHwnd(billHwnd, cachedBillListGridHwnd);
+                }
+                gridChanged = !string.IsNullOrEmpty(billsRaw) && billsRaw != beforeBillsRaw;
+                if (!isSameCustomer && !string.IsNullOrEmpty(beforeBillsRaw) && !gridChanged)
+                {
+                    res.error = "iTec ยังโหลดบิลใหม่ไม่ทัน (ตารางยังแสดงบิลเดิม) กรุณาลองใหม่อีกครั้ง";
+                    return res;
                 }
             }
             res.bills = ParseBillSummaries(billsRaw);
@@ -1558,7 +1633,11 @@ public static class ITecNative
 
             // เลือกแถวบิลที่ต้องการแบบ Zero-Mouse (ถ้า billIndex < 0 ให้เลือกบิลขายหลักที่มียอด > 0 อัตโนมัติ)
             int targetIdx = 0;
-            if (res.bills.Count > 1)
+            if (res.bills.Count == 1)
+            {
+                res.selectedBillIndex = 0;
+            }
+            else if (res.bills.Count > 1)
             {
                 ActivateGridByHwnd(billHwnd, cachedBillListGridHwnd);
                 Thread.Sleep(25);
@@ -1610,9 +1689,13 @@ public static class ITecNative
             res.paymentText = payText;
             if (!string.IsNullOrEmpty(normQ))
             {
+                activeITecBillQuery = normQLower;
+                activeITecBillBranch = normBr;
+                lastServedBillQuery = normQ;
+                lastServedBillBranch = normBr;
                 var now = DateTime.UtcNow;
                 billMemoryCache[cacheKey] = new CachedBillEntry { SavedAt = now, Data = res };
-                string exactKey = normQ.ToLowerInvariant() + "|" + normBr + "|" + res.selectedBillIndex;
+                string exactKey = normQLower + "|" + normBr + "|" + res.selectedBillIndex;
                 billMemoryCache[exactKey] = new CachedBillEntry { SavedAt = now, Data = res };
                 if (billMemoryCache.Count > 40) billMemoryCache.Clear();
             }
@@ -1620,10 +1703,7 @@ public static class ITecNative
         }
         finally
         {
-            if (prevClip != null)
-            {
-                try { Clipboard.SetText(prevClip); } catch { }
-            }
+            RestoreClipboard(prevClip);
             if (wasIconic && IsWindow(billHwnd))
             {
                 ShowWindow(billHwnd, SW_MINIMIZE);
@@ -1636,7 +1716,7 @@ public static class ITecNative
     }
 
     // ดึงรายการสินค้าของบิลเคลมหลายใบในรอบเดียวแบบ Zero-Mouse (สำหรับเทียบ S/N ล่าสุดกับบิลหลัก)
-    public static ClaimBillsResult FetchClaimBills(int[] billIndices)
+    public static ClaimBillsResult FetchClaimBills(int[] billIndices, string expectedQuery = "", string expectedBranch = "")
     {
         var res = new ClaimBillsResult { ok = false, error = "", claims = new List<ClaimBillEntry>() };
         if (billIndices == null || billIndices.Length == 0)
@@ -1644,6 +1724,25 @@ public static class ITecNative
             res.ok = true;
             return res;
         }
+
+        string targetQ = !string.IsNullOrWhiteSpace(expectedQuery) ? expectedQuery.Trim() : lastServedBillQuery;
+        string targetBr = !string.IsNullOrWhiteSpace(expectedBranch) ? expectedBranch.Trim() : lastServedBillBranch;
+        if (!string.IsNullOrEmpty(targetQ))
+        {
+            bool iTecSynced = !string.IsNullOrEmpty(activeITecBillQuery) &&
+                              activeITecBillQuery == targetQ.ToLowerInvariant() &&
+                              (string.IsNullOrEmpty(targetBr) || activeITecBillBranch == targetBr);
+            if (!iTecSynced)
+            {
+                var syncRes = FetchSellBill(targetQ, 0, false, targetBr, false, true);
+                if (!syncRes.ok)
+                {
+                    res.error = !string.IsNullOrEmpty(syncRes.error) ? syncRes.error : "ไม่สามารถซิงก์ข้อมูลลูกค้าใน iTec ก่อนดึงบิลเคลมได้";
+                    return res;
+                }
+            }
+        }
+
         IntPtr billHwnd = FindSellBillHwnd();
         if (billHwnd == IntPtr.Zero || !IsWindow(billHwnd))
         {
@@ -1653,8 +1752,7 @@ public static class ITecNative
 
         IntPtr prevFg = GetForegroundWindow();
         bool wasIconic = IsIconic(billHwnd);
-        string prevClip = null;
-        try { if (Clipboard.ContainsText()) prevClip = Clipboard.GetText(); } catch { }
+        var prevClip = BackupClipboard();
 
         try
         {
@@ -1707,10 +1805,7 @@ public static class ITecNative
         }
         finally
         {
-            if (prevClip != null)
-            {
-                try { Clipboard.SetText(prevClip); } catch { }
-            }
+            RestoreClipboard(prevClip);
             if (wasIconic && IsWindow(billHwnd))
             {
                 ShowWindow(billHwnd, SW_MINIMIZE);
@@ -1779,22 +1874,53 @@ public class HotkeyForm : Form
 }
 "@
 
-Add-Type -TypeDefinition $csharpCode -ReferencedAssemblies @(
-    'System.Windows.Forms',
-    'System.Drawing',
-    'UIAutomationClient',
-    'UIAutomationTypes',
-    'WindowsBase'
-)
+$script:crashLogPath = Join-Path (Join-Path $env:APPDATA 'OneClickITec') 'crash.log'
+function Write-BridgeCrashLog {
+    param([string]$Context, $ExceptionObj)
+    try {
+        $dir = Split-Path -Parent $script:crashLogPath
+        if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $msg = if ($null -ne $ExceptionObj) { $ExceptionObj.ToString() } else { 'Unknown error' }
+        $line = "[{0}] {1}: {2}`r`n" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Context, $msg
+        [System.IO.File]::AppendAllText($script:crashLogPath, $line, [System.Text.Encoding]::UTF8)
+    } catch {}
+}
+
+function Get-UnixTimeMs {
+    return [int64](([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalMilliseconds)
+}
+
+try {
+    Add-Type -TypeDefinition $csharpCode -ReferencedAssemblies @(
+        'System.Windows.Forms',
+        'System.Drawing',
+        'UIAutomationClient',
+        'UIAutomationTypes',
+        'WindowsBase'
+    )
+} catch {
+    Write-BridgeCrashLog 'Add-Type Startup' $_.Exception
+    if (-not $Silent) {
+        [System.Windows.Forms.MessageBox]::Show("ไม่สามารถเริ่มต้น One Click iTec ได้`nรายละเอียด: $($_.Exception.Message)`n(บันทึกไว้ที่ $script:crashLogPath)", 'One Click iTec', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+    }
+    exit 1
+}
 
 # Prevent duplicate instances (per-user session)
 $mutexCreated = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Local\OneClickITecHelperMutex', [ref]$mutexCreated)
 if (-not $mutexCreated) {
-    Start-Process $bridgeUrl
+    if (-not $Silent) {
+        Start-Process $bridgeUrl
+    }
     exit 0
 }
 
+[System.Windows.Forms.Application]::SetUnhandledExceptionMode([System.Windows.Forms.UnhandledExceptionMode]::CatchException)
+[System.Windows.Forms.Application]::Add_ThreadException({
+    param($s, $e)
+    Write-BridgeCrashLog 'WinForms ThreadException' $e.Exception
+})
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 # Hidden message-only host form for Global Hotkeys + STA HTTP Bridge (no floating window!)
@@ -1954,6 +2080,7 @@ $runClipboardSearch = {
         $script:autoStockSeq++
         $script:latestAutoStock = @{
             seq = $script:autoStockSeq
+            ts = (Get-UnixTimeMs)
             ok = $r.ok
             message = $r.message
             query = $r.query
@@ -1994,6 +2121,7 @@ $runClipboardBill = {
             $script:autoBillSeq++
             $script:latestAutoBill = @{
                 seq = $script:autoBillSeq
+                ts = (Get-UnixTimeMs)
                 ok = $false
                 error = 'ไม่พบข้อความในคลิปบอร์ดสำหรับดึงบิล (คัดลอกชื่อ/เบอร์/เลขคำสั่งซื้อก่อนกด F9)'
                 query = ''
@@ -2010,6 +2138,7 @@ $runClipboardBill = {
             $script:autoBillSeq++
             $script:latestAutoBill = @{
                 seq = $script:autoBillSeq
+                ts = (Get-UnixTimeMs)
                 ok = $false
                 error = 'ข้อความในคลิปบอร์ดดูเหมือนชื่อสินค้า (กด F10 เพื่อเช็กสต็อกแทน)'
                 query = $clean
@@ -2025,6 +2154,7 @@ $runClipboardBill = {
         $script:autoBillSeq++
         $script:latestAutoBill = @{
             seq = $script:autoBillSeq
+            ts = (Get-UnixTimeMs)
             ok = $billRes.ok
             error = $billRes.error
             query = $clean
@@ -2109,6 +2239,7 @@ $sendJson = {
     $resp.Headers.Add('Access-Control-Allow-Origin', '*')
     $resp.Headers.Add('Access-Control-Allow-Headers', 'Content-Type')
     $resp.Headers.Add('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    $resp.Headers.Add('Access-Control-Allow-Private-Network', 'true')
     $resp.ContentLength64 = $bytes.Length
     $resp.OutputStream.Write($bytes, 0, $bytes.Length)
     $resp.OutputStream.Close()
@@ -2255,6 +2386,7 @@ $httpTimer.Add_Tick({
                     $script:autoBillSeq++
                     $script:latestAutoBill = @{
                         seq = $script:autoBillSeq
+                        ts = (Get-UnixTimeMs)
                         ok = $billRes.ok
                         error = $billRes.error
                         query = $clean
@@ -2295,9 +2427,11 @@ $httpTimer.Add_Tick({
                 if ($payload -and $payload.ContainsKey('billIndices') -and $null -ne $payload['billIndices']) {
                     foreach ($x in $payload['billIndices']) { $idxList += [int]$x }
                 }
+                $claimQ = if ($payload -and $payload.ContainsKey('query')) { [string]$payload['query'] } else { '' }
+                $claimBr = if ($payload -and $payload.ContainsKey('branch')) { [string]$payload['branch'] } else { '' }
                 $script:isBusy = $true
                 try {
-                    $cRes = [ITecNative]::FetchClaimBills([int[]]$idxList)
+                    $cRes = [ITecNative]::FetchClaimBills([int[]]$idxList, $claimQ, $claimBr)
                     [ITecNative]::FocusICheckWindow() | Out-Null
                 } finally {
                     $script:isBusy = $false

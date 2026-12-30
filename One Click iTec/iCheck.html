@@ -777,10 +777,14 @@ function cleanProductDisplayName(rawName) {
   if (!s) return { brand: '', title: '' };
 
   // 1) ตัดคำหมวดหมู่ซ้ำด้านหน้า เช่น "CPU (ซีพียู) ", "MAINBOARD (เมนบอร์ด)(1700) ", "VGA (การ์ดจอ) "
-  s = s.replace(
-    /^(?:CPU|MAINBOARD|MB|VGA(?:\s*CARD)?|RAM|M\.2|SSD|HDD|PSU|POWER\s*SUPPLY|CASE|MONITOR|LIQUID\s*COOLER|WATER\s*COOLING|AIR\s*COOLER|COOLER|HEATSINK|FAN|NETWORK|ACCESSORY|SOFTWARE)\s*(?:\([^)]*[ก-๙][^)]*\)\s*)*/i,
-    ''
-  ).trim();
+  // ป้องกันการตัดคำนำหน้าชื่อแบรนด์ดัง เช่น "COOLER MASTER" หรือคำที่ขึ้นต้นด้วย "FAN" อย่าง "FANTECH"
+  const startsWithBrand = KNOWN_HW_BRANDS.some(b => s.toUpperCase().startsWith(b + ' '));
+  if (!startsWithBrand) {
+    s = s.replace(
+      /^(?:CPU|MAINBOARD|MB|VGA(?:\s*CARD)?|RAM|M\.2|SSD|HDD|PSU|POWER\s*SUPPLY|CASE|MONITOR|LIQUID\s*COOLER|WATER\s*COOLING|AIR\s*COOLER|COOLER|HEATSINK|FAN|NETWORK|ACCESSORY|SOFTWARE)(?:\s*\([^)]*[ก-๙][^)]*\)\s*|\s+)(?:\([^)]*[ก-๙][^)]*\)\s*)*/i,
+      ''
+    ).trim();
+  }
   // ตัดวงเล็บซ็อกเก็ตลอยๆ ด้านหน้า เช่น "(1700) " หรือ "(AM5) " ถ้ายังติดหน้าชื่อแบรนด์
   const socketPrefix = s.match(/^(\((?:1700|1851|1200|AM4|AM5|DDR4|DDR5)\))\s+(.+)$/i);
   if (socketPrefix) s = socketPrefix[2].trim();
@@ -842,9 +846,15 @@ function parse(t) {
     } else {
       const m = l.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
       if (m) {
+        const day = +m[1], mon = +m[2];
         let y = +m[3];
         if (y > 2400) y -= 543;
-        start = new Date(y, +m[2] - 1, +m[1], 0, 0, 0);
+        if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31 && y >= 1970 && y <= 2100) {
+          const dt = new Date(y, mon - 1, day, 0, 0, 0);
+          if (dt.getFullYear() === y && dt.getMonth() === mon - 1 && dt.getDate() === day) {
+            start = dt;
+          }
+        }
       }
     }
   });
@@ -903,13 +913,27 @@ function renderOutList() {
   });
 }
 
-// คำนวณระยะเวลาคงเหลือ
+// คำนวณระยะเวลาคงเหลือ (ป้องกันวันติดลบช่วงสิ้นเดือน/กุมภาพันธ์ด้วยการบวกเดือนแบบ clamp วันสิ้นเดือน)
 function left(end) {
   const a = new Date();
   if (end <= a) return 'หมดประกันแล้ว';
-  let y = end.getFullYear() - a.getFullYear(), m = end.getMonth() - a.getMonth(), d = end.getDate() - a.getDate();
-  if (d < 0) { m--; d += new Date(end.getFullYear(), end.getMonth(), 0).getDate(); }
-  if (m < 0) { y--; m += 12; }
+  const aDay = new Date(a.getFullYear(), a.getMonth(), a.getDate());
+  const eDay = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+  if (eDay <= aDay) return 'เหลือ 1 วัน (วันสุดท้าย)';
+  const addMonthsClamped = (base, addM) => {
+    const totalM = base.getFullYear() * 12 + base.getMonth() + addM;
+    const ty = Math.floor(totalM / 12), tm = totalM % 12;
+    const maxD = new Date(ty, tm + 1, 0).getDate();
+    return new Date(ty, tm, Math.min(base.getDate(), maxD));
+  };
+  let months = (eDay.getFullYear() - aDay.getFullYear()) * 12 + (eDay.getMonth() - aDay.getMonth());
+  let cursor = addMonthsClamped(aDay, months);
+  if (cursor > eDay) {
+    months--;
+    cursor = addMonthsClamped(aDay, months);
+  }
+  const d = Math.round((eDay - cursor) / 86400000);
+  const y = Math.floor(months / 12), m = months % 12;
   const p = [y && y + ' ปี', m && m + ' เดือน', d && d + ' วัน'].filter(Boolean).join(' ');
   return 'เหลือ ' + (p || '1 วัน (วันสุดท้าย)');
 }
@@ -1068,13 +1092,14 @@ function renderDash() {
     if (activeFilter === 'low' && !isExp && !isUrgent) return;
 
     const d = (k++ * .07).toFixed(2) + 's';
+    const isUndated = !!(it.w && !isLt && (!D.start || !it.end));
     let p = 100;
-    if (!it.w) p = 0;
+    if (!it.w || isUndated) p = 0;
     else if (!isLt && D.start && it.end) {
       const span = it.end - D.start;
       p = span > 0 ? Math.max(2, Math.min(100, (it.end - now) / span * 100)) : 0;
     }
-    const pct = !it.w ? 0 : isLt ? 100 : isExp ? 0 : Math.round(p);
+    const pct = (!it.w || isUndated) ? 0 : isLt ? 100 : isExp ? 0 : Math.round(p);
     const off = (257.6 * (1 - (pct ? p : 0) / 100)).toFixed(1);
     const col = pctColor(pct, dark, isLt);
     const c0 = col.c0;
@@ -1090,9 +1115,9 @@ function renderDash() {
       : isLt
         ? 'Lifetime'
         : 'ยังไม่กำหนด';
-    const leftColor = !it.w || isExp ? 'var(--sub)' : col.tx;
-    const leftHtml = '<div class="left' + (!it.w ? ' note' : '') + '" style="color:' + leftColor + '" title="' + esc(leftFull) + '">' + esc(leftShort) + '</div>';
-    const leftFullHtml = '<div class="left' + (!it.w ? ' note' : '') + '" style="color:' + leftColor + '" title="' + esc(leftFull) + '">' + esc(leftFull) + '</div>';
+    const leftColor = !it.w || isExp || isUndated ? 'var(--sub)' : col.tx;
+    const leftHtml = '<div class="left' + (!it.w || isUndated ? ' note' : '') + '" style="color:' + leftColor + '" title="' + esc(leftFull) + '">' + esc(leftShort) + '</div>';
+    const leftFullHtml = '<div class="left' + (!it.w || isUndated ? ' note' : '') + '" style="color:' + leftColor + '" title="' + esc(leftFull) + '">' + esc(leftFull) + '</div>';
     const dateBoxLbl = isLt ? 'เริ่มประกัน' : 'หมดประกัน';
     const dateBoxVal = !it.w ? '-' : isLt ? (D.start ? fmt(D.start) : '-') : (it.end ? fmt(it.end) : '-');
     const catText = pastel.lbl ? (pastel.lbl + ' #' + (i + 1)) : ('#' + (i + 1));
@@ -1104,14 +1129,14 @@ function renderDash() {
     const snChip = (S.dbSn && it.sn)
       ? '<div class="sn" data-sn="' + esc(it.sn) + '" title="แตะเพื่อคัดลอก SN"><span>' + esc(it.sn) + '</span><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></div>'
       : '';
-    const ringGlow = (!it.w || isExp) ? '' : (';filter:drop-shadow(0 3px 8px ' + c1 + '66)');
+    const ringGlow = (!it.w || isExp || isUndated) ? '' : (';filter:drop-shadow(0 3px 8px ' + c1 + '66)');
     const ringHtml = '<div class="ring"><svg viewBox="0 0 100 100"><defs><linearGradient id="g' + i + '" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="' + c0 + '"/><stop offset="50%" stop-color="' + c1 + '"/><stop offset="100%" stop-color="' + c2 + '"/></linearGradient></defs><circle class="tr" cx="50" cy="50" r="41"/><circle class="p" style="stroke:url(#g' + i + ')' + ringGlow + '" cx="50" cy="50" r="41"/><circle class="ticks" cx="50" cy="50" r="32"/></svg><div class="ring-dome"></div>' +
-      '<div class="ct"><b>' + (!it.w ? '?' : isLt ? 'LT' : (pct + '%')) + '</b><i>' + (!it.w ? 'ไม่ระบุ' : isLt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ') + '</i></div></div>';
+      '<div class="ct"><b>' + (!it.w || isUndated ? '?' : isLt ? 'LT' : (pct + '%')) + '</b><i>' + (!it.w ? 'ไม่ระบุ' : isUndated ? 'รอวันที่' : isLt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ') + '</i></div></div>';
     const cleanInfo = cleanProductDisplayName(it.name);
     const brandKickerHtml = cleanInfo.brand ? '<div class="brand-kicker">' + esc(cleanInfo.brand) + '</div>' : '';
     const metaAndName = '<div><div class="card-meta"><div class="n">' + iconSvg + '<span>' + catText + '</span></div>' + snChip + '</div>' + brandKickerHtml + '<div class="nm" title="' + esc(it.name) + '">' + esc(cleanInfo.title) + '</div></div>';
 
-    const cardCls = 'card st-' + cs + (isLt ? ' lt' : '') + (isExp ? ' exp' : '') + (it.w && pct < 20 && !isExp ? ' low' : '');
+    const cardCls = 'card st-' + cs + (isLt ? ' lt' : '') + (isExp ? ' exp' : '') + (it.w && !isUndated && pct < 20 && !isExp ? ' low' : '');
     const cardStyle = '--d:' + d + ';--o:' + off;
 
     if (cs === 'x8') {
@@ -1198,11 +1223,39 @@ function loadDemo() {
   toast('ใส่ข้อมูลตัวอย่างแล้ว');
 }
 
+function updateOutWarrantyBadge() {
+  const badge = $('#outWarrantyBadge');
+  if (!badge) return;
+  const total = Array.isArray(D?.items) ? D.items.length : 0;
+  if (!total) {
+    badge.style.display = 'none';
+    badge.textContent = '';
+    return;
+  }
+  let activeCnt = 0, expCnt = 0;
+  const now = new Date();
+  for (const it of D.items) {
+    if (!it || !it.w) continue;
+    if (it.w.lt) { activeCnt++; continue; }
+    if (it.end instanceof Date && !isNaN(it.end.getTime())) {
+      if (it.end <= now) expCnt++;
+      else activeCnt++;
+    }
+  }
+  badge.style.display = 'inline-flex';
+  badge.classList.toggle('warn', expCnt > 0);
+  const parts = [total + ' รายการ'];
+  if (activeCnt > 0) parts.push('ในประกัน ' + activeCnt);
+  if (expCnt > 0) parts.push('หมด ' + expCnt);
+  badge.textContent = parts.join(' • ');
+}
+
 function refresh() {
   D = parse($('#src').value + '\n' + $('#src2').value);
   $('#stl').textContent = D.start ? 'วันเริ่มประกัน: ' + fmt(D.start) : 'ยังไม่พบวันที่ — วางข้อมูลวันที่ หรือกำหนดวันเริ่มในหน้าตั้งค่า';
   $('#out').value = build();
   if (itemCopyMode) renderOutList();
+  updateOutWarrantyBadge();
   renderDash();
 }
 
@@ -1442,7 +1495,7 @@ async function saveImage(quality = 'high', copyToClip = false) {
 
   const MONTHS_EN = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
   let timedCnt = 0, ltCnt = 0, expCnt = 0;
-  const drawRing = (cx, cy, rad, lw, pct, p, c0, c1, c2, isLt, isExp) => {
+  const drawRing = (cx, cy, rad, lw, pct, p, c0, c1, c2, isLt, isExp, isUndated) => {
     // M6: Track + G15 3-Stop Glowing Ring + Inner Scale Ticks + Convex Glass Dome
     c.lineWidth = lw + 2; c.lineCap = 'butt'; c.strokeStyle = P.trk;
     c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.stroke();
@@ -1472,11 +1525,11 @@ async function saveImage(quality = 'high', copyToClip = false) {
     c.strokeStyle = dark ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.95)'; c.lineWidth = 1.5; c.stroke();
 
     c.textAlign = 'center';
-    c.fillStyle = isExp ? P.sub : P.tx;
+    c.fillStyle = (isExp || isUndated) ? P.sub : P.tx;
     font(800, Math.round(rad * 0.50));
-    c.fillText(isLt ? 'LT' : (pct + '%'), cx, cy + Math.round(rad * 0.11));
+    c.fillText(isLt ? 'LT' : isUndated ? '?' : (pct + '%'), cx, cy + Math.round(rad * 0.11));
     c.fillStyle = P.sub; font(500, Math.max(12, Math.round(rad * 0.21)));
-    c.fillText(isLt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ', cx, cy + Math.round(rad * 0.43));
+    c.fillText(isLt ? 'Lifetime' : isUndated ? 'รอวันที่' : isExp ? 'สิ้นสุด' : 'คงเหลือ', cx, cy + Math.round(rad * 0.43));
     c.textAlign = 'left';
   };
 
@@ -1485,19 +1538,21 @@ async function saveImage(quality = 'high', copyToClip = false) {
     const x = PAD + colIdx * (CW + GAP), y = HEAD + rowIdx * (CH + GAP), w = CW;
     const isLt = !!it.w.lt;
     const isExp = !isLt && it.end && it.end <= now;
+    const isUndated = !isLt && (!D.start || !it.end);
     if (isLt) ltCnt++;
     else if (isExp) expCnt++;
     else timedCnt++;
 
     let p = 100;
-    if (!isLt && D.start && it.end) {
+    if (isUndated) p = 0;
+    else if (!isLt && D.start && it.end) {
       const span = it.end - D.start;
       p = span > 0 ? Math.max(2, Math.min(100, (it.end - now) / span * 100)) : 0;
     }
-    const pct = isLt ? 100 : isExp ? 0 : Math.round(p);
+    const pct = isLt ? 100 : (isExp || isUndated) ? 0 : Math.round(p);
     const col = pctColor(pct, dark, isLt);
     const c0 = col.c0, c1 = col.c1, c2 = col.c2;
-    const remCol = isExp ? P.sub : col.tx;
+    const remCol = (isExp || isUndated) ? P.sub : col.tx;
     const pastel = getCatPastel(it.cat, dark);
     const catLbl = pastel.lbl ? (pastel.lbl + ' #' + (i + 1)) : ('#' + (i + 1));
     const remFullTxt = it.end ? left(it.end) : (isLt ? 'Lifetime' : '-');
@@ -1536,11 +1591,11 @@ async function saveImage(quality = 'high', copyToClip = false) {
       const dispName = cleanItem.brand ? (cleanItem.brand + ' ' + cleanItem.title) : cleanItem.title;
       c.fillStyle = P.tx; font(700, 23); wrapT(c, dispName, maxW, 2).forEach((l, n) => c.fillText(l, x0, y + 100 + n * 31));
       c.fillStyle = remCol; font(700, 19); c.fillText(remFullTxt + '  •  ประกัน ' + wTag, x0, y + CH - 36, maxW);
-      drawRing(x + w - 92, y + CH / 2, 56, 11, pct, p, c0, c1, c2, isLt, isExp);
+      drawRing(x + w - 92, y + CH / 2, 56, 11, pct, p, c0, c1, c2, isLt, isExp, isUndated);
     } else {
       // N2: Concentric Dynamic Capsule (เพิ่มระยะขอบขวาปลอดภัย 78px ไม่ให้ SN / ป้ายชิดขอบโค้ง)
       c.beginPath(); c.arc(x + 118, y + CH / 2, 76, 0, Math.PI * 2); c.fillStyle = P.well; c.fill();
-      drawRing(x + 118, y + CH / 2, 62, 12, pct, p, c0, c1, c2, isLt, isExp);
+      drawRing(x + 118, y + CH / 2, 62, 12, pct, p, c0, c1, c2, isLt, isExp, isUndated);
       const x0 = x + 224, rx = x + w - 78, maxW = rx - x0;
       font(700, 16); const catW = c.measureText(catLbl).width + 24;
       rr(c, x0, y + 36, catW, 30, 15); c.fillStyle = P.catBg; c.fill();
@@ -2239,7 +2294,7 @@ setTimeout(syncAllSliders, 120);
         btn.onclick = () => {
           const item = rows[Number(btn.dataset.cpsn)];
           if (!item || !item.sn) return;
-          navigator.clipboard?.writeText(item.sn).then(() => toast('คัดลอก S/N: ' + item.sn)).catch(() => {});
+          copyText(item.sn, 'คัดลอก S/N: ' + item.sn);
         };
       });
       toast('เทียบ S/N บิลเคลมเสร็จแล้ว (' + rows.length + ' รายการ)');
@@ -2376,32 +2431,6 @@ setTimeout(syncAllSliders, 120);
       if (lines.length === 0) return toast('ไม่พบรายการที่มี S/N ในบิลนี้');
       copyText(lines.join('\n'), 'คัดลอก S/N ทั้งหมดแล้ว (' + lines.length + ' รายการ)');
     };
-  }
-
-  function updateOutWarrantyBadge() {
-    if (!outWarrantyBadge) return;
-    const total = Array.isArray(D?.items) ? D.items.length : 0;
-    if (!total) {
-      outWarrantyBadge.style.display = 'none';
-      return;
-    }
-    let activeCnt = 0, expCnt = 0;
-    const now = new Date();
-    for (const it of D.items) {
-      if (!it) continue;
-      if (it.lt || it.y === 'LT') { activeCnt++; continue; }
-      if (it.end && it.end instanceof Date && !isNaN(it.end.getTime())) {
-        if (it.end < now) expCnt++;
-        else activeCnt++;
-      } else {
-        activeCnt++;
-      }
-    }
-    outWarrantyBadge.style.display = 'inline-flex';
-    outWarrantyBadge.classList.toggle('warn', expCnt > 0);
-    outWarrantyBadge.textContent = expCnt > 0
-      ? (total + ' รายการ • ในประกัน ' + activeCnt + ' • หมด ' + expCnt)
-      : (total + ' รายการ • ในประกัน ' + activeCnt);
   }
 
   const syncClearQueryBtn = () => {
@@ -2544,6 +2573,23 @@ setTimeout(syncAllSliders, 120);
     }
   }
 
+  // ตรวจสอบว่า payload จาก F9/F10 เป็นรายการใหม่สดตอน cold-start (ป้องกันตกหล่นเมื่อเปิดแท็บขึ้นมาใหม่)
+  function isFreshAutoPayload(data, storageKey) {
+    const seq = Number(data?.seq) || 0;
+    if (!seq) return false;
+    try {
+      if (sessionStorage.getItem(storageKey) === String(seq)) return false;
+    } catch (_) {}
+    if (data.pending === true) return true;
+    if (typeof data.ageMs === 'number' && data.ageMs >= 0 && data.ageMs <= 15000) return true;
+    const rawTs = data.ts ?? data.timestamp ?? data.createdAtMs ?? data.updatedAt;
+    if (rawTs != null) {
+      const tsMs = typeof rawTs === 'number' ? (rawTs < 1e12 ? rawTs * 1000 : rawTs) : Date.parse(String(rawTs));
+      if (!isNaN(tsMs) && (Date.now() - tsMs) >= -5000 && (Date.now() - tsMs) <= 15000) return true;
+    }
+    return false;
+  }
+
   // รับผลจากการกดคีย์ลัด F9 (ดึงบิล) และ F10 (เช็กสต็อก) ทั่วเครื่องแบบเรียลไทม์ (sequential setTimeout + backoff)
   async function pollAutoBridge() {
     let bridgeAlive = false;
@@ -2553,11 +2599,13 @@ setTimeout(syncAllSliders, 120);
         bridgeAlive = true;
         const data = await resp.json();
         const seq = Number(data?.seq) || 0;
-        if (!billPollInit) {
-          lastAutoBillSeq = seq;
-          billPollInit = true;
-        } else if (seq && seq !== lastAutoBillSeq) {
-          lastAutoBillSeq = seq;
+        const shouldApplyBill = !billPollInit
+          ? isFreshAutoPayload(data, 'itecConsumedBillSeq')
+          : Boolean(seq && seq !== lastAutoBillSeq);
+        billPollInit = true;
+        if (seq) lastAutoBillSeq = seq;
+        if (shouldApplyBill) {
+          try { sessionStorage.setItem('itecConsumedBillSeq', String(seq)); } catch (_) {}
           if (data.ok) {
             applyBillData(data);
             go('p-in');
@@ -2576,11 +2624,13 @@ setTimeout(syncAllSliders, 120);
         bridgeAlive = true;
         const sdata = await resp2.json();
         const seq2 = Number(sdata?.seq) || 0;
-        if (!stockPollInit) {
-          lastAutoStockSeq = seq2;
-          stockPollInit = true;
-        } else if (seq2 && seq2 !== lastAutoStockSeq) {
-          lastAutoStockSeq = seq2;
+        const shouldApplyStock = !stockPollInit
+          ? isFreshAutoPayload(sdata, 'itecConsumedStockSeq')
+          : Boolean(seq2 && seq2 !== lastAutoStockSeq);
+        stockPollInit = true;
+        if (seq2) lastAutoStockSeq = seq2;
+        if (shouldApplyStock) {
+          try { sessionStorage.setItem('itecConsumedStockSeq', String(seq2)); } catch (_) {}
           if (sdata.ok) {
             if (sdata.query) {
               if (stockQInput) stockQInput.value = sdata.query;
@@ -2601,14 +2651,14 @@ setTimeout(syncAllSliders, 120);
     setTimeout(pollAutoBridge, bridgeAlive ? 400 : 2000);
   }
 
-  fetchBtn.onclick = () => runFetchBill(qInput.value, 0, false);
+  fetchBtn.onclick = () => runFetchBill(qInput.value, -1, false);
   stockBtn.onclick = () => runSearchStock(stockQInput ? stockQInput.value : '');
   refBtn.onclick = () => checkBridgeStatus();
   if (stockRefBtn) stockRefBtn.onclick = () => checkBridgeStatus();
   qInput.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      runFetchBill(qInput.value, 0, false);
+      runFetchBill(qInput.value, -1, false);
     }
   });
   if (stockQInput) {
@@ -2726,7 +2776,7 @@ setTimeout(syncAllSliders, 120);
 
   // เช็กอัปเดต One Click iTec จาก version.json บน GitHub (แคช 30 นาที)
   (async function checkIcheckGithubUpdate() {
-    const LOCAL_VER = '1.7.0';
+    const LOCAL_VER = '1.7.6';
     const CACHE_KEY = 'icheck_gh_update_cache_v1';
     const cmp = (a, b) => {
       const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
@@ -2742,7 +2792,7 @@ setTimeout(syncAllSliders, 120);
       const pill = document.createElement('div');
       pill.id = 'icheck-gh-update-pill';
       pill.style.cssText = 'position:fixed;top:12px;right:14px;z-index:9999;display:inline-flex;align-items:center;gap:8px;background:#fffbeb;border:1px solid #f59e0b;color:#92400e;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,0.12);';
-      pill.innerHTML = `<span>🔔 มีอัปเดต iCheck v${remoteVer} (ของเครื่อง v${LOCAL_VER}) — รัน update.bat</span><button type="button" style="border:none;background:transparent;color:#b45309;font-size:14px;cursor:pointer;line-height:1;">×</button>`;
+      pill.innerHTML = `<span>🔔 มีอัปเดต iCheck v${esc(remoteVer)} (ของเครื่อง v${esc(LOCAL_VER)}) — รัน update.bat</span><button type="button" style="border:none;background:transparent;color:#b45309;font-size:14px;cursor:pointer;line-height:1;">×</button>`;
       pill.querySelector('button').onclick = () => pill.remove();
       document.body.appendChild(pill);
     };

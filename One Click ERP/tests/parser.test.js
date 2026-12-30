@@ -145,7 +145,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.23.2, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.24.0, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -155,7 +155,7 @@ async function runTest(name, fn) {
       'platforms/zaapi.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.23.2');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.24.0');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -3637,6 +3637,339 @@ VAT
     assert.strictEqual(bubbleBottomSpan.style.outline || '', '', 'Inline SPAN itself should not receive squiggly outline');
     IHC.zaapi.clearHighlightedBubble();
     assert.strictEqual(bubbleBottomDiv.style.outline, '');
+  });
+
+  // 77. v3.23.3 Strip decorative emoji (e.g. 🚨) from addon/upgrade names so Admeta + Zaapi merge never duplicates x2 into x4
+  await runTest('77. v3.23.3 Strips decorative emoji (🚨) from addon product name and deduplicates Admeta + Zaapi merge (x2 stays 1 row, not 2 rows / x4)', () => {
+    const { IHC } = createBaseEnv();
+    const chatText = [
+      'DEC26-RDTP-001 AMD RYZEN 5 5500GT 3.6GHz 6C/12T / A520 / ONBOARD / 8GB DDR4 3200MHz / M.2 500GB / 550W (80+ BRONZE) / 21.5" 100Hz',
+      '฿16,490',
+      '',
+      'รายการปรับแต่ง:',
+      'ทดแทน RAM → COLORFUL BATTLE-AX 8GB (8×1) DDR4 3200MHz (WHITE) (BA08G3200D4ZP22W) (LT)',
+      'ทดแทน Mainboard → (AM4) MSI PRO A520M-S (3Y)',
+      '',
+      'อุปกรณ์เสริม (ซื้อเพิ่ม):',
+      '+1,820.- MONITOR (จอมอนิเตอร์) DAHUA LM22-A211Y - 21.5 IPS FHD 120Hz (3Y)',
+      '+31,980.- NOTEBOOK (โน้ตบุ๊ค) ACER ASPIRE LITE 14 AL14-48P-R2D1 (LIGHT SILVER) (2Y) 🚨 [x2 ชิ้น] (฿15,990/ชิ้น)',
+      '',
+      'ยอดรวมสุทธิ: ฿50,290',
+      '',
+      'เสื้อ XL',
+      'นุสรา ศิริ 0876966964',
+      'เลขที่จัดสเปก: SB-2612-12705'
+    ].join('\n');
+
+    const parsed = IHC.zaapi.extractChatOrderData(chatText);
+    assert.strictEqual(parsed.addonItems.length, 2, `Expected 2 addonItems from Zaapi, got ${parsed.addonItems.length}`);
+    const nbZaapi = parsed.addonItems.find(a => a.productName.includes('ACER ASPIRE LITE 14'));
+    assert.ok(nbZaapi, 'Notebook addon should be parsed');
+    assert.strictEqual(nbZaapi.productName, 'NOTEBOOK (โน้ตบุ๊ค) ACER ASPIRE LITE 14 AL14-48P-R2D1 (LIGHT SILVER) (2Y)');
+    assert.strictEqual(nbZaapi.quantity, 2);
+    assert.strictEqual(nbZaapi.unitPrice, 15990);
+
+    // Merge with Admeta result (no emoji in Admeta DOM) -> must NOT duplicate Notebook
+    const merged = IHC.uiBar.applyAdmetaResultToOrder(parsed, {
+      ok: true,
+      sbCode: 'SB-2612-12705',
+      specMode: 'preset',
+      presetCode: 'DEC26-RDTP-001',
+      upgrades: [
+        { category: 'MEMORY', name: 'COLORFUL BATTLE-AX 8GB (8x1) DDR4 3200MHz (WHITE) (BA08G3200D4ZP22W) (LT)', quantity: 1, priceDelta: 0, isReplace: true, isAdditional: false },
+        { category: 'MAINBOARD', name: '(AM4) MSI PRO A520M-S (3Y)', quantity: 1, priceDelta: 0, isReplace: true, isAdditional: false },
+        { category: 'MONITOR', name: 'MONITOR (จอมอนิเตอร์) DAHUA LM22-A211Y - 21.5 IPS FHD 120Hz (3Y)', quantity: 1, priceDelta: 1820, unitPrice: 1820, isAdditional: true },
+        { category: 'ACCESSORY', name: 'NOTEBOOK (โน้ตบุ๊ค) ACER ASPIRE LITE 14 AL14-48P-R2D1 (LIGHT SILVER) (2Y)', quantity: 2, priceDelta: 31980, unitPrice: 15990, isAdditional: true }
+      ],
+      totalDelta: 33800
+    });
+
+    const nbMerged = merged.addonItems.filter(a => a.productName.includes('ACER ASPIRE LITE 14'));
+    assert.strictEqual(nbMerged.length, 1, `Expected 1 Notebook addon after Admeta merge, got ${nbMerged.length}`);
+    assert.strictEqual(nbMerged[0].quantity, 2);
+    assert.strictEqual(merged.addonItems.length, 2, `Expected 2 total addonItems (Monitor + Notebook), got ${merged.addonItems.length}`);
+  });
+
+  // 78. v3.23.3 Post-fill Order Audit detects duplicate rows, excess/missing qty, empty rows, and comset price mismatch with zero false positives
+  await runTest('78. v3.23.3 Post-fill Order Audit catches duplicate rows, excess/missing items, and comset price mismatch (zero false positives on clean order)', () => {
+    const makeAdditionalRow = (idx, name, price, qty, top) => {
+      const prodInput = {
+        tagName: 'INPUT',
+        type: 'text',
+        value: name,
+        style: {},
+        children: [],
+        closest: () => null,
+        getBoundingClientRect: () => ({ left: 260, top, right: 860, bottom: top + 36, width: 600, height: 36 })
+      };
+      const priceInput = {
+        tagName: 'INPUT',
+        type: 'text',
+        value: String(price),
+        style: {},
+        children: [],
+        closest: () => null,
+        getBoundingClientRect: () => ({ left: 880, top, right: 980, bottom: top + 36, width: 100, height: 36 })
+      };
+      const qtyInput = {
+        tagName: 'INPUT',
+        type: 'text',
+        value: String(qty),
+        style: {},
+        children: [],
+        closest: () => null,
+        getBoundingClientRect: () => ({ left: 1000, top, right: 1050, bottom: top + 36, width: 50, height: 36 })
+      };
+      const lbl = {
+        tagName: 'LABEL',
+        innerText: `สินค้าเพิ่มเติม ${idx}`,
+        children: [],
+        closest: () => null,
+        getBoundingClientRect: () => ({ left: 260, top: top - 22, right: 380, bottom: top - 4, width: 120, height: 18 })
+      };
+      const rowEl = {
+        tagName: 'DIV',
+        children: [lbl, prodInput, priceInput, qtyInput],
+        querySelectorAll: (sel) => {
+          if (sel.includes('input')) return [prodInput, priceInput, qtyInput];
+          if (sel.includes('label')) return [lbl];
+          return [];
+        },
+        getBoundingClientRect: () => ({ left: 250, top: top - 24, right: 1120, bottom: top + 40, width: 870, height: 64 })
+      };
+      lbl.parentElement = rowEl;
+      return { rowEl, lbl, inputs: [prodInput, priceInput, qtyInput] };
+    };
+
+    const makePriceRow = (labelText, amountText, top) => {
+      const lbl = {
+        tagName: 'DIV',
+        innerText: labelText,
+        children: [],
+        closest: () => null,
+        getBoundingClientRect: () => ({ left: 680, top, right: 820, bottom: top + 20, width: 140, height: 20 })
+      };
+      const val = {
+        tagName: 'DIV',
+        innerText: amountText,
+        children: [],
+        closest: () => null,
+        getBoundingClientRect: () => ({ left: 960, top, right: 1060, bottom: top + 20, width: 100, height: 20 })
+      };
+      const parent = {
+        tagName: 'DIV',
+        children: [lbl, val],
+        querySelectorAll: () => [lbl, val]
+      };
+      lbl.parentElement = parent;
+      val.parentElement = parent;
+      return { lbl, val };
+    };
+
+    const order = {
+      isDiyBuild: false,
+      isSeparateItem: false,
+      setCode: 'DEC26-RDTP-001',
+      totalAmount: '50,290',
+      upgrades: [
+        { sectionName: 'MEMORY', productName: 'COLORFUL 8GB', priceDelta: 0, isReplace: true },
+        { sectionName: 'MAINBOARD', productName: 'MSI A520M-S', priceDelta: 0, isReplace: true }
+      ],
+      addonItems: [
+        { sectionName: 'MONITOR', productName: 'MONITOR (จอมอนิเตอร์) DAHUA LM22-A211Y - 21.5 IPS FHD 120Hz (3Y)', quantity: 1, unitPrice: 1820 },
+        { sectionName: 'ACCESSORY', productName: 'NOTEBOOK (โน้ตบุ๊ค) ACER ASPIRE LITE 14 AL14-48P-R2D1 (LIGHT SILVER) (2Y)', quantity: 2, unitPrice: 15990 }
+      ],
+      shirtItem: 'เสื้อ XL'
+    };
+
+    const setupMockDom = (rows, comsetBase = '16,490.00') => {
+      const basePrice = makePriceRow('ราคาคอมเซ็ตปกติ:', comsetBase, 720);
+      const shipPrice = makePriceRow('ค่าส่ง:', '0', 745);
+      const allLabels = rows.map(r => r.lbl);
+      const allInputs = rows.flatMap(r => r.inputs);
+      const allDivs = [basePrice.lbl, basePrice.val, shipPrice.lbl, shipPrice.val];
+      return createBaseEnv({
+        querySelectorAll: (sel) => {
+          if (sel.includes('input') && !sel.includes('label')) return allInputs;
+          if (sel.includes('label') && sel.includes('div')) return [...allLabels, ...allDivs];
+          return [...allLabels, ...allInputs, ...allDivs];
+        }
+      });
+    };
+
+    // Case A: Buggy duplicate Notebook (2 rows x 2 qty = 4 qty, total 82,270 vs 50,290)
+    const dupRows = [
+      makeAdditionalRow(1, 'MONITOR (จอมอนิเตอร์) DAHUA LM22-A211Y - 21.5 IPS FHD 120Hz (3Y)', 1820, 1, 200),
+      makeAdditionalRow(2, 'NOTEBOOK (โน้ตบุ๊ค) ACER ASPIRE LITE 14 AL14-48P-R2D1 (LIGHT SILVER) (2Y)', 15990, 2, 280),
+      makeAdditionalRow(3, 'NOTEBOOK (โน้ตบุ๊ค) ACER ASPIRE LITE 14 AL14-48P-R2D1 (LIGHT SILVER) (2Y)', 15990, 2, 360),
+      makeAdditionalRow(4, 'เสื้อ XL', 0, 1, 440)
+    ];
+    const envA = setupMockDom(dupRows);
+    const warningsA = [];
+    const issuesA = [];
+    envA.IHC.formFiller.auditFilledOrderOnForm(order, warningsA, issuesA);
+    assert.ok(warningsA.some(w => w.includes('สินค้าซ้ำ') && w.includes('รวม 4 ชิ้น')), `Should flag duplicate Notebook, got: ${JSON.stringify(warningsA)}`);
+    assert.ok(warningsA.some(w => w.includes('จำนวนสินค้าเพิ่มเติมเกิน') && w.includes('5 ชิ้น')), `Should flag excess total qty (5 vs 3), got: ${JSON.stringify(warningsA)}`);
+    assert.ok(warningsA.some(w => w.includes('82,270') && w.includes('50,290')), `Should flag comset price overflow (+31,980), got: ${JSON.stringify(warningsA)}`);
+    assert.ok(issuesA.length >= 3, 'Should populate issues for modal popup');
+
+    // Case B: Missing item & short quantity (Monitor missing, Notebook only qty 1 instead of 2)
+    const shortRows = [
+      makeAdditionalRow(1, 'NOTEBOOK (โน้ตบุ๊ค) ACER ASPIRE LITE 14 AL14-48P-R2D1 (LIGHT SILVER) (2Y)', 15990, 1, 200),
+      makeAdditionalRow(2, 'เสื้อ XL', 0, 1, 280)
+    ];
+    const envB = setupMockDom(shortRows);
+    const warningsB = [];
+    const issuesB = [];
+    envB.IHC.formFiller.auditFilledOrderOnForm(order, warningsB, issuesB);
+    assert.ok(warningsB.some(w => w.includes('สินค้าเพิ่มเติมไม่ครบ')), `Should flag missing item, got: ${JSON.stringify(warningsB)}`);
+    assert.ok(warningsB.some(w => w.includes('จำนวนสินค้าเพิ่มเติมขาด')), `Should flag short total qty, got: ${JSON.stringify(warningsB)}`);
+    assert.ok(warningsB.some(w => w.includes('จำนวนไม่ตรง') && w.includes('ควรเป็น 2 ชิ้น')), `Should flag Notebook qty 1 vs 2, got: ${JSON.stringify(warningsB)}`);
+
+    // Case C: Clean matching order (Monitor x1 + Notebook x2 + Shirt XL = 50,290) -> 0 warnings
+    const cleanRows = [
+      makeAdditionalRow(1, 'MONITOR (จอมอนิเตอร์) DAHUA LM22-A211Y - 21.5 IPS FHD 120Hz (3Y)', 1820, 1, 200),
+      makeAdditionalRow(2, 'NOTEBOOK (โน้ตบุ๊ค) ACER ASPIRE LITE 14 AL14-48P-R2D1 (LIGHT SILVER) (2Y)', 15990, 2, 280),
+      makeAdditionalRow(3, 'เสื้อ XL', 0, 1, 360)
+    ];
+    const envC = setupMockDom(cleanRows);
+    const warningsC = [];
+    const issuesC = [];
+    envC.IHC.formFiller.auditFilledOrderOnForm(order, warningsC, issuesC);
+    assert.strictEqual(warningsC.length, 0, `Clean order must have 0 warnings, got: ${JSON.stringify(warningsC)}`);
+    assert.strictEqual(issuesC.length, 0, `Clean order must have 0 issues, got: ${JSON.stringify(issuesC)}`);
+  });
+
+  // 79. v3.23.3 Keep additional accessory item (e.g. 2nd M.2 KINGSTON NV3 1TB) even when main STORAGE slot was upgraded to the same model
+  await runTest('79. v3.23.3 Preserves 2nd M.2 KINGSTON NV3 1TB in addonItems even when STORAGE upgrade uses the exact same SSD model', () => {
+    const { IHC } = createBaseEnv();
+    const chatText = [
+      'DEC26INT-D5-072 INTEL CORE ULTRA 7 270K PLUS 3.7GHz 24C/24T / B860 / RTX 5070 12GB / 16GB DDR5 6000MHz / M.2 500GB / 850W (80+GOLD) / CS240',
+      '฿71,990',
+      '',
+      'รายการปรับแต่ง:',
+      '+56,200.- RAM → G.SKILL TRIDENT Z5 RGB 64GB (32×2) DDR5 6000MHz (METALLIC BLACK) (F5-6000J3040G32GX2-TZ5RK) (LT)',
+      '+5,390.- MONITOR (จอมอนิเตอร์) ACER PREDATOR XB273U X2BMIIPRX - 27 IPS 2K 200Hz(OC210Hz) (3Y) ซื้อเพิ่ม',
+      '+2,100.- SSD → KINGSTON NV3 1TB PCIe 4/NVMe M.2 2280 (SNV3S/1000G) (5Y)',
+      'ทดแทน CASE → MSI MPG PANO 130R PZ (WHITE)(ATX) (1Y)',
+      '+500.- CS → CORSAIR iCUE LINK TITAN 360 RX RGB WHITE (CW-9061021-WW) (6Y)',
+      'ทดแทน Mainboard → (1851) ASROCK Z890 PRO RS WIFI WHITE (3Y)',
+      '',
+      'อุปกรณ์เสริม (ซื้อเพิ่ม):',
+      '+5,590.- M.2 (เอสเอสดี) KINGSTON NV3 1TB PCIe 4/NVMe M.2 2280 (SNV3S/1000G) (5Y)',
+      '+69,980.- NOTEBOOK (โน้ตบุ๊คสำหรับองค์กร) MSI MODERN 16S AI+ G3MG-081THYCP (PLATINUM GRAY) (3Y) 🚨 [x2 ชิ้น] (฿34,990/ชิ้น)',
+      '',
+      'ยอดรวมสุทธิ: ฿211,750 (ชำระแล้ว)',
+      'ลูกค้า: คุณเพนกวิน 0951050049',
+      'เลขที่จัดสเปก: SB-2612-12944'
+    ].join('\n');
+
+    const parsed = IHC.zaapi.extractChatOrderData(chatText);
+    assert.ok(parsed.addonItems.some(a => a.productName.includes('KINGSTON NV3 1TB') && a.unitPrice === 5590), 'Zaapi should parse 2nd M.2 1TB in addonItems');
+
+    // Merge with Admeta where both STORAGE upgrade and ACCESSORY addon have the exact same M.2 name
+    const merged = IHC.uiBar.applyAdmetaResultToOrder(parsed, {
+      ok: true,
+      sbCode: 'SB-2612-12944',
+      specMode: 'preset',
+      presetCode: 'DEC26INT-D5-072',
+      upgrades: [
+        { category: 'MEMORY', name: 'RAM (แรม) G.SKILL TRIDENT Z5 RGB 64GB (32x2) DDR5 6000MHz (METALLIC BLACK) (F5-6000J3040G32GX2-TZ5RK) (LT)', quantity: 1, priceDelta: 56200, isAdditional: false },
+        { category: 'STORAGE', name: 'M.2 (เอสเอสดี) KINGSTON NV3 1TB PCIe 4/NVMe M.2 2280 (SNV3S/1000G) (5Y)', quantity: 1, priceDelta: 2100, isAdditional: false },
+        { category: 'CASE', name: 'CASE (เคส) MSI MPG PANO 130R PZ (WHITE)(ATX) (1Y)', quantity: 1, priceDelta: 0, isReplace: true, isAdditional: false },
+        { category: 'MONITOR', name: 'MONITOR (จอมอนิเตอร์) ACER PREDATOR XB273U X2BMIIPRX - 27 IPS 2K 200Hz(OC210Hz) (3Y)', quantity: 1, priceDelta: 5390, unitPrice: 5390, isAdditional: true },
+        { category: 'ACCESSORY', name: 'M.2 (เอสเอสดี) KINGSTON NV3 1TB PCIe 4/NVMe M.2 2280 (SNV3S/1000G) (5Y)', quantity: 1, priceDelta: 5590, unitPrice: 5590, isAdditional: true },
+        { category: 'ACCESSORY', name: 'NOTEBOOK (โน้ตบุ๊คสำหรับองค์กร) MSI MODERN 16S AI+ G3MG-081THYCP (PLATINUM GRAY) (3Y)', quantity: 2, priceDelta: 69980, unitPrice: 34990, isAdditional: true }
+      ],
+      totalDelta: 139760
+    });
+
+    assert.strictEqual(merged.addonItems.length, 3, `Expected 3 addonItems (Monitor + 2nd M.2 1TB + Notebook), got ${merged.addonItems.length}: ${JSON.stringify(merged.addonItems.map(a => a.productName))}`);
+    const m2Addon = merged.addonItems.find(a => a.productName.includes('KINGSTON NV3 1TB'));
+    assert.ok(m2Addon, '2nd M.2 KINGSTON NV3 1TB must NOT be dropped when STORAGE upgrade uses same model');
+    assert.strictEqual(m2Addon.unitPrice, 5590);
+    const nbAddons = merged.addonItems.filter(a => a.productName.includes('MSI MODERN 16S'));
+    assert.strictEqual(nbAddons.length, 1, 'Notebook with 🚨 must not duplicate');
+    assert.strictEqual(nbAddons[0].quantity, 2);
+  });
+
+  // 80. v3.23.3 Post-fill Audit catches missing chat addon (M.2 5,590) AND full comset+upgrade+addon shortfall (-5,590)
+  await runTest('80. v3.23.3 Post-fill Audit catches missing chat addon and full Comset+Upgrades+Addons math shortfall (-5,590)', () => {
+    const makeAdditionalRow = (idx, name, price, qty, top) => {
+      const prodInput = {
+        tagName: 'INPUT', type: 'text', value: name, style: {}, children: [], closest: () => null,
+        getBoundingClientRect: () => ({ left: 260, top, right: 860, bottom: top + 36, width: 600, height: 36 })
+      };
+      const priceInput = {
+        tagName: 'INPUT', type: 'text', value: String(price), style: {}, children: [], closest: () => null,
+        getBoundingClientRect: () => ({ left: 880, top, right: 980, bottom: top + 36, width: 100, height: 36 })
+      };
+      const qtyInput = {
+        tagName: 'INPUT', type: 'text', value: String(qty), style: {}, children: [], closest: () => null,
+        getBoundingClientRect: () => ({ left: 1000, top, right: 1050, bottom: top + 36, width: 50, height: 36 })
+      };
+      const lbl = {
+        tagName: 'LABEL', innerText: `สินค้าเพิ่มเติม ${idx}`, children: [], closest: () => null,
+        getBoundingClientRect: () => ({ left: 260, top: top - 22, right: 380, bottom: top - 4, width: 120, height: 18 })
+      };
+      const rowEl = {
+        tagName: 'DIV', children: [lbl, prodInput, priceInput, qtyInput],
+        querySelectorAll: (sel) => (sel.includes('input') ? [prodInput, priceInput, qtyInput] : (sel.includes('label') ? [lbl] : [])),
+        getBoundingClientRect: () => ({ left: 250, top: top - 24, right: 1120, bottom: top + 40, width: 870, height: 64 })
+      };
+      lbl.parentElement = rowEl;
+      return { rowEl, lbl, inputs: [prodInput, priceInput, qtyInput] };
+    };
+    const makePriceRow = (labelText, amountText, top) => {
+      const lbl = { tagName: 'DIV', innerText: labelText, children: [], closest: () => null, getBoundingClientRect: () => ({ left: 680, top, right: 820, bottom: top + 20, width: 140, height: 20 }) };
+      const val = { tagName: 'DIV', innerText: amountText, children: [], closest: () => null, getBoundingClientRect: () => ({ left: 960, top, right: 1060, bottom: top + 20, width: 100, height: 20 }) };
+      const parent = { tagName: 'DIV', children: [lbl, val], querySelectorAll: () => [lbl, val] };
+      lbl.parentElement = parent; val.parentElement = parent;
+      return { lbl, val };
+    };
+
+    const order = {
+      isDiyBuild: false,
+      isSeparateItem: false,
+      setCode: 'DEC26INT-D5-072',
+      totalAmount: '211,750',
+      upgrades: [
+        { sectionName: 'MEMORY', productName: 'G.SKILL 64GB', priceDelta: 56200 },
+        { sectionName: 'STORAGE', productName: 'KINGSTON NV3 1TB', priceDelta: 2100 },
+        { sectionName: 'COOLING SYSTEM', productName: 'CORSAIR 360', priceDelta: 500 }
+      ],
+      addonItems: [
+        { sectionName: 'MONITOR', productName: 'MONITOR (จอมอนิเตอร์) ACER PREDATOR XB273U', quantity: 1, unitPrice: 5390 },
+        { sectionName: 'ACCESSORY', productName: 'NOTEBOOK (โน้ตบุ๊คสำหรับองค์กร) MSI MODERN 16S', quantity: 2, unitPrice: 34990 }
+      ],
+      zaapiRawAddonItems: [
+        { sectionName: 'STORAGE', productName: 'M.2 (เอสเอสดี) KINGSTON NV3 1TB PCIe 4/NVMe M.2 2280 (SNV3S/1000G) (5Y)', quantity: 1, unitPrice: 5590, fromAddonSection: true },
+        { sectionName: 'ACCESSORY', productName: 'NOTEBOOK (โน้ตบุ๊คสำหรับองค์กร) MSI MODERN 16S', quantity: 2, unitPrice: 34990, fromAddonSection: true }
+      ]
+    };
+
+    const rowsMissingM2 = [
+      makeAdditionalRow(1, 'MONITOR (จอมอนิเตอร์) ACER PREDATOR XB273U', 5390, 1, 200),
+      makeAdditionalRow(2, 'NOTEBOOK (โน้ตบุ๊คสำหรับองค์กร) MSI MODERN 16S', 34990, 2, 280)
+    ];
+    const basePrice = makePriceRow('ราคาคอมเซ็ตปกติ:', '71,990.00', 720);
+    const shipPrice = makePriceRow('ค่าส่ง:', '0', 745);
+    const env = createBaseEnv({
+      querySelectorAll: (sel) => {
+        const allLabels = rowsMissingM2.map(r => r.lbl);
+        const allInputs = rowsMissingM2.flatMap(r => r.inputs);
+        const allDivs = [basePrice.lbl, basePrice.val, shipPrice.lbl, shipPrice.val];
+        if (sel.includes('input') && !sel.includes('label')) return allInputs;
+        if (sel.includes('label') && sel.includes('div')) return [...allLabels, ...allDivs];
+        return [...allLabels, ...allInputs, ...allDivs];
+      }
+    });
+
+    const warnings = [];
+    const issues = [];
+    env.IHC.formFiller.auditFilledOrderOnForm(order, warnings, issues);
+    assert.ok(warnings.some(w => w.includes('ไม่พบในฟอร์ม') && w.includes('KINGSTON NV3 1TB')), `Should flag missing chat addon M.2 1TB, got: ${JSON.stringify(warnings)}`);
+    assert.ok(warnings.some(w => w.includes('206,160') && w.includes('211,750') && w.includes('-5,590')), `Should flag -5,590 shortfall on Comset+Upgrades+Addons math, got: ${JSON.stringify(warnings)}`);
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

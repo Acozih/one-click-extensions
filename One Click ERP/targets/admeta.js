@@ -1008,6 +1008,7 @@
       }
     }
 
+    const seenAccNames = new Set();
     for (const matchedRow of leafAccRows) {
       const detail = extractRowDetails(matchedRow, 'ACCESSORY');
       const accStock = parseStockFromAdmetaRow(matchedRow);
@@ -1015,9 +1016,9 @@
         const stInfo = extractStockItemInfoFromAdmetaRow(matchedRow, detail);
         pushStockAlert(stInfo.name, accStock, stInfo.category || 'ACCESSORY');
       }
-      if (detail && !seenNames.has(detail.name)) {
+      if (detail && !seenAccNames.has(detail.name)) {
         detail.isAdditional = true;
-        seenNames.add(detail.name);
+        seenAccNames.add(detail.name);
         upgrades.push(detail);
       }
     }

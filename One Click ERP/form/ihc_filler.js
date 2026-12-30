@@ -227,8 +227,28 @@
         el.style.marginBottom = '';
         el.style.color = '';
         el.style.fontWeight = '';
+        el.style.textDecoration = '';
       });
     } catch (_) {}
+  }
+
+  function findUpgradeInputInSlot(rowEl, baseInputEl) {
+    if (!rowEl || typeof rowEl.querySelectorAll !== 'function') return null;
+    const inputs = Array.from(rowEl.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea')).filter(
+      inp => inp !== baseInputEl && !isOwnHelperEl(inp) && isVisible(inp) && (inp.getBoundingClientRect?.().width || 0) >= 150
+    );
+    return inputs[0] || null;
+  }
+
+  function isSlotUpgradedWithStock(slot, upgradedInStockCats, slotName) {
+    if (upgradedInStockCats && slotName && upgradedInStockCats.has(slotName)) return true;
+    if (!slot?.rowEl) return false;
+    const upgInp = findUpgradeInputInSlot(slot.rowEl, slot.inputEl);
+    if (!upgInp) return false;
+    const val = normalizeThai(upgInp.value || '').trim();
+    if (!val) return false;
+    const st = parseStockFromOptionTexts(val);
+    return st !== 0;
   }
 
   function applyIuStockRowHighlights(stockAlerts) {
@@ -259,8 +279,52 @@
       ACCESSORY: 'ACCESSORY'
     };
 
-    const styleRow = (rowEl, labelEl, inputEl, stock) => {
-      if (!rowEl || rowEl.getAttribute('data-erp-stock-highlight') === '0') return;
+    const styleRowGreenG1 = (rowEl, labelEl, baseInputEl, upgInputEl) => {
+      if (!rowEl) return;
+      rowEl.setAttribute('data-erp-stock-highlight', 'resolved');
+      rowEl.style.backgroundColor = '#ecfdf5';
+      rowEl.style.border = '1.5px solid #6ee7b7';
+      rowEl.style.borderRadius = '10px';
+      rowEl.style.padding = '8px 10px';
+      rowEl.style.marginBottom = '6px';
+
+      if (baseInputEl && !isOwnHelperEl(baseInputEl)) {
+        baseInputEl.setAttribute('data-erp-stock-highlight', 'resolved');
+        baseInputEl.style.border = '1px solid #d1d5db';
+        baseInputEl.style.backgroundColor = '#f9fafb';
+        baseInputEl.style.color = '#9ca3af';
+        baseInputEl.style.fontWeight = '400';
+        baseInputEl.style.textDecoration = 'line-through';
+      }
+
+      const targetUpg = upgInputEl || findUpgradeInputInSlot(rowEl, baseInputEl);
+      if (targetUpg && !isOwnHelperEl(targetUpg)) {
+        targetUpg.setAttribute('data-erp-stock-highlight', 'resolved');
+        targetUpg.style.border = '1.5px solid #10b981';
+        targetUpg.style.backgroundColor = '#ffffff';
+        targetUpg.style.color = '#065f46';
+        targetUpg.style.fontWeight = '600';
+        targetUpg.style.textDecoration = '';
+      }
+
+      rowEl.querySelectorAll('[data-erp-stock-badge="1"]').forEach(b => b.remove());
+      if (labelEl && labelEl.parentElement) {
+        const badge = document.createElement('span');
+        badge.dataset.erpHelper = '1';
+        badge.setAttribute('data-erp-stock-badge', '1');
+        badge.style.cssText = 'display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:1px 8px;border-radius:999px;background:#d1fae5;border:1px solid #a7f3d0;color:#047857;font-size:11px;font-weight:700;vertical-align:middle;';
+        badge.textContent = '✓ อัพเกรดแล้ว · มีสต็อกพร้อมขาย';
+        labelEl.insertAdjacentElement('afterend', badge);
+      }
+    };
+
+    const styleRow = (rowEl, labelEl, inputEl, stock, resolvedByUpgrade = false) => {
+      if (!rowEl) return;
+      if (resolvedByUpgrade) {
+        styleRowGreenG1(rowEl, labelEl, inputEl, null);
+        return;
+      }
+      if (rowEl.getAttribute('data-erp-stock-highlight') === '0') return;
       const isOut = stock === 0;
       rowEl.setAttribute('data-erp-stock-highlight', String(stock));
       rowEl.style.backgroundColor = isOut ? '#fef2f2' : '#fefce8';
@@ -287,6 +351,21 @@
         badge.textContent = isOut ? '● สินค้าหมด (สต็อก 0)' : '● ใกล้หมด (เหลือ 1 ชิ้น)';
         labelEl.insertAdjacentElement('afterend', badge);
       }
+
+      // ถ้าพนักงานกดอัพเกรดช่องที่แดงด้วยมือในภายหลัง ให้เปลี่ยนเป็น G1 เขียวอัตโนมัติ
+      if (isOut && !rowEl.dataset.erpUpgradeWatchBound) {
+        rowEl.dataset.erpUpgradeWatchBound = '1';
+        const checkManualUpgrade = () => {
+          const upgInp = findUpgradeInputInSlot(rowEl, inputEl);
+          if (!upgInp) return;
+          const val = normalizeThai(upgInp.value || '').trim();
+          if (val && parseStockFromOptionTexts(val) !== 0) {
+            styleRowGreenG1(rowEl, labelEl, inputEl, upgInp);
+          }
+        };
+        rowEl.addEventListener('change', () => setTimeout(checkManualUpgrade, 150));
+        rowEl.addEventListener('input', () => setTimeout(checkManualUpgrade, 250));
+      }
     };
 
     const normProductKey = (s) => normalizeThai(s || '')
@@ -300,7 +379,7 @@
     for (const alert of stockAlerts) {
       if (!alert || (alert.stock !== 0 && alert.stock !== 1)) continue;
       let matched = false;
-      if (alert.name && extraRows.length > 0) {
+      if (alert.name && extraRows.length > 0 && !alert.resolvedByUpgrade) {
         const targetNorm = normProductKey(alert.name);
         const targetTokens = targetNorm.replace(/[()[\],/]+/g, ' ').split(/\s+/).filter(t => t.length >= 3);
         const extraMatch = extraRows.find(r => {
@@ -314,7 +393,7 @@
           return false;
         });
         if (extraMatch?.rowEl) {
-          styleRow(extraMatch.rowEl, extraMatch.labelEl, extraMatch.inputEl, alert.stock);
+          styleRow(extraMatch.rowEl, extraMatch.labelEl, extraMatch.inputEl, alert.stock, false);
           matched = true;
         }
       }
@@ -323,7 +402,7 @@
         if (slotName) {
           const slot = findIuSlotRowByCategory(slotName);
           if (slot?.rowEl) {
-            styleRow(slot.rowEl, slot.labelEl, slot.inputEl, alert.stock);
+            styleRow(slot.rowEl, slot.labelEl, slot.inputEl, alert.stock, Boolean(alert.resolvedByUpgrade));
           }
         }
       }
@@ -387,55 +466,97 @@
     if (!document.body || !Array.isArray(issues) || issues.length === 0) return;
 
     const esc = (s) => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s ?? ''));
+    const classifyIssue = (item) => {
+      const g = normalizeThai(item.group || '').trim();
+      const f = normalizeThai(item.field || '').trim();
+      const r = normalizeThai(item.reason || '').trim();
+
+      if (/สต็อกหมด/.test(g) || /สต็อกหมด/.test(f)) {
+        return {
+          kind: 'red',
+          tag: f && f !== 'สต็อกสินค้าหมด' ? `สต็อกหมด · ${f}` : 'สต็อกหมด',
+          title: '',
+          detail: r.replace(/\s*\(สต็อก\s*0\)\s*$/, '').trim() || r
+        };
+      }
+      if (/^อัพเกรด\s+/i.test(f)) {
+        const isNoStock = r.includes('ไม่พบสต็อก > 0');
+        return {
+          kind: 'amb',
+          tag: f,
+          title: isNoStock ? 'ไม่พบสต็อก > 0' : '',
+          detail: r.replace(/\s*\(ไม่พบสต็อก\s*>\s*0\)\s*$/, '').trim() || r
+        };
+      }
+      if (/ซ้ำ/.test(f)) {
+        return { kind: 'red', tag: 'สินค้าซ้ำ', title: f, detail: r };
+      }
+      if (/ขาด|หายไป|ไม่ครบ/.test(f)) {
+        return { kind: 'red', tag: 'สินค้าขาด', title: f, detail: r };
+      }
+      if (/เกิน/.test(f)) {
+        return { kind: 'red', tag: 'สินค้าเกิน', title: f, detail: r };
+      }
+      if (/ยอด|ราคา/.test(f)) {
+        return { kind: 'red', tag: 'ยอดไม่ตรง', title: f, detail: r };
+      }
+      if (/VAT|ใบกำกับภาษี/i.test(g)) {
+        return { kind: 'amb', tag: 'VAT', title: f, detail: r };
+      }
+      if (/ลูกค้า/.test(g)) {
+        return { kind: 'amb', tag: 'ลูกค้า', title: f, detail: r };
+      }
+      return {
+        kind: 'amb',
+        tag: g.length > 10 ? g.slice(0, 10) : (g || 'เช็ก'),
+        title: f,
+        detail: r
+      };
+    };
+
     const overlay = document.createElement('div');
     overlay.id = 'erp-iu-error-modal';
     overlay.dataset.erpHelper = '1';
     overlay.style.cssText = `
       position: fixed; inset: 0; z-index: 2147483647;
-      background: rgba(15, 23, 42, 0.48); backdrop-filter: blur(3px);
+      background: rgba(15, 23, 42, 0.24); backdrop-filter: blur(2px);
       display: flex; align-items: center; justify-content: center; padding: 16px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     `;
 
-    const grouped = new Map();
-    issues.forEach((it, idx) => {
-      const g = it.group || 'ตรวจสอบเพิ่มเติม';
-      if (!grouped.has(g)) grouped.set(g, []);
-      grouped.get(g).push({ ...it, _idx: idx });
-    });
-
-    const groupsHtml = Array.from(grouped.entries()).map(([groupName, list]) => {
-      const itemsHtml = list.map(item => `
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:7px 10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;">
-          <div style="min-width:0;flex:1;">
-            <div style="font-weight:700;color:#991b1b;font-size:12.5px;">${esc(item.field)}</div>
-            <div style="color:#7f1d1d;font-size:12px;margin-top:2px;">${esc(item.reason)}</div>
-          </div>
-          ${item.inputEl ? `<button type="button" data-jump-idx="${item._idx}" style="flex-shrink:0;padding:4px 10px;border-radius:6px;border:1px solid #dc2626;background:#ffffff;color:#dc2626;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;">ไปที่ช่องนี้ →</button>` : ''}
-        </div>
-      `).join('');
+    // L3 Cool Porcelain Mist: #f3f5f9 outer shell + crisp elevated #ffffff row cards
+    const rowsHtml = issues.map((item, idx) => {
+      const meta = classifyIssue(item);
+      const hasTarget = Boolean(item.inputEl);
+      const tagStyle = meta.kind === 'red'
+        ? 'color:#dc2626;background:#fee2e2;'
+        : 'color:#c2410c;background:#ffedd5;';
+      const fullTooltip = `${meta.tag}${meta.title ? ' ' + meta.title : ''}${meta.detail ? ' — ' + meta.detail : ''}`;
       return `
-        <div style="margin-bottom:10px;">
-          <div style="font-size:12px;font-weight:800;color:#475569;margin-bottom:5px;">${esc(groupName)}</div>
-          <div style="display:flex;flex-direction:column;gap:6px;">${itemsHtml}</div>
+        <div ${hasTarget ? `data-jump-row="${idx}"` : ''} title="${esc(fullTooltip)}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:9px;background:#ffffff;border:1px solid #e5e9f0;box-shadow:0 1px 2px rgba(15,23,42,0.04);${hasTarget ? 'cursor:pointer;' : ''}">
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span style="display:inline-flex;align-items:center;font-size:10px;font-weight:700;padding:2px 6px;border-radius:5px;white-space:nowrap;${tagStyle}">${esc(meta.tag)}</span>
+              ${meta.title ? `<span style="font-size:12px;font-weight:600;color:#111827;">${esc(meta.title)}</span>` : ''}
+            </div>
+            ${meta.detail ? `<div style="font-size:11.5px;color:#6b7280;margin-top:2px;line-height:1.35;word-break:break-word;">${esc(meta.detail)}</div>` : ''}
+          </div>
+          ${hasTarget ? `<button type="button" data-jump-idx="${idx}" title="ไปที่ช่องนี้" style="border:none;background:transparent;color:#9ca3af;font-size:13px;font-weight:700;padding:0 2px;cursor:pointer;flex-shrink:0;line-height:1;">→</button>` : ''}
         </div>
       `;
     }).join('');
 
     overlay.innerHTML = `
-      <div style="width:100%;max-width:480px;max-height:84vh;display:flex;flex-direction:column;background:#ffffff;border-radius:16px;border:2px solid #dc2626;box-shadow:0 20px 50px rgba(0,0,0,0.28);overflow:hidden;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px;background:#fef2f2;border-bottom:1px solid #fecaca;">
-          <div style="display:flex;align-items:center;gap:8px;color:#b91c1c;font-weight:800;font-size:14.5px;">
-            <span>⚠️ พบข้อมูลผิดปกติ ${issues.length} จุด — กรุณาตรวจสอบก่อนบันทึก</span>
-          </div>
-          <button type="button" id="erp-err-modal-x" style="border:none;background:transparent;color:#991b1b;font-size:20px;line-height:1;cursor:pointer;padding:0 4px;">×</button>
+      <div style="width:100%;max-width:520px;max-height:82vh;display:flex;flex-direction:column;background:#f3f5f9;border-radius:14px;border:1px solid #dde3ec;box-shadow:0 18px 42px rgba(15,23,42,0.16);padding:14px 16px;overflow:hidden;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+          <div style="font-size:13.5px;font-weight:700;color:#111827;">เช็กก่อนบันทึก · ${issues.length} จุด</div>
+          <button type="button" id="erp-err-modal-x" style="border:none;background:transparent;color:#9ca3af;font-size:17px;line-height:1;cursor:pointer;padding:0 3px;">×</button>
         </div>
-        <div style="padding:14px 18px;overflow-y:auto;flex:1;">
-          <div style="font-size:12px;color:#64748b;margin-bottom:10px;">ช่องที่ข้อมูลดูผิดปกติถูกเว้นว่างและตีกรอบสีแดงไว้ให้แล้ว เพื่อป้องกันการบันทึกข้อมูลผิดครับ</div>
-          ${groupsHtml}
+        <div style="display:flex;flex-direction:column;gap:6px;overflow-y:auto;flex:1;">
+          ${rowsHtml}
         </div>
-        <div style="padding:12px 18px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;justify-content:flex-end;">
-          <button type="button" id="erp-err-modal-ok" style="padding:8px 18px;border-radius:8px;border:none;background:#dc2626;color:#ffffff;font-size:13px;font-weight:700;cursor:pointer;">รับทราบ (ปิดหน้าต่าง)</button>
+        <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+          <button type="button" id="erp-err-modal-ok" style="padding:6px 18px;border-radius:8px;border:none;background:#0f172a;color:#ffffff;font-size:12px;font-weight:600;cursor:pointer;">ตกลง</button>
         </div>
       </div>
     `;
@@ -447,20 +568,29 @@
     const onEsc = (e) => { if (e.key === 'Escape') closeModal(); };
     document.addEventListener('keydown', onEsc);
 
+    const jumpToIssue = (idx) => {
+      const target = issues[idx]?.inputEl;
+      closeModal();
+      if (target && target.isConnected !== false) {
+        target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => { try { target.focus(); } catch (_) {} }, 180);
+      }
+    };
+
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) closeModal();
     });
     overlay.querySelector('#erp-err-modal-x')?.addEventListener('click', closeModal);
     overlay.querySelector('#erp-err-modal-ok')?.addEventListener('click', closeModal);
     overlay.querySelectorAll('button[data-jump-idx]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx = parseInt(btn.dataset.jumpIdx, 10);
-        const target = issues[idx]?.inputEl;
-        closeModal();
-        if (target && target.isConnected !== false) {
-          target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-          setTimeout(() => { try { target.focus(); } catch (_) {} }, 180);
-        }
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        jumpToIssue(parseInt(btn.dataset.jumpIdx, 10));
+      });
+    });
+    overlay.querySelectorAll('[data-jump-row]').forEach(row => {
+      row.addEventListener('click', () => {
+        jumpToIssue(parseInt(row.dataset.jumpRow, 10));
       });
     });
 
@@ -479,8 +609,8 @@
     const cleanWarnings = Array.isArray(warnings) ? warnings.map(w => normalizeThai(w)).filter(Boolean) : [];
     const alerts = Array.isArray(stockAlerts) ? stockAlerts : [];
     applyIuStockRowHighlights(alerts);
-    const outOfStockItems = alerts.filter(a => a && a.stock === 0);
-    const lowStockItems = alerts.filter(a => a && a.stock === 1);
+    const outOfStockItems = alerts.filter(a => a && a.stock === 0 && !a.resolvedByUpgrade);
+    const lowStockItems = alerts.filter(a => a && a.stock === 1 && !a.resolvedByUpgrade);
     const hasOutOfStock = outOfStockItems.length > 0;
     const hasWarnings = cleanWarnings.length > 0;
     const accent = hasOutOfStock ? '#dc2626' : (hasWarnings ? '#e65100' : '#00897b');
@@ -1817,8 +1947,8 @@
     if (!cleanItemText) return false;
 
     const isShirtItem = isShirtStockItem(cleanItemText);
-    const shortName = cleanItemText.length > 24
-      ? cleanItemText.slice(0, 23).trim() + '…'
+    const shortName = cleanItemText.length > 44
+      ? cleanItemText.slice(0, 43).trim() + '…'
       : cleanItemText;
     const warnMsg = normalizeThai(`สินค้าเพิ่ม: ${shortName} (ไม่พบสต็อก > 0)`);
 
@@ -1911,7 +2041,7 @@
   }
 
   // ==================== กดปุ่ม "+ อัพเกรด" ตามหมวดหมู่ (MEMORY / STORAGE / CASE ฯลฯ) ====================
-  async function applyComsetUpgrades(upgrades, warnings = null) {
+  async function applyComsetUpgrades(upgrades, warnings = null, upgradedInStockCats = null) {
     if (!Array.isArray(upgrades) || upgrades.length === 0) return;
 
     for (const upg of upgrades) {
@@ -1919,7 +2049,10 @@
       const productName = normalizeThai(upg.productName || '').trim();
       if (!sectionName || !productName) continue;
 
-      const warnMsg = normalizeThai(`อัพเกรด ${sectionName} (ไม่พบสต็อก > 0)`);
+      const shortProd = productName.length > 44
+        ? productName.slice(0, 43).trim() + '…'
+        : productName;
+      const warnMsg = normalizeThai(`อัพเกรด ${sectionName}: ${shortProd} (ไม่พบสต็อก > 0)`);
       const isOptionalAddonFallback =
         sectionName === 'MONITOR' ||
         sectionName === 'COOLING SYSTEM' ||
@@ -2012,6 +2145,9 @@
       setNativeInputValue(newUpgradeInput, productName);
 
       const selected = await selectBestStockAutocompleteOption(newUpgradeInput, productName);
+      if (selected && upgradedInStockCats instanceof Set) {
+        upgradedInStockCats.add(sectionName);
+      }
       if (!selected && Array.isArray(warnings)) {
         warnings.push(warnMsg);
       }
@@ -2235,6 +2371,7 @@
       await fillVatSection(order.vat, warnings, issues);
     }
 
+    const upgradedInStockCats = new Set();
     if (order.isDiyBuild) {
       if (!selectRadioByText('จัดสเปกเอง')) {
         selectRadioByText('จัดสเปคเอง');
@@ -2271,7 +2408,7 @@
         }
       }
       if (order.upgrades && order.upgrades.length > 0) {
-        await applyComsetUpgrades(order.upgrades, warnings);
+        await applyComsetUpgrades(order.upgrades, warnings, upgradedInStockCats);
       }
       if (order.addonItems && order.addonItems.length > 0) {
         for (const addon of order.addonItems) {
@@ -2290,31 +2427,80 @@
     }
 
     checkOrderPriceConsistency(order, warnings);
+    auditFilledOrderOnForm(order, warnings, issues);
 
     scanPageLowStockItems();
-    const stockAlerts = activeStockAlerts.map(({ category, name, stock, level, source }) => ({
-      category,
-      name,
-      stock,
-      level,
-      source
-    }));
-    const outOfStockCount = stockAlerts.filter(a => a.stock === 0).length;
-    const lowStockCount = stockAlerts.filter(a => a.stock === 1).length;
+    const shortSlotMap = {
+      CPU: 'CPU', MB: 'MAINBOARD', MAINBOARD: 'MAINBOARD', VGA: 'GRAPHIC CARD', GPU: 'GRAPHIC CARD', 'GRAPHIC CARD': 'GRAPHIC CARD',
+      RAM: 'MEMORY', MEMORY: 'MEMORY', SSD: 'STORAGE', HDD: 'STORAGE', 'M.2': 'STORAGE', STORAGE: 'STORAGE',
+      PSU: 'POWER SUPPLY', 'POWER SUPPLY': 'POWER SUPPLY', CASE: 'CASE', COOLER: 'COOLING SYSTEM', CS: 'COOLING SYSTEM',
+      'COOLING SYSTEM': 'COOLING SYSTEM', MONITOR: 'MONITOR', ACC: 'ACCESSORY', ACCESSORY: 'ACCESSORY'
+    };
+    const stockAlerts = activeStockAlerts.map(({ category, name, stock, level, source }) => {
+      const slotName = shortSlotMap[String(category || '').toUpperCase()] || '';
+      const slot = slotName ? findIuSlotRowByCategory(slotName) : null;
+      const resolvedByUpgrade = Boolean(slotName && isSlotUpgradedWithStock(slot, upgradedInStockCats, slotName));
+      return {
+        category,
+        name,
+        stock,
+        level,
+        source,
+        resolvedByUpgrade
+      };
+    });
+    const outOfStockItems = stockAlerts.filter(a => a.stock === 0 && !a.resolvedByUpgrade);
+    const outOfStockCount = outOfStockItems.length;
+    const lowStockCount = stockAlerts.filter(a => a.stock === 1 && !a.resolvedByUpgrade).length;
     if (outOfStockCount > 0) warnings.push(`สินค้าหมด ${outOfStockCount} รายการ`);
     if (lowStockCount > 0) warnings.push(`สต็อกใกล้หมด ${lowStockCount} รายการ`);
 
-    // รวมคำเตือนด้านสินค้า/ราคา/สินค้าหมดเข้าหน้าต่างแจ้งเตือนกลางจอ (ไม่เด้งเฉพาะสต็อกใกล้หมด 1 ชิ้น และไม่ซ้ำกับ รหัส ปณ.)
+    // แสดงรายการสินค้าหมดแต่ละตัวพร้อมชื่อสินค้า (ไม่แสดงแค่ "สินค้าหมด 2 รายการ")
+    for (const item of outOfStockItems) {
+      const catLabel = normalizeThai(item.category || 'สินค้าหมด').trim();
+      const prodLabel = normalizeThai(item.name || '').trim();
+      const slotEl = item.category ? (findIuSlotRowByCategory(item.category)?.inputEl || null) : null;
+      issues.push({
+        group: 'สต็อกหมด',
+        field: catLabel,
+        reason: prodLabel ? `${prodLabel} (สต็อก 0)` : 'สินค้าหมด (สต็อก 0)',
+        inputEl: slotEl
+      });
+    }
+
+    // รวมคำเตือนด้านสินค้า/ราคาเข้าหน้าต่างแจ้งเตือนกลางจอ (ไม่เด้งเฉพาะสต็อกใกล้หมด 1 ชิ้น และไม่ซ้ำกับ รหัส ปณ. หรือรายการที่เพิ่มแล้ว)
+    const existingIssueReasons = new Set(issues.map(it => normalizeThai(it?.reason || '').trim()).filter(Boolean));
     for (const w of warnings) {
       const wn = normalizeThai(w || '').trim();
-      if (!wn) continue;
-      if (wn.startsWith('รหัสไปรษณีย์') || wn.startsWith('ไม่พบรหัสไปรษณีย์') || wn.startsWith('สต็อกใกล้หมด')) continue;
+      if (!wn || existingIssueReasons.has(wn)) continue;
+      if (
+        wn.startsWith('รหัสไปรษณีย์') ||
+        wn.startsWith('ไม่พบรหัสไปรษณีย์') ||
+        wn.startsWith('สต็อกใกล้หมด') ||
+        (outOfStockCount > 0 && /^สินค้าหมด\s+\d+\s+รายการ$/.test(wn))
+      ) {
+        continue;
+      }
+      existingIssueReasons.add(wn);
       const isPriceWarn = wn.includes('ราคา') || wn.includes('ยอด');
-      const targetEl = isPriceWarn ? findInputSmart('ราคารวมทั้งหมด', '', 0) : null;
+      const upgMatch = wn.match(/^(อัพเกรด\s+[A-Z\s]+?)\s*:\s*(.+)$/);
+      const addMatch = wn.match(/^สินค้าเพิ่ม\s*:\s*(.+)$/);
+      let fieldLabel = isPriceWarn ? 'ยอดรวม / ราคา' : 'รายการสินค้า';
+      let reasonText = wn;
+      let targetEl = isPriceWarn ? findInputSmart('ราคารวมทั้งหมด', '', 0) : null;
+      if (upgMatch) {
+        fieldLabel = upgMatch[1].trim();
+        reasonText = upgMatch[2].trim();
+        const catName = fieldLabel.replace(/^อัพเกรด\s+/, '').trim();
+        targetEl = findIuSlotRowByCategory(catName)?.inputEl || null;
+      } else if (addMatch) {
+        fieldLabel = 'สินค้าเพิ่มเติม';
+        reasonText = addMatch[1].trim();
+      }
       issues.push({
         group: 'สินค้า / ราคา',
-        field: isPriceWarn ? 'ยอดรวม / ราคา' : (wn.startsWith('สินค้าหมด') ? 'สต็อกสินค้าหมด' : 'รายการสินค้า'),
-        reason: wn,
+        field: fieldLabel,
+        reason: reasonText,
         inputEl: targetEl
       });
     }
@@ -2420,6 +2606,284 @@
         warnings.push(
           normalizeThai(`ยอดสินค้าฟอร์ม (${formatNumberWithCommas(formSubtotal)}) ≠ แชท (${order.totalAmount})`)
         );
+      }
+    }
+  }
+
+  // ==================== ตรวจทานความครบถ้วนหลังวางเสร็จ (สินค้าเกิน / ขาด / ซ้ำ / ยอดไม่ตรง) ====================
+  function normalizeAuditProductKey(text) {
+    return normalizeThai(text || '')
+      .replace(/[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D]+/gu, ' ')
+      .replace(/\s*\(\s*(?:สต็อก|สต๊อก|คงเหลือ|เหลือ|stock)[^)]*\)/gi, '')
+      .toLowerCase()
+      .replace(/×/g, 'x')
+      .replace(/\s*\/\s*/g, '/')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function readAdditionalProductRowsSnapshot() {
+    const rows = findAdditionalProductRows();
+    return rows.map((row, idx) => {
+      const inputEl = row.inputEl;
+      const name = normalizeThai(inputEl?.value || '').trim();
+      const pr = inputEl?.getBoundingClientRect ? inputEl.getBoundingClientRect() : { top: 0, right: 0 };
+      const rowInputs = getAllVisibleInputs()
+        .filter(inp => {
+          if (inp === inputEl) return false;
+          const ir = inp.getBoundingClientRect();
+          return Math.abs(ir.top - pr.top) < 35 && ir.left > pr.right - 10;
+        })
+        .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+
+      const priceInput = rowInputs[0] || null;
+      const price = priceInput ? parseNumericAmount(priceInput.value || 0) : 0;
+      const qtyEl = inputEl ? findRowQuantityElement(inputEl, { hasTrashButton: true, hasPriceInput: true }) : null;
+      const parsedQty = readQuantityValue(qtyEl);
+      const qty = (parsedQty !== null && parsedQty >= 1) ? parsedQty : 1;
+
+      return {
+        index: idx + 1,
+        rowEl: row.rowEl,
+        inputEl,
+        priceInput,
+        name,
+        normKey: normalizeAuditProductKey(name),
+        isShirt: isShirtStockItem(name),
+        price,
+        qty
+      };
+    });
+  }
+
+  function auditFilledOrderOnForm(order, warnings, issues) {
+    if (!order || !Array.isArray(warnings)) return;
+    const issueList = Array.isArray(issues) ? issues : [];
+    const seenWarnKeys = new Set(warnings.map(w => normalizeThai(w || '').trim()));
+
+    const pushAuditAlert = (field, message, inputEl = null) => {
+      const cleanMsg = normalizeThai(message || '').trim();
+      if (!cleanMsg || seenWarnKeys.has(cleanMsg)) return;
+      seenWarnKeys.add(cleanMsg);
+      if (inputEl) highlightErrorInput(inputEl);
+      warnings.push(cleanMsg);
+      issueList.push({
+        group: 'ตรวจสอบรายการ / ยอด',
+        field: normalizeThai(field || 'รายการสินค้า'),
+        reason: cleanMsg,
+        inputEl
+      });
+    };
+
+    const snapshot = readAdditionalProductRowsSnapshot();
+    const shortLabel = (s) => {
+      const t = normalizeThai(s || '').trim();
+      return t.length > 34 ? t.slice(0, 33).trim() + '…' : t;
+    };
+
+    // 1) ตรวจแถวสินค้าเพิ่มเติมที่ยังว่างอยู่
+    for (const row of snapshot) {
+      if (!row.name) {
+        pushAuditAlert(
+          `สินค้าเพิ่มเติม ${row.index}`,
+          `สินค้าเพิ่มเติม ${row.index} ว่าง (ยังไม่ได้เลือกสินค้า)`,
+          row.inputEl
+        );
+      }
+    }
+
+    // 2) ตรวจสินค้าเพิ่มเติมซ้ำแถว (ป้องกันเคสกรอกสินค้าตัวเดียวกันซ้ำ 2 แถว เช่น x2 กลายเป็น x4)
+    const actualNonShirtRows = snapshot.filter(r => r.name && !r.isShirt);
+    const groupedByKey = new Map();
+    for (const row of actualNonShirtRows) {
+      if (!row.normKey) continue;
+      if (!groupedByKey.has(row.normKey)) groupedByKey.set(row.normKey, []);
+      groupedByKey.get(row.normKey).push(row);
+    }
+
+    const duplicatedKeys = new Set();
+    for (const [key, group] of groupedByKey.entries()) {
+      if (group.length >= 2) {
+        duplicatedKeys.add(key);
+        const totalDupQty = group.reduce((sum, r) => sum + r.qty, 0);
+        for (const dupRow of group) {
+          if (dupRow.inputEl) highlightErrorInput(dupRow.inputEl);
+        }
+        pushAuditAlert(
+          'สินค้าเพิ่มเติมซ้ำ',
+          `สินค้าซ้ำ: ${shortLabel(group[0].name)} (ซ้ำ ${group.length} แถว รวม ${totalDupQty} ชิ้น)`,
+          group[0].inputEl
+        );
+      }
+    }
+
+    // 3) ตรวจจำนวนแถวและจำนวนชิ้นรวมของสินค้าเพิ่มเติม (สินค้าเกิน / สินค้าขาด / สินค้าไม่ครบ)
+    const rawExpectedExtras = order.isSeparateItem
+      ? ((Array.isArray(order.separateItems) && order.separateItems.length > 0)
+          ? order.separateItems
+          : (order.productName ? [{ productName: order.productName, quantity: 1, unitPrice: 0 }] : []))
+      : (Array.isArray(order.addonItems) ? order.addonItems : []);
+
+    const expectedNonShirtRows = rawExpectedExtras.filter(
+      item => item && normalizeThai(item.productName || '').trim() && !isShirtStockItem(item.productName)
+    );
+
+    const optionalFallbackUpgrades = (!order.isDiyBuild && !order.isSeparateItem && Array.isArray(order.upgrades))
+      ? order.upgrades.filter(u => {
+          const sec = normalizeThai(u?.sectionName || '').toUpperCase().trim();
+          const nm = normalizeThai(u?.productName || '');
+          return sec === 'MONITOR' || sec === 'COOLING SYSTEM' || /\b(?:MONITOR|AIR\s*COOLER|LIQUID\s*COOLER)\b|จอมอนิเตอร์|ซิงค์ลม|ชุดน้ำ/i.test(nm);
+        })
+      : [];
+    const maxOptionalFallbackRows = optionalFallbackUpgrades.length;
+    const maxOptionalFallbackQty = optionalFallbackUpgrades.reduce((s, u) => s + (parseInt(u.quantity, 10) || 1), 0);
+
+    if (expectedNonShirtRows.length > 0 || actualNonShirtRows.length > 0) {
+      const expectedRowCount = expectedNonShirtRows.length;
+      const actualRowCount = actualNonShirtRows.length;
+      const expectedTotalQty = expectedNonShirtRows.reduce((s, x) => s + (parseInt(x.quantity, 10) || 1), 0);
+      const actualTotalQty = actualNonShirtRows.reduce((s, x) => s + (x.qty || 1), 0);
+
+      if (actualRowCount < expectedRowCount) {
+        pushAuditAlert(
+          'สินค้าเพิ่มเติมไม่ครบ',
+          `สินค้าเพิ่มเติมไม่ครบ: ฟอร์มมี ${actualRowCount} รายการ (ควรมี ${expectedRowCount} รายการ)`,
+          actualNonShirtRows[0]?.inputEl || null
+        );
+      } else if (actualRowCount > expectedRowCount + maxOptionalFallbackRows && duplicatedKeys.size === 0) {
+        pushAuditAlert(
+          'สินค้าเพิ่มเติมเกิน',
+          `สินค้าเพิ่มเติมเกิน: ฟอร์มมี ${actualRowCount} รายการ (ควรมี ${expectedRowCount} รายการ)`,
+          actualNonShirtRows[actualRowCount - 1]?.inputEl || null
+        );
+      }
+
+      if (actualTotalQty > expectedTotalQty + maxOptionalFallbackQty) {
+        pushAuditAlert(
+          'จำนวนสินค้าเกิน',
+          `จำนวนสินค้าเพิ่มเติมเกิน: ฟอร์มรวม ${actualTotalQty} ชิ้น (ควรมี ${expectedTotalQty} ชิ้น)`,
+          actualNonShirtRows[0]?.inputEl || null
+        );
+      } else if (actualTotalQty < expectedTotalQty) {
+        pushAuditAlert(
+          'จำนวนสินค้าขาด',
+          `จำนวนสินค้าเพิ่มเติมขาด: ฟอร์มรวม ${actualTotalQty} ชิ้น (ควรมี ${expectedTotalQty} ชิ้น)`,
+          actualNonShirtRows[0]?.inputEl || null
+        );
+      }
+
+      // ตรวจจำนวนชิ้นรายตัว (เช่น ออเดอร์สั่ง x2 แต่บนฟอร์มเป็น x1 หรือ x4)
+      for (const exp of expectedNonShirtRows) {
+        const expKey = normalizeAuditProductKey(exp.productName);
+        const expQty = parseInt(exp.quantity, 10) || 1;
+        if (!expKey || duplicatedKeys.has(expKey)) continue;
+        const matched = actualNonShirtRows.filter(r => r.normKey === expKey || (r.normKey && expKey.includes(r.normKey)) || (r.normKey && r.normKey.includes(expKey)));
+        if (matched.length > 0) {
+          const matchedQty = matched.reduce((s, r) => s + r.qty, 0);
+          if (matchedQty !== expQty) {
+            pushAuditAlert(
+              'จำนวนสินค้าไม่ตรง',
+              `จำนวนไม่ตรง: ${shortLabel(exp.productName)} ฟอร์ม ${matchedQty} ชิ้น (ควรเป็น ${expQty} ชิ้น)`,
+              matched[0].inputEl
+            );
+          }
+        }
+      }
+      // ตรวจเทียบรายการ "อุปกรณ์เสริม (ซื้อเพิ่ม)" ที่เขียนไว้ในแชท Zaapi ว่าครบทุกตัวบนหน้าฟอร์ม iU หรือไม่
+      const zaapiRawAddons = Array.isArray(order.zaapiRawAddonItems) ? order.zaapiRawAddonItems : [];
+      for (const zItem of zaapiRawAddons) {
+        if (!zItem || !zItem.fromAddonSection || isShirtStockItem(zItem.productName)) continue;
+        const zKey = normalizeAuditProductKey(zItem.productName);
+        if (!zKey) continue;
+        const foundOnForm = actualNonShirtRows.some(
+          r => r.normKey && (r.normKey === zKey || zKey.includes(r.normKey) || r.normKey.includes(zKey))
+        );
+        if (!foundOnForm) {
+          const priceNote = Number(zItem.unitPrice) > 0 ? ` (฿${formatNumberWithCommas(zItem.unitPrice)})` : '';
+          pushAuditAlert(
+            'สินค้าจากแชทหายไป',
+            `ไม่พบในฟอร์ม: ${shortLabel(zItem.productName)}${priceNote}`,
+            actualNonShirtRows[0]?.inputEl || null
+          );
+        }
+      }
+    }
+
+    // 4) ตรวจยอดคำนวณสินค้าบนฟอร์ม vs ยอดรวมสุทธิในแชท (ครอบคลุม Comset + อัพเกรด + สินค้าแยกชิ้น + ช่องราคารวมทั้งหมด)
+    const expectedTotal = parseNumericAmount(order.totalAmount);
+    if (expectedTotal > 0) {
+      const totalInp = findInputSmart('ราคารวมทั้งหมด', '', 0);
+      if (totalInp) {
+        const formTotalVal = parseNumericAmount(totalInp.value || 0);
+        if (formTotalVal > 0 && Math.abs(formTotalVal - expectedTotal) > 1) {
+          pushAuditAlert(
+            'ราคารวมทั้งหมด',
+            `ช่องราคารวมทั้งหมด (${formatNumberWithCommas(formTotalVal)}) ≠ ยอดแชท (${order.totalAmount})`,
+            totalInp
+          );
+        }
+      }
+
+      const addonsSum = actualNonShirtRows.reduce((sum, r) => sum + ((r.price || 0) * (r.qty || 1)), 0);
+      const formShipping = readDisplayedAmountByLabel('ค่าส่ง') || 0;
+      const chatShipping = parseNumericAmount(order.shippingFee || 0);
+
+      if (order.isSeparateItem && addonsSum > 0) {
+        const diffBase = Math.abs((addonsSum + formShipping) - expectedTotal);
+        const diffWithChatShip = chatShipping > 0 ? Math.abs((addonsSum + chatShipping) - expectedTotal) : Infinity;
+        if (diffBase > 10 && diffWithChatShip > 10) {
+          const delta = (addonsSum + formShipping) - expectedTotal;
+          const sign = delta > 0 ? '+' : '';
+          pushAuditAlert(
+            'ยอดสินค้าไม่ตรง',
+            `ยอดสินค้าบนฟอร์ม (${formatNumberWithCommas(addonsSum + formShipping)}) ≠ ยอดแชท (${order.totalAmount}) [ต่าง ${sign}${formatNumberWithCommas(delta)}]`,
+            totalInp
+          );
+        }
+      } else if (!order.isDiyBuild && !order.isSeparateItem) {
+        const comsetBasePrice = readDisplayedAmountByLabel('ราคาคอมเซ็ตปกติ');
+        if (comsetBasePrice !== null && comsetBasePrice > 0) {
+          const upgradeDeltaSum = Array.isArray(order.upgrades)
+            ? order.upgrades.reduce((s, u) => s + (Number(u?.priceDelta) || 0), 0)
+            : 0;
+          const fullCalcTotal = comsetBasePrice + upgradeDeltaSum + addonsSum + formShipping;
+          const diffDirect = Math.abs(fullCalcTotal - expectedTotal);
+          const diffWithChatShip = chatShipping > 0 ? Math.abs((fullCalcTotal + chatShipping) - expectedTotal) : Infinity;
+          if (diffDirect > 100 && diffWithChatShip > 100) {
+            const delta = fullCalcTotal - expectedTotal;
+            if (delta > 0) {
+              pushAuditAlert(
+                'ยอดสินค้าเกินยอดแชท',
+                `ยอดคำนวณฟอร์ม (${formatNumberWithCommas(fullCalcTotal)}) สูงกว่ายอดแชท (${order.totalAmount}) [เกิน +${formatNumberWithCommas(delta)} บาท]`,
+                totalInp
+              );
+            } else {
+              pushAuditAlert(
+                'ยอดสินค้าขาดจากแชท',
+                `ยอดคำนวณฟอร์ม (${formatNumberWithCommas(fullCalcTotal)}) ต่ำกว่ายอดแชท (${order.totalAmount}) [ขาด -${formatNumberWithCommas(Math.abs(delta))} บาท]`,
+                totalInp
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // 5) ตรวจช่องอะไหล่หลักในโหมด DIY ว่ากรอกครบหรือไม่
+    if (order.isDiyBuild && Array.isArray(order.diyComponents) && order.diyComponents.length > 0) {
+      const checkedCats = new Set();
+      for (const comp of order.diyComponents) {
+        const cat = normalizeThai(comp?.sectionName || '').toUpperCase().trim();
+        if (!cat || cat === 'ACCESSORY' || checkedCats.has(cat)) continue;
+        checkedCats.add(cat);
+        const slot = findIuSlotRowByCategory(cat);
+        if (slot?.inputEl && !normalizeThai(slot.inputEl.value || '').trim()) {
+          pushAuditAlert(
+            `ช่อง ${cat}`,
+            `สินค้าหลักไม่ครบ: ช่อง ${cat} ยังว่างอยู่`,
+            slot.inputEl
+          );
+        }
       }
     }
   }
@@ -2803,6 +3267,7 @@
     isOrderListPage,
     waitForOrderFormReady,
     checkOrderPriceConsistency,
+    auditFilledOrderOnForm,
     buildProductSearchFallbacks,
     extractColorVariants,
     isColorVariantCompatible,

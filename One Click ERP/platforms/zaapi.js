@@ -236,6 +236,15 @@
     );
   }
 
+  const DECORATIVE_EMOJI_REGEX = /[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D]+/gu;
+
+  function stripProductEmojis(text) {
+    return String(text || '')
+      .replace(DECORATIVE_EMOJI_REGEX, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+
   function stripZaapiUiMeta(text) {
     return normalizeThai(text || '')
       .replace(/(?:\s|^)\d{1,2}:\d{2}(?:\s*(?:AM|PM|น\.?))?\s*ความคิดเห็นภายใน\s*$/gi, '')
@@ -758,7 +767,7 @@
         unitPrice = Math.round(lineTotalPrice / quantity);
       }
 
-      const cleanProd = stripZaapiUiMeta(
+      const cleanProd = stripProductEmojis(stripZaapiUiMeta(
         text
           .replace(/\s*\[\s*[xX]?\s*\d+\s*ชิ้น\s*\]/g, '')
           .replace(/\s*\(\s*[xX]?\s*\d+\s*ชิ้น\s*\)/g, '')
@@ -769,7 +778,7 @@
           .replace(/\s+(?:ของแถม|แถมฟรี)$/i, '')
           .replace(/\s{2,}/g, ' ')
           .trim()
-      );
+      ));
 
       if (!cleanProd) continue;
       if (/^(?:ค่าส่ง|ค่าจัดส่ง|ค่าขนส่ง|ค่าบริการจัดส่ง|shipping(?:\s*fee)?)(?:\s|$|:)/i.test(cleanProd)) {
@@ -881,13 +890,13 @@
         if (upm) {
           explicitUnitPrice = parseFloat(upm[1].replace(/,/g, '')) || 0;
         }
-        const cleanedName = normName
+        const cleanedName = stripProductEmojis(normName
           .replace(/\s*\[\s*[xX]?\s*\d+\s*ชิ้น\s*\]/g, '')
           .replace(/\s*\(\s*[xX]?\s*\d+\s*ชิ้น\s*\)/g, '')
           .replace(/\s*\(\s*[฿B]?\s*[\d,]+(?:\.\d+)?\s*\/\s*ชิ้น\s*\)/g, '')
           .replace(/\s*[xX]\d+\s*ชิ้น/g, '')
           .replace(/\s{2,}/g, ' ')
-          .trim();
+          .trim());
         return { productName: cleanedName, quantity: qty, explicitUnitPrice };
       };
 
@@ -1178,9 +1187,10 @@
 
     if (!isDiyBuild && !isSeparateItem) {
       const normalizeAddonKey = (name) =>
-        normalizeThai(name || '')
+        stripProductEmojis(normalizeThai(name || ''))
           .toLowerCase()
           .replace(/×/g, 'x')
+          .replace(/\s*\/\s*/g, '/')
           .replace(/\s+/g, ' ')
           .trim();
 
@@ -1197,7 +1207,8 @@
           sectionName: comp.sectionName,
           productName: comp.productName,
           quantity: comp.quantity || 1,
-          unitPrice: comp.unitPrice || 0
+          unitPrice: comp.unitPrice || 0,
+          fromAddonSection: true
         });
       }
     }

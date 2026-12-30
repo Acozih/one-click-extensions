@@ -259,19 +259,34 @@
       admetaStockAlerts: Array.isArray(res.stockAlerts) ? res.stockAlerts : []
     };
 
-    const normAddonKey = (name) => String(name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const normAddonKey = (name) => String(name || '')
+      .replace(/[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D]+/gu, ' ')
+      .toLowerCase()
+      .replace(/×/g, 'x')
+      .replace(/\s*\/\s*/g, '/')
+      .replace(/\s+/g, ' ')
+      .trim();
     const mergeUniqueAddons = (primaryList, secondaryList, existingPool = []) => {
       const result = [];
-      const seen = new Set(existingPool.map(x => normAddonKey(x?.productName || x?.name)).filter(Boolean));
-      for (const item of [...primaryList, ...secondaryList]) {
+      const seenAddons = new Set();
+      const existingKeys = new Set(existingPool.map(x => normAddonKey(x?.productName || x?.name)).filter(Boolean));
+      for (const item of primaryList) {
         const key = normAddonKey(item?.productName);
-        if (!key || seen.has(key)) continue;
-        seen.add(key);
+        if (!key || seenAddons.has(key)) continue;
+        seenAddons.add(key);
+        result.push(item);
+      }
+      for (const item of secondaryList) {
+        const key = normAddonKey(item?.productName);
+        if (!key || seenAddons.has(key)) continue;
+        if (!item?.fromAddonSection && existingKeys.has(key)) continue;
+        seenAddons.add(key);
         result.push(item);
       }
       return result;
     };
     const existingZaapiAddons = Array.isArray(orderData.addonItems) ? orderData.addonItems : [];
+    nextOrder.zaapiRawAddonItems = existingZaapiAddons.map(item => ({ ...item }));
 
     if (specMode === 'diy') {
       const mainDiyItems = rawItems
