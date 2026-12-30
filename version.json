@@ -1,8 +1,8 @@
 {
   "updatedAt": "2026-12-30",
-  "summary": "One Click ERP v3.24.0 (แก้สินค้าซ้ำ/หาย + ตรวจทานออเดอร์ & ยอดอัตโนมัติ + หน้าต่างเตือน L3 + แถบเขียว G1) & One Click iTec v1.7.6 (แก้บัค Bridge & iCheck ครบ 18 จุด)",
+  "summary": "One Click ERP v3.24.2 (หน้าต่างเตือน F1 Floating Stack + ตัดแจ้งเตือนซ้ำ + แถบเขียวเฉพาะอัพเกรดมีสต็อก + ตรวจทานออเดอร์ & ยอดอัตโนมัติ) & One Click iTec v1.7.6",
   "versions": {
-    "One Click ERP": "3.24.0",
+    "One Click ERP": "3.24.2",
     "One Click Zaapi": "2.1.10",
     "One Click ALL": "3.3.7",
     "One Click Seller": "1.7.6",

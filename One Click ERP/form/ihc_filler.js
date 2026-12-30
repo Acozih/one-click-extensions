@@ -241,14 +241,9 @@
   }
 
   function isSlotUpgradedWithStock(slot, upgradedInStockCats, slotName) {
-    if (upgradedInStockCats && slotName && upgradedInStockCats.has(slotName)) return true;
-    if (!slot?.rowEl) return false;
-    const upgInp = findUpgradeInputInSlot(slot.rowEl, slot.inputEl);
-    if (!upgInp) return false;
-    const val = normalizeThai(upgInp.value || '').trim();
-    if (!val) return false;
-    const st = parseStockFromOptionTexts(val);
-    return st !== 0;
+    // ต้องยืนยันจาก selectBestStockAutocompleteOption ว่าเลือกสินค้าที่มีสต็อก > 0 สำเร็จจริงเท่านั้น
+    // ห้ามดูแค่ว่า input มีข้อความค้างอยู่ เพราะตอนค้นหาไม่เจอสต็อก (สต็อก 0) ข้อความค้นหายังค้างอยู่ในช่อง
+    return Boolean(upgradedInStockCats instanceof Set && slotName && upgradedInStockCats.has(slotName));
   }
 
   function applyIuStockRowHighlights(stockAlerts) {
@@ -352,19 +347,38 @@
         labelEl.insertAdjacentElement('afterend', badge);
       }
 
-      // ถ้าพนักงานกดอัพเกรดช่องที่แดงด้วยมือในภายหลัง ให้เปลี่ยนเป็น G1 เขียวอัตโนมัติ
+      // ถ้าพนักงานกดเลือกสินค้าอัพเกรดที่มีสต็อก > 0 จาก dropdown ด้วยมือในภายหลัง ให้เปลี่ยนเป็น G1 เขียวอัตโนมัติ
       if (isOut && !rowEl.dataset.erpUpgradeWatchBound) {
         rowEl.dataset.erpUpgradeWatchBound = '1';
-        const checkManualUpgrade = () => {
-          const upgInp = findUpgradeInputInSlot(rowEl, inputEl);
-          if (!upgInp) return;
-          const val = normalizeThai(upgInp.value || '').trim();
-          if (val && parseStockFromOptionTexts(val) !== 0) {
-            styleRowGreenG1(rowEl, labelEl, inputEl, upgInp);
+        let lastFocusedUpgInp = null;
+        rowEl.addEventListener('focusin', (e) => {
+          const target = e.target;
+          if (target && target !== inputEl && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
+            lastFocusedUpgInp = target;
+          }
+        });
+        const onDocClick = (e) => {
+          if (!rowEl.isConnected || rowEl.getAttribute('data-erp-stock-highlight') !== '0') {
+            document.removeEventListener('mousedown', onDocClick, true);
+            return;
+          }
+          if (!lastFocusedUpgInp || !rowEl.contains(lastFocusedUpgInp)) return;
+          const optEl = e.target?.closest?.('[role="option"], li, [class*="option"], [class*="item"]');
+          if (!optEl || rowEl.contains(optEl) || isOwnHelperEl(optEl)) return;
+          const optText = normalizeThai(optEl.innerText || optEl.textContent || '').trim();
+          if (!optText || optText.length > 260) return;
+          const stockMatch = optText.match(/[-–—]\s*(\d+)\s*$/);
+          const parsedOptStock = stockMatch ? parseInt(stockMatch[1], 10) : parseStockFromOptionTexts(optText);
+          if (parsedOptStock !== null && parsedOptStock > 0) {
+            setTimeout(() => {
+              const liveVal = normalizeThai(lastFocusedUpgInp?.value || '').trim();
+              if (liveVal) {
+                styleRowGreenG1(rowEl, labelEl, inputEl, lastFocusedUpgInp);
+              }
+            }, 180);
           }
         };
-        rowEl.addEventListener('change', () => setTimeout(checkManualUpgrade, 150));
-        rowEl.addEventListener('input', () => setTimeout(checkManualUpgrade, 250));
+        document.addEventListener('mousedown', onDocClick, true);
       }
     };
 
@@ -522,41 +536,116 @@
       background: rgba(15, 23, 42, 0.24); backdrop-filter: blur(2px);
       display: flex; align-items: center; justify-content: center; padding: 16px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      animation: erpF1BackdropIn 0.2s ease-out both;
     `;
 
-    // L3 Cool Porcelain Mist: #f3f5f9 outer shell + crisp elevated #ffffff row cards
-    const rowsHtml = issues.map((item, idx) => {
+    // F1 Floating Notification Stack (+20% larger) + macOS staggered spring entrance & hover lift
+    const animStyle = `
+      <style>
+        @keyframes erpF1BackdropIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes erpF1CardIn {
+          from { opacity: 0; transform: translateY(14px) scale(0.975); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        #erp-iu-error-modal .erp-f1-card {
+          background: rgba(255, 255, 255, 0.97);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          border-radius: 15px;
+          padding: 12px 16px;
+          border: 1px solid rgba(255, 255, 255, 0.94);
+          box-shadow: 0 10px 28px rgba(15, 23, 42, 0.15);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+          animation: erpF1CardIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        #erp-iu-error-modal .erp-f1-card.is-jumpable { cursor: pointer; }
+        #erp-iu-error-modal .erp-f1-card.is-jumpable:hover {
+          transform: translateY(-2.5px);
+          background: #ffffff;
+          border-color: rgba(15, 23, 42, 0.12);
+          box-shadow: 0 16px 36px rgba(15, 23, 42, 0.22);
+        }
+        #erp-iu-error-modal .erp-f1-card.is-jumpable:active {
+          transform: translateY(-0.5px) scale(0.995);
+        }
+        #erp-iu-error-modal .erp-f1-arrow {
+          border: none;
+          background: transparent;
+          color: #94a3b8;
+          font-size: 16px;
+          font-weight: 700;
+          padding: 0 3px;
+          cursor: pointer;
+          flex-shrink: 0;
+          line-height: 1;
+          transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease;
+        }
+        #erp-iu-error-modal .erp-f1-card.is-jumpable:hover .erp-f1-arrow {
+          transform: translateX(3px);
+          color: #0f172a;
+        }
+        #erp-iu-error-modal .erp-f1-ok {
+          padding: 9px 26px;
+          border-radius: 99px;
+          border: none;
+          background: #0f172a;
+          color: #ffffff;
+          font-size: 14px;
+          font-weight: 600;
+          cursor: pointer;
+          box-shadow: 0 8px 20px rgba(15, 23, 42, 0.24);
+          transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, background 0.16s ease;
+          animation: erpF1CardIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        #erp-iu-error-modal .erp-f1-ok:hover {
+          transform: translateY(-1.5px);
+          background: #1e293b;
+          box-shadow: 0 12px 26px rgba(15, 23, 42, 0.32);
+        }
+        #erp-iu-error-modal .erp-f1-ok:active {
+          transform: translateY(0) scale(0.98);
+        }
+      </style>
+    `;
+
+    const cardsHtml = issues.map((item, idx) => {
       const meta = classifyIssue(item);
       const hasTarget = Boolean(item.inputEl);
       const tagStyle = meta.kind === 'red'
         ? 'color:#dc2626;background:#fee2e2;'
         : 'color:#c2410c;background:#ffedd5;';
       const fullTooltip = `${meta.tag}${meta.title ? ' ' + meta.title : ''}${meta.detail ? ' — ' + meta.detail : ''}`;
+      const delayMs = Math.min(idx * 55, 440);
       return `
-        <div ${hasTarget ? `data-jump-row="${idx}"` : ''} title="${esc(fullTooltip)}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:9px;background:#ffffff;border:1px solid #e5e9f0;box-shadow:0 1px 2px rgba(15,23,42,0.04);${hasTarget ? 'cursor:pointer;' : ''}">
+        <div class="erp-f1-card${hasTarget ? ' is-jumpable' : ''}" ${hasTarget ? `data-jump-row="${idx}"` : ''} title="${esc(fullTooltip)}" style="animation-delay:${delayMs}ms;">
           <div style="flex:1;min-width:0;">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span style="display:inline-flex;align-items:center;font-size:10px;font-weight:700;padding:2px 6px;border-radius:5px;white-space:nowrap;${tagStyle}">${esc(meta.tag)}</span>
-              ${meta.title ? `<span style="font-size:12px;font-weight:600;color:#111827;">${esc(meta.title)}</span>` : ''}
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+              <span style="display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:6px;white-space:nowrap;${tagStyle}">${esc(meta.tag)}</span>
+              ${meta.title ? `<span style="font-size:14px;font-weight:600;color:#111827;">${esc(meta.title)}</span>` : ''}
             </div>
-            ${meta.detail ? `<div style="font-size:11.5px;color:#6b7280;margin-top:2px;line-height:1.35;word-break:break-word;">${esc(meta.detail)}</div>` : ''}
+            ${meta.detail ? `<div style="font-size:13.5px;color:#64748b;margin-top:4px;line-height:1.4;word-break:break-word;">${esc(meta.detail)}</div>` : ''}
           </div>
-          ${hasTarget ? `<button type="button" data-jump-idx="${idx}" title="ไปที่ช่องนี้" style="border:none;background:transparent;color:#9ca3af;font-size:13px;font-weight:700;padding:0 2px;cursor:pointer;flex-shrink:0;line-height:1;">→</button>` : ''}
+          ${hasTarget ? `<button type="button" class="erp-f1-arrow" data-jump-idx="${idx}" title="ไปที่ช่องนี้">→</button>` : ''}
         </div>
       `;
     }).join('');
 
+    const btnDelayMs = Math.min(issues.length * 55 + 30, 500);
     overlay.innerHTML = `
-      <div style="width:100%;max-width:520px;max-height:82vh;display:flex;flex-direction:column;background:#f3f5f9;border-radius:14px;border:1px solid #dde3ec;box-shadow:0 18px 42px rgba(15,23,42,0.16);padding:14px 16px;overflow:hidden;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
-          <div style="font-size:13.5px;font-weight:700;color:#111827;">เช็กก่อนบันทึก · ${issues.length} จุด</div>
-          <button type="button" id="erp-err-modal-x" style="border:none;background:transparent;color:#9ca3af;font-size:17px;line-height:1;cursor:pointer;padding:0 3px;">×</button>
+      ${animStyle}
+      <div style="width:100%;max-width:552px;max-height:86vh;display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;flex-direction:column;gap:10px;overflow-y:auto;padding:6px 4px;">
+          ${cardsHtml}
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px;overflow-y:auto;flex:1;">
-          ${rowsHtml}
-        </div>
-        <div style="margin-top:12px;display:flex;justify-content:flex-end;">
-          <button type="button" id="erp-err-modal-ok" style="padding:6px 18px;border-radius:8px;border:none;background:#0f172a;color:#ffffff;font-size:12px;font-weight:600;cursor:pointer;">ตกลง</button>
+        <div style="display:flex;justify-content:center;margin-top:2px;">
+          <button type="button" id="erp-err-modal-ok" class="erp-f1-ok" style="animation-delay:${btnDelayMs}ms;">ตกลง · ปิดทั้งหมด (${issues.length})</button>
         </div>
       </div>
     `;
@@ -2456,19 +2545,27 @@
     if (lowStockCount > 0) warnings.push(`สต็อกใกล้หมด ${lowStockCount} รายการ`);
 
     // แสดงรายการสินค้าหมดแต่ละตัวพร้อมชื่อสินค้า (ไม่แสดงแค่ "สินค้าหมด 2 รายการ")
+    const outOfStockAdded = [];
     for (const item of outOfStockItems) {
       const catLabel = normalizeThai(item.category || 'สินค้าหมด').trim();
+      const canonicalSlot = shortSlotMap[catLabel.toUpperCase()] || catLabel.toUpperCase();
       const prodLabel = normalizeThai(item.name || '').trim();
-      const slotEl = item.category ? (findIuSlotRowByCategory(item.category)?.inputEl || null) : null;
-      issues.push({
+      const slotEl = canonicalSlot ? (findIuSlotRowByCategory(canonicalSlot)?.inputEl || null) : null;
+      const issueEntry = {
         group: 'สต็อกหมด',
         field: catLabel,
         reason: prodLabel ? `${prodLabel} (สต็อก 0)` : 'สินค้าหมด (สต็อก 0)',
         inputEl: slotEl
+      };
+      issues.push(issueEntry);
+      outOfStockAdded.push({
+        slot: canonicalSlot,
+        normName: normalizeAuditProductKey(prodLabel),
+        issueEntry
       });
     }
 
-    // รวมคำเตือนด้านสินค้า/ราคาเข้าหน้าต่างแจ้งเตือนกลางจอ (ไม่เด้งเฉพาะสต็อกใกล้หมด 1 ชิ้น และไม่ซ้ำกับ รหัส ปณ. หรือรายการที่เพิ่มแล้ว)
+    // รวมคำเตือนด้านสินค้า/ราคาเข้าหน้าต่างแจ้งเตือนกลางจอ (ตัดซ้ำกับรายการสต็อกหมดที่มีสินค้าตัวเดียวกันแล้ว)
     const existingIssueReasons = new Set(issues.map(it => normalizeThai(it?.reason || '').trim()).filter(Boolean));
     for (const w of warnings) {
       const wn = normalizeThai(w || '').trim();
@@ -2492,10 +2589,31 @@
         fieldLabel = upgMatch[1].trim();
         reasonText = upgMatch[2].trim();
         const catName = fieldLabel.replace(/^อัพเกรด\s+/, '').trim();
-        targetEl = findIuSlotRowByCategory(catName)?.inputEl || null;
+        const canonicalCat = shortSlotMap[catName.toUpperCase()] || catName.toUpperCase();
+        targetEl = findIuSlotRowByCategory(canonicalCat)?.inputEl || null;
+
+        // ถ้ารายการนี้ถูกเพิ่มไปแล้วใน outOfStockItems (หมวดเดียวกันหรือชื่อรุ่นเดียวกัน) ไม่ต้องเพิ่มซ้ำ
+        const cleanWarnProd = normalizeAuditProductKey(
+          reasonText.replace(/\s*\(ไม่พบสต็อก\s*>\s*0\)\s*$/, '').replace(/…$/, '')
+        );
+        const dupOut = outOfStockAdded.find(o =>
+          o.slot === canonicalCat ||
+          (cleanWarnProd.length >= 12 && o.normName && (o.normName.includes(cleanWarnProd) || cleanWarnProd.includes(o.normName)))
+        );
+        if (dupOut) {
+          if (!dupOut.issueEntry.inputEl && targetEl) dupOut.issueEntry.inputEl = targetEl;
+          continue;
+        }
       } else if (addMatch) {
         fieldLabel = 'สินค้าเพิ่มเติม';
         reasonText = addMatch[1].trim();
+        const cleanWarnProd = normalizeAuditProductKey(
+          reasonText.replace(/\s*\(ไม่พบสต็อก\s*>\s*0\)\s*$/, '').replace(/…$/, '')
+        );
+        const dupOut = outOfStockAdded.find(o =>
+          cleanWarnProd.length >= 12 && o.normName && (o.normName.includes(cleanWarnProd) || cleanWarnProd.includes(o.normName))
+        );
+        if (dupOut) continue;
       }
       issues.push({
         group: 'สินค้า / ราคา',
