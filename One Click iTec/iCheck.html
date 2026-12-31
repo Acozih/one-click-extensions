@@ -109,30 +109,45 @@ select option{background:var(--bg);color:var(--tx)}
 .seg button{border:0;background:none;color:var(--tx);padding:6px 10px;border-radius:8px;font:13px inherit;font-family:inherit;cursor:pointer}
 .seg button.on{background:var(--glass);box-shadow:0 1px 4px rgba(0,0,0,.2);font-weight:600}
 
-/* แดชบอร์ด (Apple Compact Hero Header) */
-.db-hero{display:flex;flex-direction:column;gap:12px;padding:4px 4px 16px;margin-bottom:14px;border-bottom:1px solid var(--ln)}
+/* แดชบอร์ด (LO2 Unified White Control Bar + SV7 Compact Save Chips) */
+.db-hero{display:flex;flex-direction:column;gap:12px;padding:4px 4px 10px;margin-bottom:10px;border-bottom:0}
 .db-hero-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dbh{padding:0}.dbh h1{margin:2px 0 0;line-height:1.15}.dbh p{margin:4px 0 0;color:var(--sub);font-size:13.5px}
 .dbh .brand{display:inline-block;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--red2);font-weight:800}
 .dbh .bill-meta-pill{display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:2px 10px;border-radius:99px;background:rgba(127,127,127,.10);color:var(--tx);font-size:12px;font-weight:600;vertical-align:middle}
-.dbt-seg{position:relative;display:inline-flex;padding:3px;border-radius:99px;background:var(--trk);gap:2px}
-.dbt-seg button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:5px 11px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer;transition:color .2s ease;outline:0}
-.dbt-seg button.on{color:#1d1d1f}
-:root[data-theme=dark] .dbt-seg button.on{color:#fff}
-@media(prefers-color-scheme:dark){:root[data-theme=auto] .dbt-seg button.on{color:#fff}}
-.pill-ind{position:absolute;top:3px;bottom:3px;left:0;border-radius:99px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.12);transition:transform .28s cubic-bezier(.3,1.25,.5,1),width .28s cubic-bezier(.3,1.25,.5,1);pointer-events:none;z-index:0}
-:root[data-theme=dark] .pill-ind{background:rgba(255,255,255,.16);box-shadow:0 2px 10px rgba(0,0,0,.28)}
-@media(prefers-color-scheme:dark){:root[data-theme=auto] .pill-ind{background:rgba(255,255,255,.16);box-shadow:0 2px 10px rgba(0,0,0,.28)}}
-.dbt-save-grp{display:inline-flex;align-items:center;gap:4px;padding:3px;border-radius:99px;background:var(--trk)}
-.dbt-save-grp button{border:0;background:none;color:var(--tx);padding:5px 10px;border-radius:99px;font:600 11.5px inherit;font-family:inherit;cursor:pointer;transition:.14s}
-.dbt-save-grp button:hover{background:var(--glass)}
-.db-subbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-.ftabs{position:relative;display:flex;gap:4px;background:var(--trk);padding:4px;border-radius:99px;margin-bottom:0;width:fit-content;max-width:100%;overflow-x:auto}
-.ftabs button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:6px 14px;border-radius:99px;font:600 12.5px inherit;font-family:inherit;cursor:pointer;white-space:nowrap;transition:color .2s ease;outline:0}
-.ftabs button.on{color:#1d1d1f}
-:root[data-theme=dark] .ftabs button.on{color:#fff}
-@media(prefers-color-scheme:dark){:root[data-theme=auto] .ftabs button.on{color:#fff}}
-.ftabs .pill-ind{top:4px;bottom:4px}
+.dbt-seg{position:relative;display:inline-flex;padding:3px;border-radius:99px;background:#f1f3f7;gap:2px}
+:root[data-theme=dark] .dbt-seg{background:rgba(255,255,255,.08)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .dbt-seg{background:rgba(255,255,255,.08)}}
+.dbt-seg button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:5px 12px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer;transition:color .2s ease;outline:0}
+.dbt-seg button.on{color:#ffffff}
+:root[data-theme=dark] .dbt-seg button.on{color:#111827}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .dbt-seg button.on{color:#111827}}
+.pill-ind{position:absolute;top:3px;bottom:3px;left:0;border-radius:99px;background:#1d1d1f;box-shadow:0 2px 6px rgba(0,0,0,.16);transition:transform .28s cubic-bezier(.3,1.25,.5,1),width .28s cubic-bezier(.3,1.25,.5,1);pointer-events:none;z-index:0}
+:root[data-theme=dark] .pill-ind{background:#ffffff;box-shadow:0 2px 8px rgba(0,0,0,.32)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .pill-ind{background:#ffffff;box-shadow:0 2px 8px rgba(0,0,0,.32)}}
+/* SV7: Compact Quality Chips (⬇ บันทึก [HD] [กลาง] [ต่ำ]) */
+.dbt-save-grp{display:inline-flex;align-items:center;gap:5px;padding:4px 6px 4px 12px;border-radius:99px;background:#ffffff;border:1px solid #e2e8f0;box-shadow:0 2px 6px rgba(15,23,42,.05)}
+:root[data-theme=dark] .dbt-save-grp{background:var(--glass);border-color:rgba(255,255,255,.12)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .dbt-save-grp{background:var(--glass);border-color:rgba(255,255,255,.12)}}
+.dbt-save-lbl{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;color:var(--sub);margin-right:2px;white-space:nowrap}
+.dbt-save-lbl svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.dbt-save-grp button{border:0;background:#f1f5f9;color:var(--tx);padding:4px 10px;border-radius:99px;font:800 11px inherit;font-family:inherit;cursor:pointer;transition:.14s;outline:0}
+.dbt-save-grp button.hd-chip{background:#1d1d1f;color:#ffffff}
+:root[data-theme=dark] .dbt-save-grp button{background:rgba(255,255,255,.10);color:#f8fafc}
+:root[data-theme=dark] .dbt-save-grp button.hd-chip{background:#ffffff;color:#111827}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .dbt-save-grp button{background:rgba(255,255,255,.10);color:#f8fafc}:root[data-theme=auto] .dbt-save-grp button.hd-chip{background:#ffffff;color:#111827}}
+.dbt-save-grp button:hover{background:linear-gradient(135deg,var(--red),var(--red2));color:#ffffff}
+/* LO2: Unified White Control Bar */
+.db-subbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px;background:#ffffff;border:1px solid rgba(15,23,42,.07);border-radius:16px;padding:8px 12px;box-shadow:0 2px 10px rgba(15,23,42,.045)}
+:root[data-theme=dark] .db-subbar{background:var(--glass);border-color:rgba(255,255,255,.10);box-shadow:0 6px 20px rgba(0,0,0,.35)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .db-subbar{background:var(--glass);border-color:rgba(255,255,255,.10);box-shadow:0 6px 20px rgba(0,0,0,.35)}}
+.tb-vdiv{width:1px;height:20px;background:var(--ln);display:inline-block;flex:none}
+.ftabs{position:relative;display:flex;gap:4px;background:#f1f3f7;padding:3px;border-radius:99px;margin-bottom:0;width:fit-content;max-width:100%;overflow-x:auto}
+:root[data-theme=dark] .ftabs{background:rgba(255,255,255,.08)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .ftabs{background:rgba(255,255,255,.08)}}
+.ftabs button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:5.5px 13px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer;white-space:nowrap;transition:color .2s ease;outline:0}
+.ftabs button.on{color:#ffffff}
+.ftabs .pill-ind{top:3px;bottom:3px;background:linear-gradient(135deg,var(--red),var(--red2));box-shadow:0 3px 10px rgba(159,29,38,.28)}
 /* การ์ดสินค้าแบบ 1 — Apple Watch Activity Ring (96px) + 3-Layer Apple Depth Shadow + VisionOS Hover Sheen */
 .card{position:relative;overflow:hidden;display:flex;align-items:center;gap:20px;background:#ffffff;border:1px solid rgba(15,23,42,.065);border-radius:24px;padding:20px 22px;margin-bottom:14px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 20px -2px rgba(15,23,42,.06),0 20px 42px -12px rgba(15,23,42,.09),inset 0 1px 0 rgba(255,255,255,.95);opacity:0;animation:up .5s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:var(--d);transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s ease,border-color .22s ease}
 .card::after{content:"";position:absolute;inset:0;background:radial-gradient(360px circle at var(--mx,50%) var(--my,50%),rgba(15,23,42,.032),transparent 65%);opacity:0;transition:opacity .24s ease;pointer-events:none}
@@ -201,30 +216,32 @@ select option{background:var(--bg);color:var(--tx)}
 :root[data-theme=dark] .left.warn-tx{color:#fb923c}
 .left.note{color:var(--sub);font-weight:500;font-size:11.5px}
 .dts-inline{font-size:12px;font-weight:700;color:var(--tx);line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
-.tag{display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:800;color:var(--tx);background:#ffffff;border:1px solid rgba(15,23,42,.08);padding:3px 8px;border-radius:8px;cursor:pointer;font-family:inherit;transition:background .15s,border-color .15s,transform .15s;white-space:nowrap;flex-shrink:0;box-shadow:0 1px 2px rgba(15,23,42,.05)}
-:root[data-theme=dark] .tag{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.12)}
-@media(prefers-color-scheme:dark){:root[data-theme=auto] .tag{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.12)}}
-.tag:hover{background:rgba(159,29,38,.09);border-color:rgba(159,29,38,.28);color:var(--red2)}
+/* W4: Editorial Hairline (ไร้กรอบ + เส้นคั่นตั้ง) */
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:800;color:var(--tx);background:transparent;border:0;border-left:1.5px solid rgba(15,23,42,.20);padding:2px 2px 2px 10px;border-radius:0;cursor:pointer;font-family:inherit;transition:color .15s,border-color .15s,transform .15s;white-space:nowrap;flex-shrink:0;box-shadow:none;outline:0}
+:root[data-theme=dark] .tag{border-left-color:rgba(255,255,255,.22)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .tag{border-left-color:rgba(255,255,255,.22)}}
+.tag:hover{color:var(--red2);border-left-color:var(--red2)}
 .tag:active{transform:scale(.95)}
-.tag.edit-hint svg{width:9.5px;height:9.5px;stroke:currentColor;fill:none;stroke-width:2.1;opacity:.55}
+.tag.edit-hint svg{width:9.5px;height:9.5px;stroke:currentColor;fill:none;stroke-width:2.1;opacity:.5}
 .tag.unset{color:var(--sub)}
 .card.exp .tag{color:var(--sub)}
 .ubadge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px}
 .ubadge.warn{background:rgba(245,158,11,.15);color:#b45309}
 .ubadge.dead{background:rgba(127,127,127,.15);color:var(--sub)}
-/* ตัวเลือกสไตล์การ์ด 2 แบบ (N2 แคปซูล, V8 นูน 3 มิติ) */
+/* ตัวเลือกสไตล์การ์ด 2 แบบ (N2 แคปซูล, V8 นูน 3 มิติ) + FT3 แถบพื้นเทาอ่อนรองแถวประกัน */
 /* N2: Concentric Dynamic Capsule */
 .card.st-n2{border-radius:58px;padding:14px 36px 14px 14px;gap:18px}
 .card.st-n2 .n2-well{border-radius:99px;padding:6px;background:rgba(127,127,127,.07);flex:none}
 .card.st-n2 .ring{width:90px;height:90px}
-.card.st-n2 .n2-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.card.st-n2 .n2-ft,.card.st-v8 .n2-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#f5f5f7;border-radius:11px;padding:6px 12px}
+:root[data-theme=dark] .card.st-n2 .n2-ft,:root[data-theme=dark] .card.st-v8 .n2-ft{background:rgba(255,255,255,.06)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .card.st-n2 .n2-ft,:root[data-theme=auto] .card.st-v8 .n2-ft{background:rgba(255,255,255,.06)}}
 
 /* V8: White 3D Soft Clay on Apple Light Gray (#f2f2f7) */
 .card.st-v8{border-radius:28px;padding:16px 22px;gap:18px;background:#ffffff;border:1px solid rgba(255,255,255,.95);box-shadow:8px 8px 18px rgba(148,163,184,.28),-6px -6px 14px rgba(255,255,255,.95)}
 .card.st-v8:hover{transform:translateY(-3px);box-shadow:11px 12px 24px rgba(148,163,184,.36),-8px -8px 18px #ffffff}
 .card.st-v8 .v8-well{border-radius:99px;padding:6px;background:#f5f5f7;flex:none;box-shadow:inset 4px 4px 8px rgba(148,163,184,.26),inset -4px -4px 8px #ffffff}
 .card.st-v8 .ring{width:84px;height:84px}
-.card.st-v8 .n2-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 :root[data-theme=dark] .card.st-v8{background:linear-gradient(155deg,#252c3f 0%,#1a1f2e 100%);border-color:rgba(255,255,255,.11);box-shadow:0 2px 6px rgba(0,0,0,.45),10px 14px 26px rgba(0,0,0,.68),-6px -6px 16px rgba(255,255,255,.055),inset 0 1.5px 0 rgba(255,255,255,.14),inset 0 -3px 7px rgba(0,0,0,.42)}
 :root[data-theme=dark] .card.st-v8 .v8-well{background:#151a26;box-shadow:inset 5px 5px 11px rgba(0,0,0,.72),inset -4px -4px 9px rgba(255,255,255,.06)}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .card.st-v8{background:linear-gradient(155deg,#252c3f 0%,#1a1f2e 100%);border-color:rgba(255,255,255,.11);box-shadow:0 2px 6px rgba(0,0,0,.45),10px 14px 26px rgba(0,0,0,.68),-6px -6px 16px rgba(255,255,255,.055),inset 0 1.5px 0 rgba(255,255,255,.14),inset 0 -3px 7px rgba(0,0,0,.42)}:root[data-theme=auto] .card.st-v8 .v8-well{background:#151a26;box-shadow:inset 5px 5px 11px rgba(0,0,0,.72),inset -4px -4px 9px rgba(255,255,255,.06)}}
@@ -520,12 +537,9 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
     <div class="db-hero">
       <div id="dbh" class="dbh"></div>
       <div class="db-hero-acts">
-        <div id="exportTplPills" class="dbt-seg" title="สไตล์ภาพส่งลูกค้า">
-          <button type="button" class="on" data-tpl="classic">Classic</button>
-          <button type="button" data-tpl="carbon">Carbon</button>
-        </div>
         <div class="dbt-save-grp" title="บันทึกไฟล์ภาพ">
-          <button id="img" type="button">บันทึก HD</button>
+          <span class="dbt-save-lbl"><svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>บันทึก</span>
+          <button id="img" class="hd-chip" type="button">HD</button>
           <button id="imgMed" type="button">กลาง</button>
           <button id="imgLow" type="button">ต่ำ</button>
         </div>
@@ -539,13 +553,19 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
         <button data-f="lt">Lifetime (LT)</button>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <div id="cardStylePills" class="dbt-seg" title="เปลี่ยนดีไซน์การ์ด (ใช้ทั้งหน้าแดชบอร์ดและภาพส่งลูกค้า)">
-          <button type="button" class="on" data-cs="n2">N2 แคปซูล</button>
-          <button type="button" data-cs="v8">V8 นูน 3 มิติ</button>
+        <div id="exportTplPills" class="dbt-seg" title="สไตล์ภาพส่งลูกค้า">
+          <button type="button" class="on" data-tpl="classic">ธีมสว่าง</button>
+          <button type="button" data-tpl="carbon">ธีมมืด</button>
         </div>
-        <div id="ringStylePills" class="dbt-seg" title="เปลี่ยนดีไซน์วงกลม (หลัก: G6)">
-          <button type="button" class="on" data-rs="g6">G6 วงหนา</button>
-          <button type="button" data-rs="g4">G4 คลื่นน้ำ</button>
+        <i class="tb-vdiv"></i>
+        <div id="cardStylePills" class="dbt-seg" title="เปลี่ยนดีไซน์การ์ด (ใช้ทั้งหน้าแดชบอร์ดและภาพส่งลูกค้า)">
+          <button type="button" class="on" data-cs="n2">การ์ดแคปซูล</button>
+          <button type="button" data-cs="v8">การ์ดนูน 3 มิติ</button>
+        </div>
+        <i class="tb-vdiv"></i>
+        <div id="ringStylePills" class="dbt-seg" title="เปลี่ยนดีไซน์วงกลม">
+          <button type="button" class="on" data-rs="g6">วงกลมหนา</button>
+          <button type="button" data-rs="g4">วงคลื่นน้ำ</button>
         </div>
       </div>
     </div>
@@ -1808,11 +1828,17 @@ async function saveImage(quality = 'high', copyToClip = false) {
       const cleanItem = cleanProductDisplayName(it.name);
       const dispName = cleanItem.brand ? (cleanItem.brand + ' ' + cleanItem.title) : cleanItem.title;
       c.fillStyle = P.tx; font(700, 23); wrapT(c, dispName, maxW, 2).forEach((l, n) => c.fillText(l, x0, y + 104 + n * 31));
-      c.fillStyle = remCol; font(700, 19); c.fillText(remFullTxt, x0, y + CH - 40);
-      c.fillStyle = P.sub; font(500, 16); c.textAlign = 'center'; c.fillText(dtLabel + ' ' + dtVal, x0 + maxW * 0.58, y + CH - 40);
-      font(800, 16); const pw = Math.max(58, c.measureText(wTag).width + 26);
-      rr(c, rx - pw, y + CH - 62, pw, 34, 17); c.fillStyle = dark ? '#ffffff' : '#1d1d1f'; c.fill();
-      c.fillStyle = dark ? '#1d1d1f' : '#ffffff'; c.fillText(wTag, rx - pw / 2, y + CH - 40); c.textAlign = 'left';
+      // FT3: Soft Apple Gray Strip + W4 Editorial Hairline
+      const ftY = y + CH - 66, ftH = 40;
+      rr(c, x0, ftY, maxW, ftH, 12);
+      c.fillStyle = dark ? 'rgba(255,255,255,.06)' : '#f5f5f7'; c.fill();
+      c.fillStyle = remCol; font(700, 18.5); c.fillText(remFullTxt, x0 + 14, ftY + 26);
+      c.fillStyle = P.sub; font(500, 15.5); c.textAlign = 'center'; c.fillText(dtLabel + ' ' + dtVal, x0 + maxW * 0.58, ftY + 26);
+      font(800, 17.5); const twW = c.measureText(wTag).width;
+      const vxW = rx - 14 - twW - 14;
+      c.beginPath(); c.moveTo(vxW, ftY + 9); c.lineTo(vxW, ftY + ftH - 9);
+      c.lineWidth = 1.8; c.strokeStyle = dark ? 'rgba(255,255,255,.22)' : 'rgba(15,23,42,.20)'; c.stroke();
+      c.fillStyle = isExp ? P.sub : P.tx; c.textAlign = 'right'; c.fillText(wTag, rx - 14, ftY + 26); c.textAlign = 'left';
     } else {
       // N2: Concentric Dynamic Capsule (เพิ่มระยะขอบขวาปลอดภัย 78px ไม่ให้ SN / ป้ายชิดขอบโค้ง)
       c.beginPath(); c.arc(x + 118, y + CH / 2, 76, 0, Math.PI * 2); c.fillStyle = P.well; c.fill();
@@ -1823,11 +1849,17 @@ async function saveImage(quality = 'high', copyToClip = false) {
       const cleanItem = cleanProductDisplayName(it.name);
       const dispName = cleanItem.brand ? (cleanItem.brand + ' ' + cleanItem.title) : cleanItem.title;
       c.fillStyle = P.tx; font(700, 23); wrapT(c, dispName, maxW, 2).forEach((l, n) => c.fillText(l, x0, y + 104 + n * 31));
-      c.fillStyle = remCol; font(700, 19); c.fillText(remFullTxt, x0, y + CH - 40);
-      c.fillStyle = P.sub; font(500, 16); c.textAlign = 'center'; c.fillText(dtLabel + ' ' + dtVal, x0 + maxW * 0.56, y + CH - 40);
-      font(800, 16); const pw = Math.max(58, c.measureText(wTag).width + 26);
-      rr(c, rx - pw, y + CH - 62, pw, 34, 17); c.fillStyle = dark ? '#ffffff' : '#1d1d1f'; c.fill();
-      c.fillStyle = dark ? '#1d1d1f' : '#ffffff'; c.fillText(wTag, rx - pw / 2, y + CH - 40); c.textAlign = 'left';
+      // FT3: Soft Apple Gray Strip + W4 Editorial Hairline
+      const ftY = y + CH - 66, ftH = 40;
+      rr(c, x0, ftY, maxW, ftH, 12);
+      c.fillStyle = dark ? 'rgba(255,255,255,.06)' : '#f5f5f7'; c.fill();
+      c.fillStyle = remCol; font(700, 18.5); c.fillText(remFullTxt, x0 + 14, ftY + 26);
+      c.fillStyle = P.sub; font(500, 15.5); c.textAlign = 'center'; c.fillText(dtLabel + ' ' + dtVal, x0 + maxW * 0.56, ftY + 26);
+      font(800, 17.5); const twW = c.measureText(wTag).width;
+      const vxW = rx - 14 - twW - 14;
+      c.beginPath(); c.moveTo(vxW, ftY + 9); c.lineTo(vxW, ftY + ftH - 9);
+      c.lineWidth = 1.8; c.strokeStyle = dark ? 'rgba(255,255,255,.22)' : 'rgba(15,23,42,.20)'; c.stroke();
+      c.fillStyle = isExp ? P.sub : P.tx; c.textAlign = 'right'; c.fillText(wTag, rx - 14, ftY + 26); c.textAlign = 'left';
     }
 
     // E1: Subtle EXPIRED Stamp สำหรับการ์ดหมดประกัน (0%)
@@ -3073,7 +3105,7 @@ setTimeout(syncAllSliders, 120);
 
   // เช็กอัปเดต One Click iTec จาก version.json บน GitHub (แคช 30 นาที)
   (async function checkIcheckGithubUpdate() {
-    const LOCAL_VER = '1.7.26';
+    const LOCAL_VER = '1.7.30';
     const CACHE_KEY = 'icheck_gh_update_cache_v1';
     const cmp = (a, b) => {
       const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);

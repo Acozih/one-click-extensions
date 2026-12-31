@@ -14,7 +14,7 @@
 | `One Click Zaapi` | `v2.1.10` | แชทลูกค้า Zaapi, Admeta | แผงข้างปักหมุดด้านขวาจอ (Apple Liquid Glass) เลือกดึงข้อความจากแชท + เรียงจัดส่ง/รับหน้าร้าน/VAT (7,436 ตำบล) + หน้าต่างแยกจำตำแหน่ง + วาง Admeta อัตโนมัติ |
 | `One Click Seller` | `v1.7.6` | แชท TikTok / Shopee / Lazada Seller, Admeta, Zaapi | แสดงชื่อสินค้าเต็มในการ์ดแชทให้คัดลอกง่าย ค้นหา/เปิด Admeta อัตโนมัติ คัดลอกสเปค และเลือกเคส |
 | `One Click VAT SHP` | `v1.2.3` | Shopee Seller, Facebook Messenger | ส่งข้อมูลใบกำกับภาษี Shopee เข้าแชทกลุ่ม Admin x บัญชี และส่งข้อความแจ้งลูกค้าในแชท Shopee อัตโนมัติ |
-| `One Click iTec` | `v1.7.26` | โปรแกรม iTec + เว็บ iCheck (`127.0.0.1:18999`) | ดึงบิลขายแบบ Zero-Mouse (F9 / F12) และเช็กสต็อก-ราคา 26 สาขา (F10 / Ctrl+Shift+F) จาก iTec เข้าหน้า iCheck อัตโนมัติ |
+| `One Click iTec` | `v1.7.30` | โปรแกรม iTec + เว็บ iCheck (`127.0.0.1:18999`) | ดึงบิลขายแบบ Zero-Mouse (F9 / F12) และเช็กสต็อก-ราคา 26 สาขา (F10 / Ctrl+Shift+F) จาก iTec เข้าหน้า iCheck อัตโนมัติ |
 
 ### แนะนำการเลือกติดตั้งตามหน้าที่งาน
 - **ทีมแอดมินตอบแชท / เสนอราคา:** แนะนำติดตั้ง **`One Click Seller`** + **`One Click Admeta`**
