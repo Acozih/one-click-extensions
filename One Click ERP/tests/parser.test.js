@@ -145,7 +145,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.25.1, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.26.0, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -155,7 +155,7 @@ async function runTest(name, fn) {
       'platforms/zaapi.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.25.1');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.26.0');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -4021,15 +4021,17 @@ VAT
     assert.strictEqual(resolvedRangsit.postalCode, '');
   });
 
-  // 82. v3.25.0 Duplicate Order Guard (DG1) matches same-day completed order by SB code or fingerprint and ignores previous days
-  await runTest('82. v3.25.0 Duplicate Order Guard detects same-day completed SB/fingerprint and ignores previous-day entries', () => {
+  // 82. v3.25.3 Duplicate Order Guard (1C) matches 7-day completed order by SB code or fingerprint and ignores >7 days
+  await runTest('82. v3.25.3 Duplicate Order Guard detects 7-day completed SB/fingerprint (including 3 days ago) and ignores >7 days', () => {
     const { IHC } = createBaseEnv();
     const now = Date.now();
-    const yesterday = now - (26 * 60 * 60 * 1000);
+    const threeDaysAgo = now - (3 * 24 * 60 * 60 * 1000);
+    const eightDaysAgo = now - (8 * 24 * 60 * 60 * 1000);
     const map = {
       'sb:SB-2612-12944': { doneAt: now - 15 * 60 * 1000, customerName: 'คุณเพนกวิน', sbCode: 'SB-2612-12944' },
       'fp-today-1': { doneAt: now - 5 * 60 * 1000, customerName: 'คุณเอ' },
-      'sb:SB-2612-00001': { doneAt: yesterday, customerName: 'เมื่อวาน', sbCode: 'SB-2612-00001' }
+      'sb:SB-2612-00003': { doneAt: threeDaysAgo, customerName: '3 วันที่แล้ว', sbCode: 'SB-2612-00003' },
+      'sb:SB-2612-00001': { doneAt: eightDaysAgo, customerName: '8 วันที่แล้ว', sbCode: 'SB-2612-00001' }
     };
 
     const hitSb = IHC.uiBar.findDuplicateOrderRecord({ sbCode: 'SB-2612-12944', firstName: 'คุณเพนกวิน' }, map);
@@ -4038,22 +4040,27 @@ VAT
     const hitFp = IHC.uiBar.findDuplicateOrderRecord({ fingerprint: 'fp-today-1', firstName: 'คุณเอ' }, map);
     assert.ok(hitFp && hitFp.customerName === 'คุณเอ', 'Should match same-day fingerprint');
 
+    const hit3d = IHC.uiBar.findDuplicateOrderRecord({ sbCode: 'SB-2612-00003' }, map);
+    assert.ok(hit3d && hit3d.customerName === '3 วันที่แล้ว', 'Should catch duplicate order from 3 days ago (within 7 days)');
+
     const oldEntry = IHC.uiBar.findDuplicateOrderRecord({ sbCode: 'SB-2612-00001' }, map);
-    assert.strictEqual(oldEntry, null, 'Should NOT flag order from a previous day');
+    assert.strictEqual(oldEntry, null, 'Should NOT flag order older than 7 days');
 
     const freshOrder = IHC.uiBar.findDuplicateOrderRecord({ sbCode: 'SB-2612-99999', fingerprint: 'fp-new' }, map);
     assert.strictEqual(freshOrder, null, 'Fresh order should return null');
   });
 
-  // 83. v3.25.1 iU Duplicate Save Guard catches same-day saved order by SB, fingerprint, or live (name+phone+total)
-  await runTest('83. v3.25.1 iU Duplicate Save Guard detects same-day saved order on Save click (SB, fingerprint, or live name+phone+total)', () => {
+  // 83. v3.25.3 iU Duplicate Save Guard catches 7-day saved order by SB, fingerprint, or live (name+phone+total) and ignores >7 days
+  await runTest('83. v3.25.3 iU Duplicate Save Guard detects 7-day saved order on Save click (including 4 days ago) and ignores >7 days', () => {
     const { IHC } = createBaseEnv();
     const now = Date.now();
-    const yesterday = now - (26 * 60 * 60 * 1000);
+    const fourDaysAgo = now - (4 * 24 * 60 * 60 * 1000);
+    const eightDaysAgo = now - (8 * 24 * 60 * 60 * 1000);
     const savedMap = {
       'sb:SB-2612-12944': { savedAt: now - 10 * 60 * 1000, sbCode: 'SB-2612-12944', customerName: 'คุณเพนกวิน', totalAmount: '211750' },
       'live:ธีรภรณ์|0949624838|159900': { savedAt: now - 3 * 60 * 1000, customerName: 'ธีรภรณ์', totalAmount: '159900' },
-      'sb:SB-2612-00002': { savedAt: yesterday, sbCode: 'SB-2612-00002', customerName: 'เมื่อวาน' }
+      'sb:SB-2612-00004': { savedAt: fourDaysAgo, sbCode: 'SB-2612-00004', customerName: '4 วันที่แล้ว', totalAmount: '25000' },
+      'sb:SB-2612-00002': { savedAt: eightDaysAgo, sbCode: 'SB-2612-00002', customerName: '8 วันที่แล้ว' }
     };
 
     const infoSb = IHC.formFiller.buildIuFormSaveKeys({ sbCode: 'SB-2612-12944', customerName: 'คุณเพนกวิน' });
@@ -4062,8 +4069,338 @@ VAT
     const infoLive = IHC.formFiller.buildIuFormSaveKeys({ customerName: 'ธีรภรณ์', phone: '094-962-4838', totalAmount: '159,900' });
     assert.ok(IHC.formFiller.findSavedIuDuplicate(infoLive, savedMap), 'Should catch duplicate Save by live name+phone+total');
 
+    const info4d = IHC.formFiller.buildIuFormSaveKeys({ sbCode: 'SB-2612-00004' });
+    assert.ok(IHC.formFiller.findSavedIuDuplicate(info4d, savedMap), 'Should catch duplicate Save from 4 days ago (within 7 days)');
+
     const infoOld = IHC.formFiller.buildIuFormSaveKeys({ sbCode: 'SB-2612-00002' });
-    assert.strictEqual(IHC.formFiller.findSavedIuDuplicate(infoOld, savedMap), null, 'Should ignore previous-day saves');
+    assert.strictEqual(IHC.formFiller.findSavedIuDuplicate(infoOld, savedMap), null, 'Should ignore saves older than 7 days');
+  });
+
+  // 84. v3.25.2 Recognizes ชำระปลายทาง / จ่ายปลายทาง as 100% COD (deposit=0) and parses leading "+50 ค่าส่ง DHL"
+  await runTest('84. v3.25.2 Parses ชำระปลายทาง as COD (deposit=0, cod=940) and leading "+50 ค่าส่ง DHL" shippingFee=50', () => {
+    const { IHC } = createBaseEnv();
+    const raw = `WIRELESS USB ADAPTER (ยูเอสบีไวไฟ) TP-LINK ARCHER -TX20U USB ADAPTER (LT)
+SKU-15923
+฿890.00
+
++50 ค่าส่ง DHL
+
+= 940.- // ชำระปลายทาง
+
+คุณ ฤทธิชัย ไหลตระกูล
+The modish บ้านเลขที่ 717/9 ตำบล บ้านคลองสวน อำเภอพระสมุทรเจดีย์ สมุทรปราการ 10290
+เบอร์ 0959257572
+เบอร์สำรอง 0939874350`;
+    const parsed = IHC.zaapi.extractChatOrderData(raw);
+    assert.strictEqual(parsed.totalAmount, '940');
+    assert.strictEqual(parsed.depositAmount, '0', `Expected depositAmount=0 for ชำระปลายทาง, got "${parsed.depositAmount}"`);
+    assert.strictEqual(parsed.codAmount, '940', `Expected codAmount=940 for ชำระปลายทาง, got "${parsed.codAmount}"`);
+    assert.strictEqual(parsed.shippingFee, 50, `Expected shippingFee=50 for "+50 ค่าส่ง DHL", got ${parsed.shippingFee}`);
+  });
+
+  // 85. v3.25.3 Live iU Recheck Summary (W3-A) compares Chat vs live iU inputs and reflects mismatch -> matched states
+  await runTest('85. v3.25.3 collectLiveIuAuditSummary (W3-A) compares Chat vs live iU form totals/deposit/COD/stock', () => {
+    const makeLabeledInput = (labelText, value, top) => {
+      const inp = {
+        tagName: 'INPUT', type: 'text', value: String(value), style: {}, children: [],
+        getAttribute: () => '', closest: () => null,
+        getBoundingClientRect: () => ({ left: 600, top: top + 20, right: 900, bottom: top + 54, width: 300, height: 34 })
+      };
+      const lbl = {
+        tagName: 'LABEL', innerText: labelText, textContent: labelText, children: [],
+        closest: () => null,
+        getBoundingClientRect: () => ({ left: 600, top, right: 760, bottom: top + 18, width: 160, height: 18 })
+      };
+      const wrap = {
+        tagName: 'DIV', children: [lbl, inp],
+        querySelector: (s) => (s.includes('input') ? inp : null),
+        querySelectorAll: (s) => (s.includes('input') ? [inp] : [])
+      };
+      lbl.parentElement = wrap;
+      inp.parentElement = wrap;
+      return { lbl, inp };
+    };
+
+    const totalField = makeLabeledInput('ราคารวมทั้งหมด (รวมค่าส่ง)', '112780', 500);
+    const depField = makeLabeledInput('จ่ายมัดจำ', '10000', 580);
+    const codField = makeLabeledInput('เก็บปลายทาง', '105870', 660);
+
+    const { IHC } = createBaseEnv({
+      querySelectorAll: (sel) => {
+        if (sel.includes('label') && !sel.includes('input')) return [totalField.lbl, depField.lbl, codField.lbl];
+        if (sel.includes('input') && !sel.includes('label')) return [totalField.inp, depField.inp, codField.inp];
+        return [totalField.lbl, depField.lbl, codField.lbl, totalField.inp, depField.inp, codField.inp];
+      }
+    });
+
+    const order = {
+      firstName: 'คุณรวัชร',
+      sbCode: 'SB-2612-13048',
+      totalAmount: '115,870',
+      depositAmount: '10,000',
+      codAmount: '105,870'
+    };
+
+    // Case A: mismatch (-3,090) + out of stock VGA
+    const badSummary = IHC.formFiller.collectLiveIuAuditSummary(order, [{ level: 'out', category: 'VGA', name: 'RTX 5070' }]);
+    assert.strictEqual(badSummary.ok, false);
+    assert.strictEqual(badSummary.issueCount, 2);
+    assert.strictEqual(badSummary.rows[0].ok, false);
+    assert.strictEqual(badSummary.rows[0].statusText, '-3,090');
+    assert.strictEqual(badSummary.rows[1].ok, true);
+    assert.strictEqual(badSummary.rows[2].ok, true);
+    assert.strictEqual(badSummary.rows[3].ok, false);
+    assert.strictEqual(badSummary.rows[3].statusText, 'สต็อกหมด');
+
+    // Case B: user fixes form total to 115,870 and no stock issues
+    totalField.inp.value = '115870';
+    const okSummary = IHC.formFiller.collectLiveIuAuditSummary(order, []);
+    assert.strictEqual(okSummary.ok, true);
+    assert.strictEqual(okSummary.issueCount, 0);
+    assert.strictEqual(okSummary.rows[0].statusText, 'ตรงกัน');
+    assert.strictEqual(okSummary.rows[3].statusText, 'ปกติ');
+  });
+
+  // 86. v3.25.4 F1 Smart Payment Fix Suggestion computes exact expected COD (53,390 - 3,000 = 50,390) and applies 1-click fix to live iU input
+  await runTest('86. v3.25.4 F1 computePaymentFixSuggestion calculates 53,390 - 3,000 = 50,390 COD and applyPaymentFixToForm updates input', () => {
+    const makeLabeledInput = (labelText, value, top) => {
+      const inp = {
+        tagName: 'INPUT', type: 'text', value: String(value), style: {}, children: [],
+        getAttribute: () => '', closest: () => null, dispatchEvent: () => {},
+        getBoundingClientRect: () => ({ left: 600, top: top + 20, right: 900, bottom: top + 54, width: 300, height: 34 })
+      };
+      const lbl = {
+        tagName: 'LABEL', innerText: labelText, textContent: labelText, children: [],
+        closest: () => null,
+        getBoundingClientRect: () => ({ left: 600, top, right: 760, bottom: top + 18, width: 160, height: 18 })
+      };
+      const wrap = {
+        tagName: 'DIV', children: [lbl, inp],
+        querySelector: (s) => (s.includes('input') ? inp : null),
+        querySelectorAll: (s) => (s.includes('input') ? [inp] : [])
+      };
+      lbl.parentElement = wrap;
+      inp.parentElement = wrap;
+      return { lbl, inp };
+    };
+
+    const totalField = makeLabeledInput('ราคารวมทั้งหมด (รวมค่าส่ง)', '53390', 500);
+    const depField = makeLabeledInput('จ่ายมัดจำ', '3000', 580);
+    const codField = makeLabeledInput('เก็บปลายทาง', '20000', 660);
+
+    const { IHC } = createBaseEnv({
+      querySelectorAll: (sel) => {
+        if (sel.includes('label') && !sel.includes('input')) return [totalField.lbl, depField.lbl, codField.lbl];
+        if (sel.includes('input') && !sel.includes('label')) return [totalField.inp, depField.inp, codField.inp];
+        return [totalField.lbl, depField.lbl, codField.lbl, totalField.inp, depField.inp, codField.inp];
+      }
+    });
+
+    const order = {
+      firstName: 'นันดา',
+      totalAmount: '53,390',
+      depositAmount: '3,000',
+      codAmount: '20,000'
+    };
+
+    const warnings = [];
+    const issues = [];
+    IHC.formFiller.checkOrderPriceConsistency(order, warnings, issues);
+    assert.ok(warnings.some(w => w.includes('50,390')), `Warning should suggest 50,390, got: ${JSON.stringify(warnings)}`);
+    assert.strictEqual(issues.length, 1);
+    assert.ok(issues[0].priceFix, 'Issue must include F1 priceFix object');
+    assert.strictEqual(issues[0].priceFix.type, 'cod');
+    assert.strictEqual(issues[0].priceFix.suggestedValue, 50390);
+    assert.strictEqual(issues[0].priceFix.diffBadge, 'ขาด 30,390');
+
+    // W3-A live summary must also flag COD even though chatCod === formCod === 20,000
+    const liveBefore = IHC.formFiller.collectLiveIuAuditSummary(order, []);
+    assert.strictEqual(liveBefore.ok, false);
+    assert.strictEqual(liveBefore.rows[2].statusText, 'ควรเป็น 50,390');
+    assert.ok(liveBefore.priceFix && liveBefore.priceFix.suggestedValue === 50390);
+
+    // 1-click fix updates live iU input to 50390 & live summary turns green
+    const applied = IHC.formFiller.applyPaymentFixToForm(liveBefore.priceFix, order);
+    assert.strictEqual(applied, true);
+    assert.strictEqual(codField.inp.value, '50390');
+    assert.strictEqual(order.codAmount, '50,390');
+
+    const liveAfter = IHC.formFiller.collectLiveIuAuditSummary(order, []);
+    assert.strictEqual(liveAfter.ok, true);
+    assert.strictEqual(liveAfter.rows[2].statusText, 'ตรงกัน');
+  });
+
+  // 87. v3.25.5 M8-7 Dual Mismatch (SB-2612-13815): detects BOTH item-sum total (53,390 vs 51,520) AND COD (20,000 -> 50,390) + discount fallback (48,520)
+  await runTest('87. v3.25.5 M8-7 detects BOTH item-sum total (53,390 vs 51,520) and COD (20,000 -> 50,390) + 1-click fix & discount fallback', () => {
+    const makeLabeledInput = (labelText, value, top) => {
+      const inp = {
+        tagName: 'INPUT', type: 'text', value: String(value), style: {}, children: [],
+        getAttribute: () => '', closest: () => null, dispatchEvent: () => {},
+        getBoundingClientRect: () => ({ left: 600, top: top + 20, right: 900, bottom: top + 54, width: 300, height: 34 })
+      };
+      const lbl = {
+        tagName: 'LABEL', innerText: labelText, textContent: labelText, children: [],
+        closest: () => null,
+        getBoundingClientRect: () => ({ left: 600, top, right: 760, bottom: top + 18, width: 160, height: 18 })
+      };
+      const wrap = {
+        tagName: 'DIV', children: [lbl, inp],
+        querySelector: (s) => (s.includes('input') ? inp : null),
+        querySelectorAll: (s) => (s.includes('input') ? [inp] : [])
+      };
+      lbl.parentElement = wrap;
+      inp.parentElement = wrap;
+      return { lbl, inp };
+    };
+
+    const totalField = makeLabeledInput('ราคารวมทั้งหมด (รวมค่าส่ง)', '51520', 500);
+    const depField = makeLabeledInput('จ่ายมัดจำ', '3000', 580);
+    const codField = makeLabeledInput('เก็บปลายทาง', '20000', 660);
+
+    const { IHC } = createBaseEnv({
+      querySelectorAll: (sel) => {
+        if (sel.includes('label') && !sel.includes('input')) return [totalField.lbl, depField.lbl, codField.lbl];
+        if (sel.includes('input') && !sel.includes('label')) return [totalField.inp, depField.inp, codField.inp];
+        return [totalField.lbl, depField.lbl, codField.lbl, totalField.inp, depField.inp, codField.inp];
+      }
+    });
+
+    const order = {
+      sbCode: 'SB-2612-13815',
+      firstName: 'นิรดา',
+      isDiyBuild: false,
+      isSeparateItem: false,
+      basePrice: '37,990',
+      totalAmount: '51,520',
+      depositAmount: '3,000',
+      codAmount: '20,000',
+      upgrades: [
+        { sectionName: 'MEMORY', productName: 'HIKSEMI 16GB', priceDelta: 7990 },
+        { sectionName: 'STORAGE', productName: 'KINGSTON NV3 1TB', priceDelta: 2100 }
+      ],
+      addonItems: [
+        { productName: 'WINDOWS 11 HOME', quantity: 1, unitPrice: 4890 },
+        { productName: 'CABLE UGREEN DP', quantity: 1, unitPrice: 420 }
+      ]
+    };
+
+    const fix = IHC.formFiller.computePaymentFixSuggestion(order);
+    assert.ok(fix, 'Should detect dual mismatch');
+    assert.strictEqual(fix.hasTotalMismatch, true);
+    assert.strictEqual(fix.suggestedTotal, 53390);
+    assert.strictEqual(fix.suggestedCod, 50390);
+    assert.ok(fix.discountOption && fix.discountOption.total === 51520 && fix.discountOption.cod === 48520);
+
+    // 1) Test discount fallback mode (keep 51,520, fix COD to 48,520)
+    const appliedDisc = IHC.formFiller.applyPaymentFixToForm(fix, { ...order }, true);
+    assert.strictEqual(appliedDisc, true);
+    assert.strictEqual(totalField.inp.value, '51520');
+    assert.strictEqual(codField.inp.value, '48520');
+
+    // 2) Test full real-total fix (fix BOTH total -> 53390 and COD -> 50390)
+    codField.inp.value = '20000';
+    const appliedFull = IHC.formFiller.applyPaymentFixToForm(fix, order, false);
+    assert.strictEqual(appliedFull, true);
+    assert.strictEqual(totalField.inp.value, '53390');
+    assert.strictEqual(codField.inp.value, '50390');
+    assert.strictEqual(order.totalAmount, '53,390');
+    assert.strictEqual(order.codAmount, '50,390');
+
+    // 3) End-to-end from raw Zaapi chat (51,020 / deposit 1,000 / COD 19,000) -> zaapiCalculatedTotal=53,390 even after Admeta merge
+    const rawChat = `JAN27AMD-D5-019 AMD RYZEN 5 7500F 3.7GHz 6C/12T / A620A / RTX 5060 8GB / 16GB DDR5 5600MHz / M.2 500GB / 650W (80+BRONZE)
+฿37,990
+
+รายการปรับแต่ง:
++7,990.- RAM → HIKSEMI FUTURE 16GB (16×1) DDR5 5600MHz (BLACK) (HSC516U56C2) (LT) [x2 ชิ้น]
++2,100.- SSD → KINGSTON NV3 1TB PCIe 4/NVMe M.2 2280 (SNV3S/1000G) (5Y)
+
+อุปกรณ์เสริม (ซื้อเพิ่ม):
++4,890.- OS (ระบบปฏิบัติการ) WINDOWS 11 HOME (ENG / 64 BIT / FPP / USB / HAJ-00090)
++420.- CABLE (สายจอมอนิเตอร์) UGREEN DISPLAY PORT TO DISPLAY PORT 3 METER [10212] (2Y)
+
+ยอดรวมสุทธิ: ฿51020.-
+มัดจำ 1000.-
+เก็บปลายทาง 19000.-
+
+เสื้อ: 2XL
+ลูกค้า: นิรดา ไวยดารี 0842642895
+ที่อยู่: 7/1 ม4 .บางกระสั้นเหนือ ซอย8 ต.บางกระสั้น อ.บางปะอิน จ.พระนครศรีอยุธยา 13160
+
+----------------
+เลขที่จัดสเปก: SB-2612-13815`;
+    const parsedChat = IHC.zaapi.extractChatOrderData(rawChat);
+    assert.strictEqual(parsedChat.zaapiCalculatedTotal, 53390, `Expected zaapiCalculatedTotal=53390, got ${parsedChat.zaapiCalculatedTotal}`);
+    const e2eFix = IHC.formFiller.computePaymentFixSuggestion(parsedChat);
+    assert.ok(e2eFix && e2eFix.hasTotalMismatch === true);
+    assert.strictEqual(e2eFix.suggestedTotal, 53390);
+    assert.strictEqual(e2eFix.suggestedCod, 52390);
+    assert.strictEqual(e2eFix.discountOption.total, 51020);
+    assert.strictEqual(e2eFix.discountOption.cod, 50020);
+  });
+
+  // 88. v3.26.0 Cross-Admin Duplicate Guard harvests live iU /sale-order table and detects duplicate by phone+total on both iU Save & Zaapi 1Click
+  await runTest('88. v3.26.0 Cross-Admin iU /sale-order table harvester catches another admin order by phone+total on iU & Zaapi', async () => {
+    const makeCell = (txt) => ({ tagName: 'TD', innerText: txt, textContent: txt, closest: () => null });
+    const cells = [
+      makeCell('SO-2612-0991'),
+      makeCell('นิรดา ไวยดารี'),
+      makeCell('0842642895'),
+      makeCell('53,390.00'),
+      makeCell('31/12/2026 15:40')
+    ];
+    const tableRow = {
+      tagName: 'TR',
+      innerText: cells.map(c => c.innerText).join(' '),
+      textContent: cells.map(c => c.textContent).join(' '),
+      closest: () => null,
+      querySelectorAll: (sel) => (sel.includes('td') ? cells : [])
+    };
+    const createBtn = {
+      tagName: 'BUTTON',
+      innerText: '+ สร้างใบสั่งซื้อ',
+      textContent: '+ สร้างใบสั่งซื้อ',
+      style: {},
+      children: [],
+      closest: () => null,
+      getBoundingClientRect: () => ({ left: 800, top: 80, width: 150, height: 36, right: 950, bottom: 116 })
+    };
+
+    const { IHC, storageData } = createBaseEnv({
+      hostname: '203.154.78.194',
+      href: 'http://203.154.78.194:3000/sale-order',
+      bodyText: 'รายการใบสั่งซื้อ + สร้างใบสั่งซื้อ SO-2612-0991',
+      querySelectorAll: (sel) => {
+        if (sel.includes('tr') || sel.includes('[role="row"]')) return [tableRow];
+        if (sel.includes('button')) return [createBtn];
+        return [createBtn, tableRow];
+      }
+    });
+
+    const harvested = IHC.formFiller.harvestIuOrderListFromDOM(true);
+    assert.strictEqual(harvested, 1, 'Should harvest 1 order row from iU /sale-order table');
+
+    // 1) iU Save click guard catches duplicate by phone + total even with slightly different customer name
+    const saveInfo = IHC.formFiller.buildIuFormSaveKeys({
+      customerName: 'คุณนิรดา',
+      phone: '084-264-2895',
+      totalAmount: '53,390'
+    });
+    const iuHit = IHC.formFiller.findSavedIuDuplicate(saveInfo);
+    assert.ok(iuHit, 'iU duplicate guard should catch cross-admin order harvested from /sale-order');
+    assert.strictEqual(iuHit.source, 'iu_list');
+    assert.strictEqual(iuHit.orderNo, 'SO-2612-0991');
+
+    // 2) Zaapi 1Click duplicate guard catches the same cross-admin order from synced COMPLETED_ORDERS_MAP
+    await new Promise(r => setTimeout(r, 10));
+    const syncedMap = storageData[IHC.STORAGE_KEYS.COMPLETED_ORDERS_MAP];
+    const zaapiHit = IHC.uiBar.findDuplicateOrderRecord({
+      firstName: 'คุณนิรดา',
+      phone: '0842642895',
+      totalAmount: '53,390'
+    }, syncedMap);
+    assert.ok(zaapiHit, 'Zaapi duplicate guard should catch cross-admin iU order by phone+total');
+    assert.strictEqual(zaapiHit.source, 'iu_list');
+    assert.strictEqual(zaapiHit.orderNo, 'SO-2612-0991');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

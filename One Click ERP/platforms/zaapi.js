@@ -1318,7 +1318,7 @@
     let depositAmount = '';
     let codAmount = '0';
     const DEPOSIT_LINE_RE = /^(?:จ่ายมัดจำ|โอนมัดจำ|มัดจำ)(?:\s*[:：=]|\s+|\s*฿|\s*\d)/i;
-    const REMAIN_LINE_RE = /^(?:ยอดคงเหลือ|คงเหลือ|เก็บเงินปลายทาง|เก็บปลายทาง|ปลายทาง|COD)(?:\s*[:：=]|\s+|\s*฿|\s*\d)/i;
+    const REMAIN_LINE_RE = /^(?:ยอดคงเหลือ|คงเหลือ|เก็บเงินปลายทาง|เก็บปลายทาง|ชำระเงินปลายทาง|ชำระปลายทาง|จ่ายเงินปลายทาง|จ่ายปลายทาง|ปลายทาง|COD)(?:\s*[:：=]|\s+|\s*฿|\s*\d)/i;
     const depositLine = mainLines.find(l => DEPOSIT_LINE_RE.test(l) && /\d/.test(l));
     const remainLine = mainLines.find(l => REMAIN_LINE_RE.test(l) && /\d/.test(l));
 
@@ -1332,7 +1332,7 @@
     }
 
     const totalAmount = netTotalNum > 0 ? formatNumberWithCommas(netTotalNum) : '';
-    const hasCodMarker = /(?:เก็บเงินปลายทาง|เก็บปลายทาง|\bCOD\b)/i.test(mainPart);
+    const hasCodMarker = /(?:เก็บเงินปลายทาง|เก็บปลายทาง|ชำระเงินปลายทาง|ชำระปลายทาง|จ่ายเงินปลายทาง|จ่ายปลายทาง|\bCOD\b)/i.test(mainPart);
     const hasPaidMarker = /(?:โอนแล้ว|ชำระแล้ว|จ่ายแล้ว|โอนเต็มจำนวน|ชำระเต็มจำนวน)/i.test(mainPart);
 
     if (!depositAmount) {
@@ -1853,7 +1853,9 @@
 
     let shippingFee = 0;
     for (const line of mainLines) {
-      const shipMatch = line.match(/(?:ค่าส่ง|ค่าจัดส่ง|ค่าขนส่ง|ค่าบริการจัดส่ง)[^\d\n]{0,30}\+?\s*฿?\s*([\d,]+(?:\.\d+)?)/i);
+      const shipMatch =
+        line.match(/(?:ค่าส่ง|ค่าจัดส่ง|ค่าขนส่ง|ค่าบริการจัดส่ง)[^\d\n]{0,30}\+?\s*฿?\s*([\d,]+(?:\.\d+)?)/i) ||
+        line.match(/(?:^|[\s:])\+?\s*฿?\s*([\d,]+(?:\.\d+)?)\s*(?:\.-|บาท)?\s*(?:ค่าส่ง|ค่าจัดส่ง|ค่าขนส่ง|ค่าบริการจัดส่ง)/i);
       if (shipMatch) {
         const val = parseFloat(shipMatch[1].replace(/,/g, ''));
         if (Number.isFinite(val) && val > 0 && val <= 10000) {
@@ -1865,6 +1867,13 @@
 
     const NAKHON_NAYOK_PICKUP_RE = /(?:รับ(?:สินค้า)?(?:เอง)?\s*(?:ที่)?\s*(?:สาขา|หน้าร้าน)|pickup\s*(?:branch|at)?)\s*(?:สาขา)?\s*นครนายก/i;
     const isNakhonNayokPickup = mainLines.some(l => NAKHON_NAYOK_PICKUP_RE.test(l));
+
+    const separateItemsTotal = separateItems
+      .filter(item => item && !/^เสื้อ\b/i.test(String(item.productName || '').trim()))
+      .reduce((sum, item) => sum + ((Number(item.unitPrice) || 0) * (Number(item.quantity) || 1)), 0);
+    const zaapiCalculatedTotal = (!isDiyBuild && !isSeparateItem && baseSetPrice > 0)
+      ? Math.round(baseSetPrice + upgradesTotal + addonTotal + shippingFee)
+      : (isSeparateItem && separateItemsTotal > 0 ? Math.round(separateItemsTotal + shippingFee) : 0);
 
     const orderData = {
       version: EXT_VERSION,
@@ -1888,6 +1897,7 @@
       separateItems,
       productName,
       baseSetPrice,
+      zaapiCalculatedTotal,
       shippingFee,
       totalAmount,
       depositAmount,

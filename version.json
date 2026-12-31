@@ -1,8 +1,8 @@
 {
   "updatedAt": "2026-12-31",
-  "summary": "One Click iTec v1.7.30 (ปรับชื่อปุ่มเมนู LB5 ธีมสว่าง/มืด · การ์ดแคปซูล/นูน 3 มิติ · วงกลมหนา/คลื่นน้ำ + LO2 + SV7 + FT3 + W4) & One Click ERP v3.25.1",
+  "summary": "One Click ERP v3.26.0 (เช็กออเดอร์ซ้ำข้ามเครื่องจากตาราง Sales Order ของ iU อัตโนมัติ + หน้าต่างสรุป Apple M8-7 L4 + แก้ COD ชำระปลายทาง) & One Click iTec v1.7.30",
   "versions": {
-    "One Click ERP": "3.25.1",
+    "One Click ERP": "3.26.0",
     "One Click Zaapi": "2.1.10",
     "One Click ALL": "3.3.7",
     "One Click Seller": "1.7.6",

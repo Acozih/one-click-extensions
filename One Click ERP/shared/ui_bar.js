@@ -443,40 +443,60 @@
     return nextOrder;
   }
 
-  function isSameLocalDay(tsA, tsB = Date.now()) {
-    const a = new Date(Number(tsA) || 0);
-    const b = new Date(Number(tsB) || 0);
-    return a.getFullYear() === b.getFullYear() &&
-      a.getMonth() === b.getMonth() &&
-      a.getDate() === b.getDate();
-  }
+  const DUPLICATE_GUARD_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
   function findDuplicateOrderRecord(orderData, map = completedOrdersMap) {
     if (!orderData || !map || typeof map !== 'object') return null;
     const cleanSb = String(orderData.sbCode || '').trim().toUpperCase();
     const fp = orderData.fingerprint ||
       (typeof buildOrderFingerprint === 'function' ? buildOrderFingerprint(orderData) : '');
+    const phoneDigits = String(orderData.phone || '').replace(/\D/g, '');
+    const totalInt = Math.round(parseFloat(String(orderData.totalAmount || '').replace(/[^\d.-]/g, '')) || 0);
+    const phoneTotalKey = (phoneDigits && totalInt > 0) ? `phone_total:${phoneDigits}|${totalInt}` : '';
 
     let entry = null;
     if (cleanSb && map[`sb:${cleanSb}`]) {
       entry = map[`sb:${cleanSb}`];
     } else if (fp && map[fp]) {
       entry = map[fp];
+    } else if (phoneTotalKey && map[phoneTotalKey]) {
+      entry = map[phoneTotalKey];
     }
-    if (!entry || !Number(entry.doneAt)) return null;
-    if (!isSameLocalDay(entry.doneAt, Date.now())) return null;
+    const doneAt = Number(entry?.doneAt) || 0;
+    if (!entry || doneAt <= 0) return null;
+    const ageMs = Date.now() - doneAt;
+    if (ageMs > DUPLICATE_GUARD_WINDOW_MS) return null;
     return entry;
   }
 
-  function formatRelativeThaiTime(ts) {
-    const d = new Date(Number(ts) || 0);
+  function formatThaiDateTimeAndAge(ts) {
+    const d = new Date(Number(ts) || Date.now());
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
     const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    const diffMin = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
-    const ago = diffMin < 1
-      ? 'เมื่อสักครู่'
-      : (diffMin < 60 ? `${diffMin} นาทีที่แล้ว` : `${Math.floor(diffMin / 60)} ชม. ${diffMin % 60} นาทีที่แล้ว`);
-    return { clock: `${hh}:${mm} น.`, ago };
+    const min = String(d.getMinutes()).padStart(2, '0');
+    const diffMs = Math.max(0, Date.now() - d.getTime());
+    const diffMin = Math.round(diffMs / 60000);
+    let ago = '';
+    if (diffMin < 1) {
+      ago = 'เมื่อสักครู่';
+    } else if (diffMin < 60) {
+      ago = `${diffMin} นาทีที่แล้ว`;
+    } else if (diffMin < 24 * 60) {
+      const hrs = Math.floor(diffMin / 60);
+      const rem = diffMin % 60;
+      ago = rem > 0 ? `${hrs} ชม. ${rem} นาทีที่แล้ว` : `${hrs} ชม. ที่แล้ว`;
+    } else {
+      const days = Math.floor(diffMin / (24 * 60));
+      ago = `${days} วันที่แล้ว`;
+    }
+    return {
+      dateStr: `${dd}/${mm}/${yyyy}`,
+      clock: `${hh}:${min}`,
+      ago,
+      full: `${dd}/${mm}/${yyyy} เวลา ${hh}:${min} (${ago})`
+    };
   }
 
   function showDuplicateOrderConfirmDG1(orderData, dupEntry) {
@@ -495,78 +515,109 @@
         dupEntry?.customerName ||
         'ลูกค้า'
       );
-      const totalLabel = orderData?.totalAmount ? ` (฿${orderData.totalAmount})` : '';
-      const { clock, ago } = formatRelativeThaiTime(dupEntry?.doneAt);
+      const rawTotal = String(orderData?.totalAmount || dupEntry?.totalAmount || '').trim();
+      const totalLabel = rawTotal ? `฿${rawTotal}` : '-';
+      const timeInfo = formatThaiDateTimeAndAge(dupEntry?.doneAt);
 
       const overlay = document.createElement('div');
       overlay.id = 'erp-dup-order-modal';
       overlay.style.cssText = `
         position: fixed; inset: 0; z-index: 2147483647;
-        background: rgba(15, 23, 42, 0.24); backdrop-filter: blur(2px);
+        background: rgba(15, 23, 42, 0.34);
         display: flex; align-items: center; justify-content: center; padding: 16px;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        animation: erpDg1Fade 0.18s ease-out both;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", sans-serif;
+        animation: erpDg1Fade 0.14s ease-out both;
       `;
 
       overlay.innerHTML = `
         <style>
           @keyframes erpDg1Fade { from { opacity: 0; } to { opacity: 1; } }
           @keyframes erpDg1Pop {
-            from { opacity: 0; transform: translateY(14px) scale(0.975); }
+            from { opacity: 0; transform: translateY(8px) scale(0.985); }
             to { opacity: 1; transform: translateY(0) scale(1); }
           }
-          #erp-dup-order-modal .dg1-card {
-            background: rgba(255, 255, 255, 0.97);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border-radius: 16px;
-            padding: 16px 18px;
-            border: 1px solid rgba(255, 255, 255, 0.95);
-            box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18);
+          #erp-dup-order-modal .d1c {
+            background: #fafafc;
+            border: 0.5px solid rgba(0, 0, 0, 0.09);
+            border-radius: 22px;
+            padding: 24px 26px;
+            box-shadow: 0 22px 52px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.05);
             width: 100%;
-            animation: erpDg1Pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+            max-width: 520px;
+            color: #1d1d1f;
+            animation: erpDg1Pop 0.18s ease-out both;
           }
-          #erp-dup-order-modal .dg1-dock {
-            background: rgba(255, 255, 255, 0.96);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border: 1px solid rgba(255, 255, 255, 0.95);
-            border-radius: 99px;
-            padding: 5px;
-            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.2);
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            animation: erpDg1Pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+          #erp-dup-order-modal .d1c-ey {
+            font-size: 12.5px; font-weight: 600; color: #86868b;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
           }
-          #erp-dup-order-modal .dg1-btn {
-            border: none;
-            border-radius: 99px;
-            padding: 8px 20px;
-            font-size: 13.5px;
+          #erp-dup-order-modal .d1c-title {
+            font-size: 18.5px;
             font-weight: 600;
-            cursor: pointer;
-            transition: transform 0.15s ease, background 0.15s ease;
+            color: #1d1d1f;
+            letter-spacing: -0.02em;
+            margin: 3px 0 16px;
           }
-          #erp-dup-order-modal .dg1-btn:hover { transform: translateY(-1px); }
-          #erp-dup-order-modal .dg1-cancel { background: transparent; color: #475569; }
-          #erp-dup-order-modal .dg1-cancel:hover { background: #f1f5f9; color: #0f172a; }
-          #erp-dup-order-modal .dg1-confirm { background: #0f172a; color: #ffffff; }
-          #erp-dup-order-modal .dg1-confirm:hover { background: #1e293b; }
+          #erp-dup-order-modal .d1c-card {
+            background: #ffffff;
+            border-radius: 15px;
+            padding: 6px 18px;
+            border: 0.5px solid rgba(0, 0, 0, 0.08);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+            margin-bottom: 18px;
+          }
+          #erp-dup-order-modal .d1c-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 12px;
+            padding: 9px 0;
+            border-top: 0.5px solid #e5e5ea;
+            font-size: 14px;
+            font-variant-numeric: tabular-nums;
+          }
+          #erp-dup-order-modal .d1c-row:first-child { border-top: 0; }
+          #erp-dup-order-modal .d1c-row span { color: #6e6e73; }
+          #erp-dup-order-modal .d1c-row b { color: #1d1d1f; font-weight: 600; text-align: right; }
+          #erp-dup-order-modal .d1c-row b.d1c-time { color: #d70015; }
+          #erp-dup-order-modal .d1c-acts {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+          }
+          #erp-dup-order-modal .d1c-btn {
+            border-radius: 980px;
+            padding: 9px 20px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            font-family: inherit;
+            border: 0;
+          }
+          #erp-dup-order-modal .d1c-cancel {
+            background: #e8e8ed;
+            color: #1d1d1f;
+          }
+          #erp-dup-order-modal .d1c-cancel:hover { background: #dcdce2; }
+          #erp-dup-order-modal .d1c-confirm {
+            background: #1d1d1f;
+            color: #ffffff;
+          }
+          #erp-dup-order-modal .d1c-confirm:hover { background: #333336; }
         </style>
-        <div style="width:100%;max-width:480px;display:flex;flex-direction:column;gap:10px;align-items:center;">
-          <div class="dg1-card">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span style="display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:6px;color:#c2410c;background:#ffedd5;">ออเดอร์ซ้ำวันนี้</span>
-              ${cleanSb ? `<strong style="font-size:15px;color:#0f172a;">${escapeHtml(cleanSb)}</strong>` : `<strong style="font-size:15px;color:#0f172a;">${escapeHtml(customerLabel)}</strong>`}
-            </div>
-            <div style="font-size:13.5px;color:#475569;margin-top:8px;line-height:1.5;">
-              <strong style="color:#0f172a;">${escapeHtml(customerLabel)}${escapeHtml(totalLabel)}</strong> เคยถูกส่งลง iU ไปแล้วเมื่อ <strong style="color:#b45309;">${escapeHtml(clock)}</strong> <span style="color:#94a3b8;">(${escapeHtml(ago)})</span>
-            </div>
+        <div class="d1c">
+          <div class="d1c-ey">${escapeHtml(dupEntry?.source === 'iu_list' ? (dupEntry?.orderNo || cleanSb || 'ระบบ iU (ข้ามเครื่อง)') : (cleanSb || 'ประวัติ 7 วัน'))}</div>
+          <div class="d1c-title">${dupEntry?.source === 'iu_list' ? 'พบออเดอร์นี้ในระบบ iU แล้ว' : 'พบประวัติส่งออเดอร์นี้แล้ว'}</div>
+          <div class="d1c-card">
+            ${dupEntry?.orderNo ? `<div class="d1c-row"><span>เลขที่ใบสั่งซื้อ</span><b>${escapeHtml(dupEntry.orderNo)}</b></div>` : ''}
+            <div class="d1c-row"><span>เลขที่สเปก</span><b>${escapeHtml(cleanSb || '-')}</b></div>
+            <div class="d1c-row"><span>ชื่อลูกค้า</span><b>${escapeHtml(customerLabel)}</b></div>
+            <div class="d1c-row"><span>ยอดรวมสุทธิ</span><b>${escapeHtml(totalLabel)}</b></div>
+            <div class="d1c-row"><span>${dupEntry?.source === 'iu_list' ? 'พบในระบบ iU' : 'ส่งลง iU ล่าสุด'}</span><b class="d1c-time">${escapeHtml(timeInfo.full)}</b></div>
           </div>
-          <div class="dg1-dock">
-            <button type="button" id="erp-dg1-cancel" class="dg1-btn dg1-cancel">ยกเลิก</button>
-            <button type="button" id="erp-dg1-confirm" class="dg1-btn dg1-confirm">ยืนยันทำซ้ำ</button>
+          <div class="d1c-acts">
+            <button type="button" id="erp-dg1-cancel" class="d1c-btn d1c-cancel">ยกเลิก</button>
+            <button type="button" id="erp-dg1-confirm" class="d1c-btn d1c-confirm">ยืนยันทำรายการ</button>
           </div>
         </div>
       `;

@@ -475,11 +475,49 @@
     if (old) old.remove();
   }
 
-  function renderIuErrorAlertModal(issues = []) {
+  function showIuAppleToast(message) {
+    if (typeof document === 'undefined' || !document.body || !message) return;
+    const old = document.getElementById('erp-iu-apple-toast');
+    if (old) old.remove();
+    const toast = document.createElement('div');
+    toast.id = 'erp-iu-apple-toast';
+    toast.dataset.erpHelper = '1';
+    toast.textContent = normalizeThai(String(message));
+    toast.style.cssText = `
+      position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(8px);
+      z-index: 2147483647; background: rgba(29, 29, 31, 0.92);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      color: #ffffff; padding: 10px 20px; border-radius: 980px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Noto Sans Thai", sans-serif;
+      font-size: 13px; font-weight: 500; letter-spacing: -0.01em;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    `;
+    document.body.appendChild(toast);
+    requestAnimationFrame(() => {
+      toast.style.opacity = '1';
+      toast.style.transform = 'translateX(-50%) translateY(0)';
+    });
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateX(-50%) translateY(6px)';
+      setTimeout(() => toast.remove(), 220);
+    }, 2200);
+  }
+
+  function buildAdmetaSpecUrl(sbCode, isDiy = false) {
+    const clean = String(sbCode || '').trim().toUpperCase();
+    if (!clean) return '';
+    return `https://admeta.me/admin/spec-builder-${isDiy ? 'diy' : 'v2'}/${encodeURIComponent(clean)}`;
+  }
+
+  function renderIuErrorAlertModal(issues = [], onFixApplied = null) {
     removeIuErrorAlertModal();
     if (!document.body || !Array.isArray(issues) || issues.length === 0) return;
 
     const esc = (s) => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s ?? ''));
+    const fmtNum = (n) => formatNumberWithCommas(Math.round(Number(n) || 0));
     const classifyIssue = (item) => {
       const g = normalizeThai(item.group || '').trim();
       const f = normalizeThai(item.field || '').trim();
@@ -533,13 +571,12 @@
     overlay.dataset.erpHelper = '1';
     overlay.style.cssText = `
       position: fixed; inset: 0; z-index: 2147483647;
-      background: rgba(15, 23, 42, 0.24); backdrop-filter: blur(2px);
+      background: rgba(15, 23, 42, 0.30); backdrop-filter: blur(2px);
       display: flex; align-items: center; justify-content: center; padding: 16px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      animation: erpF1BackdropIn 0.2s ease-out both;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", sans-serif;
+      animation: erpF1BackdropIn 0.16s ease-out both;
     `;
 
-    // F1 Floating Notification Stack (+20% larger) + macOS staggered spring entrance & hover lift
     const animStyle = `
       <style>
         @keyframes erpF1BackdropIn {
@@ -547,106 +584,194 @@
           to { opacity: 1; }
         }
         @keyframes erpF1CardIn {
-          from { opacity: 0; transform: translateY(14px) scale(0.975); }
+          from { opacity: 0; transform: translateY(10px) scale(0.985); }
           to { opacity: 1; transform: translateY(0) scale(1); }
         }
         #erp-iu-error-modal .erp-f1-card {
-          background: rgba(255, 255, 255, 0.97);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
-          border-radius: 15px;
+          background: #ffffff;
+          border-radius: 12px;
           padding: 12px 16px;
-          border: 1px solid rgba(255, 255, 255, 0.94);
-          box-shadow: 0 10px 28px rgba(15, 23, 42, 0.15);
+          border: 1px solid #cfd6e1;
+          box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
-          animation: erpF1CardIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+          transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+          animation: erpF1CardIn 0.22s ease-out both;
         }
         #erp-iu-error-modal .erp-f1-card.is-jumpable { cursor: pointer; }
         #erp-iu-error-modal .erp-f1-card.is-jumpable:hover {
-          transform: translateY(-2.5px);
-          background: #ffffff;
-          border-color: rgba(15, 23, 42, 0.12);
-          box-shadow: 0 16px 36px rgba(15, 23, 42, 0.22);
+          transform: translateY(-1.5px);
+          border-color: #94a3b8;
+          box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18);
         }
-        #erp-iu-error-modal .erp-f1-card.is-jumpable:active {
-          transform: translateY(-0.5px) scale(0.995);
+        #erp-iu-error-modal .m87-sheet {
+          background: #fafafc;
+          border: 0.5px solid rgba(0, 0, 0, 0.09);
+          border-radius: 22px;
+          padding: 25px 28px;
+          box-shadow: 0 22px 52px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.05);
+          color: #1d1d1f;
+          animation: erpF1CardIn 0.22s ease-out both;
         }
+        #erp-iu-error-modal .m87-ey {
+          font-size: 13.5px; font-weight: 600; color: #86868b;
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        }
+        #erp-iu-error-modal .m87-h2 {
+          font-size: 20px; font-weight: 600; letter-spacing: -0.02em;
+          color: #1d1d1f; margin: 3px 0 18px;
+        }
+        #erp-iu-error-modal .m87-cols {
+          display: grid; grid-template-columns: 1fr 1fr; gap: 15px;
+        }
+        #erp-iu-error-modal .m87-box {
+          border-radius: 16px; padding: 16px 19px;
+        }
+        #erp-iu-error-modal .m87-old {
+          background: #ededf0; color: #6e6e73;
+        }
+        #erp-iu-error-modal .m87-new {
+          background: #ffffff; color: #1d1d1f;
+          border: 0.5px solid rgba(0, 0, 0, 0.08);
+          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
+        }
+        #erp-iu-error-modal .m87-t {
+          font-size: 13.5px; font-weight: 600; margin-bottom: 11px;
+        }
+        #erp-iu-error-modal .m87-row {
+          display: flex; justify-content: space-between; align-items: baseline;
+          font-size: 15.5px; padding: 8px 0; border-top: 0.5px solid #e5e5ea; gap: 10px;
+          font-variant-numeric: tabular-nums;
+        }
+        #erp-iu-error-modal .m87-row:first-of-type { border-top: 0; }
+        #erp-iu-error-modal .m87-err {
+          color: #d70015; text-decoration: line-through; font-weight: 500;
+        }
+        #erp-iu-error-modal .m87-ft {
+          display: flex; justify-content: space-between; align-items: center;
+          gap: 12px; margin-top: 18px; flex-wrap: wrap;
+        }
+        #erp-iu-error-modal .m87-l4 b {
+          display: block; font-size: 13.5px; font-weight: 600; color: #d70015;
+        }
+        #erp-iu-error-modal .m87-l4 span {
+          display: block; font-size: 12px; color: #86868b; margin-top: 2px; font-variant-numeric: tabular-nums;
+        }
+        #erp-iu-error-modal .m87-gray {
+          background: #e8e8ed; color: #1d1d1f; border: 0; border-radius: 980px;
+          padding: 10px 20px; font-size: 14.5px; font-weight: 500; cursor: pointer; font-family: inherit;
+        }
+        #erp-iu-error-modal .m87-gray:hover { background: #dcdce2; }
+        #erp-iu-error-modal .m87-dark {
+          background: #1d1d1f; color: #ffffff; border: 0; border-radius: 980px;
+          padding: 10px 22px; font-size: 14.5px; font-weight: 500; cursor: pointer; font-family: inherit;
+        }
+        #erp-iu-error-modal .m87-dark:hover { background: #333336; }
         #erp-iu-error-modal .erp-f1-arrow {
-          border: none;
-          background: transparent;
-          color: #94a3b8;
-          font-size: 16px;
-          font-weight: 700;
-          padding: 0 3px;
-          cursor: pointer;
-          flex-shrink: 0;
-          line-height: 1;
-          transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease;
-        }
-        #erp-iu-error-modal .erp-f1-card.is-jumpable:hover .erp-f1-arrow {
-          transform: translateX(3px);
-          color: #0f172a;
+          border: none; background: transparent; color: #94a3b8;
+          font-size: 16px; font-weight: 700; padding: 0 3px; cursor: pointer; flex-shrink: 0; line-height: 1;
         }
         #erp-iu-error-modal .erp-f1-ok {
-          padding: 9px 26px;
-          border-radius: 99px;
-          border: none;
-          background: #0f172a;
-          color: #ffffff;
-          font-size: 14px;
-          font-weight: 600;
-          cursor: pointer;
-          box-shadow: 0 8px 20px rgba(15, 23, 42, 0.24);
-          transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, background 0.16s ease;
-          animation: erpF1CardIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+          padding: 8px 22px; border-radius: 8px; border: 1px solid #18181b;
+          background: #18181b; color: #ffffff; font-size: 13px; font-weight: 600;
+          cursor: pointer; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.2);
+          font-family: inherit;
+          animation: erpF1CardIn 0.22s ease-out both;
         }
-        #erp-iu-error-modal .erp-f1-ok:hover {
-          transform: translateY(-1.5px);
-          background: #1e293b;
-          box-shadow: 0 12px 26px rgba(15, 23, 42, 0.32);
-        }
-        #erp-iu-error-modal .erp-f1-ok:active {
-          transform: translateY(0) scale(0.98);
-        }
+        #erp-iu-error-modal .erp-f1-ok:hover { background: #27272a; }
       </style>
     `;
 
     const cardsHtml = issues.map((item, idx) => {
+      const delayMs = Math.min(idx * 45, 360);
+      if (item && item.priceFix) {
+        const pf = item.priceFix;
+        const curTot = pf.currentTotal ?? 0;
+        const curDep = pf.currentDeposit ?? 0;
+        const curCod = pf.currentCod ?? 0;
+        const sugTot = pf.suggestedTotal ?? curTot;
+        const sugDep = pf.suggestedDeposit ?? curDep;
+        const sugCod = pf.suggestedCod ?? curCod;
+        const totChanged = Math.abs(sugTot - curTot) > 1;
+        const depChanged = Math.abs(sugDep - curDep) > 1;
+        const codChanged = Math.abs(sugCod - curCod) > 1;
+        const eyebrowText = pf.sbCode || pf.customerName || 'ตรวจสอบยอดก่อนบันทึก';
+        const sbLink = pf.sbCode ? buildAdmetaSpecUrl(pf.sbCode, Boolean(pf.isDiyBuild)) : '';
+        const eyebrowHtml = sbLink
+          ? `<a href="${esc(sbLink)}" target="_blank" rel="noopener noreferrer" class="m87-ey" style="text-decoration:none;color:#0066cc;" title="เปิดสเปกบน Admeta">${esc(pf.sbCode)} ↗</a>`
+          : `<div class="m87-ey">${esc(eyebrowText)}</div>`;
+        const rightTitle = pf.hasTotalMismatch ? 'ที่ถูกต้อง (บวกสินค้าจริง)' : 'ที่ถูกต้อง';
+        const errCount = [totChanged, depChanged, codChanged].filter(Boolean).length || 1;
+        const l4Sub = pf.hasTotalMismatch
+          ? `บวกสินค้าจริง ฿${fmtNum(sugTot)} หักมัดจำ ฿${fmtNum(sugDep)}`
+          : `ยอดรวม ฿${fmtNum(sugTot)} หักมัดจำ ฿${fmtNum(sugDep)}`;
+        return `
+          <div class="m87-sheet" data-fix-card="${idx}" style="animation-delay:${delayMs}ms;">
+            ${eyebrowHtml}
+            <div class="m87-h2">เทียบยอดเดิมกับยอดที่ถูกต้อง</div>
+            <div class="m87-cols">
+              <div class="m87-box m87-old">
+                <div class="m87-t">บนฟอร์มตอนนี้</div>
+                <div class="m87-row"><span>ราคารวม</span><span class="${totChanged ? 'm87-err' : ''}">฿${esc(fmtNum(curTot))}</span></div>
+                <div class="m87-row"><span>มัดจำ</span><span class="${depChanged ? 'm87-err' : ''}">฿${esc(fmtNum(curDep))}</span></div>
+                <div class="m87-row"><span>ปลายทาง</span><span class="${codChanged ? 'm87-err' : ''}">฿${esc(fmtNum(curCod))}</span></div>
+              </div>
+              <div class="m87-box m87-new">
+                <div class="m87-t">${esc(rightTitle)}</div>
+                <div class="m87-row"><span>ราคารวม</span><b${totChanged ? ' style="color:#1d1d1f;"' : ''}>฿${esc(fmtNum(sugTot))}</b></div>
+                <div class="m87-row"><span>มัดจำ</span><b${depChanged ? ' style="color:#0071e3;"' : ''}>฿${esc(fmtNum(sugDep))}</b></div>
+                <div class="m87-row"><span>ปลายทาง</span><b${codChanged ? ' style="color:#0071e3;"' : ''}>฿${esc(fmtNum(sugCod))}</b></div>
+              </div>
+            </div>
+            <div class="m87-ft">
+              <div class="m87-l4">
+                <b>พบยอดไม่ถูกต้อง ${errCount} ช่อง</b>
+                <span>${esc(l4Sub)}</span>
+              </div>
+              <div style="display:flex;gap:10px;">
+                <button type="button" class="m87-gray" data-close-fix="${idx}">ปิด</button>
+                <button type="button" class="m87-dark" data-apply-fix="${idx}">แก้เป็นฝั่งขวา</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
       const meta = classifyIssue(item);
       const hasTarget = Boolean(item.inputEl);
       const tagStyle = meta.kind === 'red'
-        ? 'color:#dc2626;background:#fee2e2;'
+        ? 'color:#b91c1c;background:#fee2e2;'
         : 'color:#c2410c;background:#ffedd5;';
       const fullTooltip = `${meta.tag}${meta.title ? ' ' + meta.title : ''}${meta.detail ? ' — ' + meta.detail : ''}`;
-      const delayMs = Math.min(idx * 55, 440);
       return `
         <div class="erp-f1-card${hasTarget ? ' is-jumpable' : ''}" ${hasTarget ? `data-jump-row="${idx}"` : ''} title="${esc(fullTooltip)}" style="animation-delay:${delayMs}ms;">
           <div style="flex:1;min-width:0;">
             <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
               <span style="display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:6px;white-space:nowrap;${tagStyle}">${esc(meta.tag)}</span>
-              ${meta.title ? `<span style="font-size:14px;font-weight:600;color:#111827;">${esc(meta.title)}</span>` : ''}
+              ${meta.title ? `<span style="font-size:13.5px;font-weight:700;color:#0f172a;">${esc(meta.title)}</span>` : ''}
             </div>
-            ${meta.detail ? `<div style="font-size:13.5px;color:#64748b;margin-top:4px;line-height:1.4;word-break:break-word;">${esc(meta.detail)}</div>` : ''}
+            ${meta.detail ? `<div style="font-size:13px;color:#475569;margin-top:4px;line-height:1.4;word-break:break-word;">${esc(meta.detail)}</div>` : ''}
           </div>
           ${hasTarget ? `<button type="button" class="erp-f1-arrow" data-jump-idx="${idx}" title="ไปที่ช่องนี้">→</button>` : ''}
         </div>
       `;
     }).join('');
 
-    const btnDelayMs = Math.min(issues.length * 55 + 30, 500);
+    const hasOnlySingleFixCard = issues.length === 1 && Boolean(issues[0]?.priceFix);
+    const hasAnyFixCard = issues.some(it => Boolean(it?.priceFix));
+    const btnDelayMs = Math.min(issues.length * 45 + 20, 420);
     overlay.innerHTML = `
       ${animStyle}
-      <div style="width:100%;max-width:552px;max-height:86vh;display:flex;flex-direction:column;gap:10px;">
-        <div style="display:flex;flex-direction:column;gap:10px;overflow-y:auto;padding:6px 4px;">
+      <div style="width:100%;max-width:${hasAnyFixCard ? '648px' : '560px'};max-height:88vh;display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;flex-direction:column;gap:12px;overflow-y:auto;padding:4px;">
           ${cardsHtml}
         </div>
+        ${hasOnlySingleFixCard ? '' : `
         <div style="display:flex;justify-content:center;margin-top:2px;">
-          <button type="button" id="erp-err-modal-ok" class="erp-f1-ok" style="animation-delay:${btnDelayMs}ms;">ตกลง · ปิดทั้งหมด (${issues.length})</button>
-        </div>
+          <button type="button" id="erp-err-modal-ok" class="erp-f1-ok" style="animation-delay:${btnDelayMs}ms;">ปิดหน้าต่าง (${issues.length})</button>
+        </div>`}
       </div>
     `;
 
@@ -671,6 +796,55 @@
     });
     overlay.querySelector('#erp-err-modal-x')?.addEventListener('click', closeModal);
     overlay.querySelector('#erp-err-modal-ok')?.addEventListener('click', closeModal);
+    const handleFixDone = (idx, pf, useDiscount) => {
+      const cardEl = overlay.querySelector(`[data-fix-card="${idx}"]`);
+      if (cardEl) cardEl.remove();
+      if (typeof onFixApplied === 'function') {
+        try { onFixApplied(pf, useDiscount); } catch (_) {}
+      }
+      const remaining = overlay.querySelectorAll('.erp-f1-card, .m87-sheet').length;
+      if (remaining === 0) {
+        closeModal();
+      } else {
+        const okBtn = overlay.querySelector('#erp-err-modal-ok');
+        if (okBtn) okBtn.textContent = `ปิดหน้าต่าง (${remaining})`;
+      }
+    };
+    overlay.querySelectorAll('button[data-apply-fix]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = parseInt(btn.dataset.applyFix, 10);
+        const pf = issues[idx]?.priceFix;
+        if (!pf) return;
+        applyPaymentFixToForm(pf, null, false);
+        showIuAppleToast(
+          pf.hasTotalMismatch
+            ? `อัปเดตแล้ว · ราคารวม ฿${fmtNum(pf.suggestedTotal)} / ปลายทาง ฿${fmtNum(pf.suggestedCod)}`
+            : `อัปเดตแล้ว · ${pf.targetFieldLabel} ฿${fmtNum(pf.suggestedValue)}`
+        );
+        handleFixDone(idx, pf, false);
+      });
+    });
+    overlay.querySelectorAll('button[data-apply-disc]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = parseInt(btn.dataset.applyDisc, 10);
+        const pf = issues[idx]?.priceFix;
+        if (!pf) return;
+        applyPaymentFixToForm(pf, null, true);
+        handleFixDone(idx, pf, true);
+      });
+    });
+    overlay.querySelectorAll('button[data-close-fix]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = parseInt(btn.dataset.closeFix, 10);
+        const cardEl = overlay.querySelector(`[data-fix-card="${idx}"]`);
+        if (cardEl) cardEl.remove();
+        const remaining = overlay.querySelectorAll('.erp-f1-card, .m87-sheet').length;
+        if (remaining === 0) closeModal();
+      });
+    });
     overlay.querySelectorAll('button[data-jump-idx]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -741,18 +915,19 @@
       }
     }
 
+    const cardBorder = hasOutOfStock ? '1px solid #dc2626' : '0.5px solid rgba(0, 0, 0, 0.09)';
     const baseStyle = `
       z-index: 50;
-      max-width: 390px;
-      background: ${bgTint};
-      border: 1.5px solid ${accent};
-      border-radius: 12px;
-      padding: 10px 14px;
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.10);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      max-width: 410px;
+      background: #ffffff;
+      border: ${cardBorder};
+      border-radius: 16px;
+      padding: 12px 15px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Noto Sans Thai", sans-serif;
       font-size: 12.5px;
       line-height: 1.45;
-      color: #1f2937;
+      color: #1d1d1f;
     `;
 
     if (targetCol) {
@@ -772,57 +947,59 @@
     }
 
     const esc = (s) => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s ?? ''));
-    const channelBadge = `<span style="background:#111827;color:#fff;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;">${esc(order.channel || 'Facebook')}</span>`;
-    const sbHref = order.sbCode
-      ? `https://admeta.me/admin/spec-builder-${order.isDiyBuild ? 'diy' : 'v2'}/${encodeURIComponent(order.sbCode)}`
-      : '';
+    const channelBadge = `<span style="background:#f2f2f7;color:#1d1d1f;padding:2px 8px;border-radius:980px;font-weight:600;font-size:11px;">${esc(order.channel || 'Facebook')}</span>`;
+    const sbHref = order.sbCode ? buildAdmetaSpecUrl(order.sbCode, Boolean(order.isDiyBuild)) : '';
     const sbBadge = order.sbCode
-      ? `<a href="${esc(sbHref)}" target="_blank" rel="noopener noreferrer" title="คลิกเพื่อเปิดสเปค ${esc(order.sbCode)} บน Admeta" style="background:#e0f2fe;color:#0369a1;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;text-decoration:none;border:1px solid #bae6fd;">🔗 ${esc(order.sbCode)}</a>`
+      ? `<a href="${esc(sbHref)}" target="_blank" rel="noopener noreferrer" title="คลิกเพื่อเปิดสเปค ${esc(order.sbCode)} บน Admeta" style="color:#0066cc;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;font-size:11px;text-decoration:none;">${esc(order.sbCode)} ↗</a>`
       : '';
     const vatBadge = vatLabel
-      ? `<span style="background:#ede9fe;color:#5b21b6;padding:1px 7px;border-radius:999px;font-weight:700;font-size:11px;">${esc(vatLabel)}</span>`
+      ? `<span style="background:#f2f2f7;color:#6e6e73;padding:2px 7px;border-radius:980px;font-weight:600;font-size:10.5px;">${esc(vatLabel)}</span>`
       : '';
 
     const payBreakdown = (order.codAmount && order.codAmount !== '0')
-      ? ` <span style="color:#6b7280;font-size:11.5px;">(มัดจำ ฿${esc(order.depositAmount || '0')} / ปลายทาง ฿${esc(order.codAmount)})</span>`
+      ? ` <span style="color:#6e6e73;font-size:11.5px;font-variant-numeric:tabular-nums;">(มัดจำ ฿${esc(order.depositAmount || '0')} / ปลายทาง ฿${esc(order.codAmount)})</span>`
       : (order.depositAmount && order.depositAmount !== order.totalAmount
-          ? ` <span style="color:#6b7280;font-size:11.5px;">(มัดจำ ฿${esc(order.depositAmount)})</span>`
+          ? ` <span style="color:#6e6e73;font-size:11.5px;font-variant-numeric:tabular-nums;">(มัดจำ ฿${esc(order.depositAmount)})</span>`
           : '');
 
     const renderStockCategoryChips = (items, badgeBg, badgeColor) => items.map(i => {
       const label = i.category || i.name;
-      return `<span title="${esc(i.name || label)}" style="display:inline-block;background:${badgeBg};color:${badgeColor};padding:1px 6px;border-radius:5px;font-size:11px;font-weight:700;margin-left:4px;vertical-align:middle;">${esc(label)}</span>`;
+      return `<span title="${esc(i.name || label)}" style="display:inline-block;background:${badgeBg};color:${badgeColor};padding:1px 7px;border-radius:980px;font-size:11px;font-weight:600;margin-left:4px;vertical-align:middle;">${esc(label)}</span>`;
     }).join('');
 
     const outOfStockBlock = outOfStockItems.length > 0
-      ? `<div style="margin-top:5px;padding:5px 8px;border-radius:7px;background:#fef2f2;border:1px solid #fca5a5;color:#b91c1c;font-size:11.5px;font-weight:700;line-height:1.6;">🔴 สินค้าหมด (${outOfStockItems.length}):${renderStockCategoryChips(outOfStockItems, '#fee2e2', '#991b1b')}</div>`
+      ? `<div style="margin-top:6px;padding:6px 10px;border-radius:10px;background:#fff5f5;color:#d70015;font-size:11.5px;font-weight:600;line-height:1.6;">สินค้าหมด (${outOfStockItems.length}):${renderStockCategoryChips(outOfStockItems, '#ffe4e6', '#b91c1c')}</div>`
       : '';
 
     const lowStockBlock = lowStockItems.length > 0
-      ? `<div style="margin-top:5px;padding:5px 8px;border-radius:7px;background:#fefce8;border:1px solid #facc15;color:#a16207;font-size:11.5px;font-weight:700;line-height:1.6;">🟡 ใกล้หมด (${lowStockItems.length}):${renderStockCategoryChips(lowStockItems, '#fef08a', '#854d0e')}</div>`
+      ? `<div style="margin-top:6px;padding:6px 10px;border-radius:10px;background:#f5f5f7;color:#92400e;font-size:11.5px;font-weight:600;line-height:1.6;">สต็อกใกล้หมด (${lowStockItems.length}):${renderStockCategoryChips(lowStockItems, '#fef3c7', '#92400e')}</div>`
       : '';
 
+    const statusDotColor = hasOutOfStock ? '#d70015' : (hasWarnings ? '#c2410c' : '#15803d');
     const statusLine = hasWarnings
-      ? `<div style="margin-top:5px;color:#c2410c;font-weight:600;">⚠️ เช็กก่อนบันทึก: ${esc(cleanWarnings.join(' • '))}</div>`
-      : `<div style="margin-top:5px;color:#047857;font-weight:700;">✅ กรอกครบพร้อมกดบันทึก${admetaCount > 0 ? ` (${admetaCount} รายการจาก Admeta)` : ''}</div>`;
+      ? `<div style="color:${statusDotColor};font-weight:600;font-size:12px;">เช็กก่อนบันทึก: ${esc(cleanWarnings.join(' • '))}</div>`
+      : `<div style="color:#15803d;font-weight:600;font-size:12px;">กรอกครบพร้อมบันทึก${admetaCount > 0 ? ` (${admetaCount} รายการจาก Admeta)` : ''}</div>`;
 
     card.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
-        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
           ${channelBadge}
-          <strong style="font-size:12.5px;">${esc(customerName)}</strong>
+          <strong style="font-size:13px;color:#1d1d1f;letter-spacing:-0.01em;">${esc(customerName)}</strong>
           ${sbBadge}
           ${vatBadge}
         </div>
-        <button type="button" id="erp-iu-summary-close" style="border:none;background:transparent;color:#6b7280;font-size:16px;line-height:1;cursor:pointer;padding:0 2px;">×</button>
+        <button type="button" id="erp-iu-summary-close" style="border:none;background:transparent;color:#86868b;font-size:17px;line-height:1;cursor:pointer;padding:0 2px;">×</button>
       </div>
-      <div style="color:#374151;">
+      <div style="color:#424245;font-variant-numeric:tabular-nums;">
         <span>${esc(modeLabel)}</span>
-        ${order.totalAmount ? ` • <strong>฿${esc(order.totalAmount)}</strong>${payBreakdown}` : ''}
+        ${order.totalAmount ? ` • <strong style="color:#1d1d1f;">฿${esc(order.totalAmount)}</strong>${payBreakdown}` : ''}
       </div>
       ${outOfStockBlock}
       ${lowStockBlock}
-      ${statusLine}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding-top:8px;border-top:0.5px solid #e5e5ea;">
+        <div style="flex:1;min-width:0;">${statusLine}</div>
+        <button type="button" id="erp-iu-summary-recheck" style="flex-shrink:0;border:0;background:#e8e8ed;color:#1d1d1f;border-radius:980px;padding:5px 12px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;">ตรวจสอบยอด</button>
+      </div>
     `;
 
     (targetCol || document.body).appendChild(card);
@@ -830,19 +1007,432 @@
     if (closeBtn) {
       closeBtn.addEventListener('click', () => card.remove());
     }
+    const recheckBtn = card.querySelector('#erp-iu-summary-recheck');
+    if (recheckBtn) {
+      recheckBtn.addEventListener('click', () => {
+        showIuRecheckSummaryModalW3A(order, stockAlerts);
+      });
+    }
+  }
+
+  function collectLiveIuAuditSummary(order, stockAlerts = activeStockAlerts) {
+    const safeOrder = order || {};
+    const customerName = normalizeThai(
+      [safeOrder.firstName, safeOrder.lastName].filter(Boolean).join(' ') ||
+      safeOrder.contactName ||
+      'ลูกค้า'
+    );
+    const sbCode = String(safeOrder.sbCode || '').trim().toUpperCase();
+
+    const chatTotal = parseNumericAmount(safeOrder.totalAmount || 0);
+    const chatCod = parseNumericAmount(safeOrder.codAmount || 0);
+    const hasExplicitDeposit = safeOrder.depositAmount !== undefined && safeOrder.depositAmount !== null && String(safeOrder.depositAmount).trim() !== '';
+    const chatDeposit = hasExplicitDeposit
+      ? parseNumericAmount(safeOrder.depositAmount)
+      : (chatCod > 0 ? Math.max(0, chatTotal - chatCod) : chatTotal);
+
+    let formTotal = 0;
+    let formDeposit = 0;
+    let formCod = 0;
+    try {
+      const totalInp = findInputSmart('ราคารวมทั้งหมด', '', 0);
+      const depositInp = findInputSmart('จ่ายมัดจำ', '', 0);
+      const codInp = findInputSmart('เก็บปลายทาง', '', 0);
+      formTotal = totalInp ? parseNumericAmount(totalInp.value || 0) : 0;
+      formDeposit = depositInp ? parseNumericAmount(depositInp.value || 0) : 0;
+      formCod = codInp ? parseNumericAmount(codInp.value || 0) : 0;
+      if (formTotal <= 0) {
+        const sub = readDisplayedAmountByLabel('รวมราคาสินค้า') || 0;
+        const ship = readDisplayedAmountByLabel('ค่าส่ง') || 0;
+        if (sub > 0) formTotal = sub + ship;
+      }
+    } catch (_) {}
+
+    const liveWarnings = [];
+    const liveIssues = [];
+    try {
+      if (order) auditFilledOrderOnForm(order, liveWarnings, liveIssues);
+    } catch (_) {}
+
+    const alertsList = Array.isArray(stockAlerts) ? stockAlerts : [];
+    const outOfStock = alertsList.filter(a => a && a.level === 'out');
+
+    const fmtAmt = (n) => formatNumberWithCommas(Math.round(Number(n) || 0));
+    const fmtDiff = (formVal, chatVal) => {
+      const delta = Math.round(formVal - chatVal);
+      if (Math.abs(delta) <= 1) return { ok: true, status: 'ตรงกัน' };
+      return { ok: false, status: `${delta > 0 ? '+' : '-'}${formatNumberWithCommas(Math.abs(delta))}` };
+    };
+
+    const totalChk = chatTotal > 0 ? fmtDiff(formTotal, chatTotal) : { ok: true, status: 'ปกติ' };
+    const depChk = (chatTotal > 0 || chatDeposit > 0) ? fmtDiff(formDeposit, chatDeposit) : { ok: true, status: 'ปกติ' };
+    const codChk = (chatTotal > 0 || chatCod > 0) ? fmtDiff(formCod, chatCod) : { ok: true, status: 'ปกติ' };
+
+    const livePriceFix = (totalChk.ok || chatTotal <= 0)
+      ? computePaymentFixSuggestion(order, {
+          formTotal: formTotal || chatTotal,
+          formDeposit,
+          formCod
+        })
+      : null;
+
+    const itemOnlyWarnings = liveWarnings.filter(w => !/ช่องราคารวมทั้งหมด|ยอดสินค้าบนฟอร์ม|ยอดคำนวณฟอร์ม/.test(w));
+    const mathOnlyWarnings = liveWarnings.filter(w => /ยอดสินค้าบนฟอร์ม|ยอดคำนวณฟอร์ม/.test(w));
+
+    let itemOk = true;
+    let itemFormText = 'ครบถ้วน';
+    let itemStatusText = 'ปกติ';
+    if (outOfStock.length > 0) {
+      itemOk = false;
+      const tags = outOfStock.map(x => x.category || x.name).filter(Boolean).slice(0, 2).join(', ');
+      itemFormText = `ขาด ${tags || `${outOfStock.length} รายการ`}`;
+      itemStatusText = 'สต็อกหมด';
+    } else if (itemOnlyWarnings.length > 0) {
+      itemOk = false;
+      itemFormText = `พบ ${itemOnlyWarnings.length} รายการ`;
+      itemStatusText = 'ตรวจสอบ';
+    }
+
+    const effectiveTotalOk = totalChk.ok && mathOnlyWarnings.length === 0;
+    const effectiveTotalStatus = !totalChk.ok
+      ? totalChk.status
+      : (mathOnlyWarnings.length > 0 ? 'ยอดคำนวณต่าง' : totalChk.status);
+
+    let effectiveCodOk = codChk.ok;
+    let effectiveCodStatus = codChk.status;
+    let effectiveDepOk = depChk.ok;
+    let effectiveDepStatus = depChk.status;
+    let effectiveTotalOkFinal = effectiveTotalOk;
+    let effectiveTotalStatusFinal = effectiveTotalStatus;
+    if (livePriceFix) {
+      if (livePriceFix.hasTotalMismatch) {
+        effectiveTotalOkFinal = false;
+        effectiveTotalStatusFinal = `ควรเป็น ${fmtAmt(livePriceFix.suggestedTotal)}`;
+      }
+      if (livePriceFix.type === 'cod' || livePriceFix.type === 'total_and_cod') {
+        effectiveCodOk = false;
+        effectiveCodStatus = `ควรเป็น ${fmtAmt(livePriceFix.suggestedCod)}`;
+      } else if (livePriceFix.type === 'deposit') {
+        effectiveDepOk = false;
+        effectiveDepStatus = `ควรเป็น ${fmtAmt(livePriceFix.suggestedDeposit)}`;
+      }
+      liveWarnings.push(
+        normalizeThai(
+          livePriceFix.hasTotalMismatch
+            ? `ยอดรวมคำนวณจริง (${fmtAmt(livePriceFix.suggestedTotal)}) ≠ ฟอร์ม (${fmtAmt(formTotal || chatTotal)}) — ควรเก็บปลายทาง ${fmtAmt(livePriceFix.suggestedCod)}`
+            : `มัดจำ+ปลายทาง (${fmtAmt(formDeposit + formCod)}) ≠ ยอดรวม (${fmtAmt(formTotal || chatTotal)}) — ควร${livePriceFix.targetFieldLabel} ${fmtAmt(livePriceFix.suggestedValue)}`
+        )
+      );
+    }
+
+    const rows = [
+      {
+        label: 'ราคารวมทั้งหมด',
+        chatText: chatTotal > 0 ? fmtAmt(chatTotal) : '-',
+        formText: formTotal > 0 ? fmtAmt(formTotal) : '0',
+        statusText: effectiveTotalStatusFinal,
+        ok: effectiveTotalOkFinal
+      },
+      {
+        label: 'จ่ายมัดจำ',
+        chatText: fmtAmt(chatDeposit),
+        formText: fmtAmt(formDeposit),
+        statusText: effectiveDepStatus,
+        ok: effectiveDepOk
+      },
+      {
+        label: 'เก็บปลายทาง',
+        chatText: fmtAmt(chatCod),
+        formText: fmtAmt(formCod),
+        statusText: effectiveCodStatus,
+        ok: effectiveCodOk
+      },
+      {
+        label: 'รายการสินค้า / สต็อก',
+        chatText: 'ครบ',
+        formText: itemFormText,
+        statusText: itemStatusText,
+        ok: itemOk
+      }
+    ];
+
+    const issueCount = rows.filter(r => !r.ok).length;
+    return {
+      ok: issueCount === 0,
+      issueCount,
+      rows,
+      warnings: liveWarnings,
+      outOfStock,
+      priceFix: livePriceFix,
+      customerName,
+      sbCode,
+      checkedAt: Date.now()
+    };
+  }
+
+  function showIuRecheckSummaryModalW3A(order, stockAlerts = activeStockAlerts) {
+    if (typeof document === 'undefined' || !document.body) return;
+    const old = document.getElementById('erp-iu-recheck-modal');
+    if (old) old.remove();
+
+    const esc = (s) => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s ?? ''));
+    const overlay = document.createElement('div');
+    overlay.id = 'erp-iu-recheck-modal';
+    overlay.dataset.erpHelper = '1';
+    overlay.style.cssText = `
+      position: fixed; inset: 0; z-index: 2147483647;
+      background: rgba(15, 23, 42, 0.34);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", sans-serif;
+    `;
+
+    const closeModal = () => {
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+    };
+    const onKey = (e) => { if (e.key === 'Escape') closeModal(); };
+    document.addEventListener('keydown', onKey);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) closeModal(); });
+
+    const renderBody = () => {
+      const summary = collectLiveIuAuditSummary(order, stockAlerts);
+      const pf = summary.priceFix;
+      const totRow = summary.rows[0] || {};
+      const depRow = summary.rows[1] || {};
+      const codRow = summary.rows[2] || {};
+      const itemRow = summary.rows[3] || {};
+
+      const rightTotText = pf ? formatNumberWithCommas(pf.suggestedTotal) : (totRow.chatText || totRow.formText || '0');
+      const rightDepText = pf ? formatNumberWithCommas(pf.suggestedDeposit) : (depRow.chatText || depRow.formText || '0');
+      const rightCodText = pf ? formatNumberWithCommas(pf.suggestedCod) : (codRow.chatText || codRow.formText || '0');
+      const rightTitle = pf && pf.hasTotalMismatch
+        ? 'ที่ถูกต้อง (บวกสินค้าจริง)'
+        : (summary.ok ? 'ยอดที่ตรวจสอบแล้ว' : 'ที่ถูกต้อง');
+
+      const extraItemLines = [];
+      if (summary.outOfStock.length > 0) {
+        extraItemLines.push(`สินค้าหมดสต็อก: ${summary.outOfStock.map(x => x.category || x.name).join(', ')}`);
+      }
+      for (const w of summary.warnings) {
+        if (/ยอดรวมคำนวณจริง|มัดจำ\+ปลายทาง/.test(w)) continue;
+        if (!extraItemLines.includes(w)) extraItemLines.push(w);
+      }
+
+      const detailsHtml = extraItemLines.length > 0
+        ? `<div class="wa-notes">${extraItemLines.map(d => `<div>• ${esc(d)}</div>`).join('')}</div>`
+        : '';
+
+      const l4Title = summary.ok
+        ? 'ตรวจสอบครบทุกจุดแล้ว'
+        : (pf ? `พบยอดไม่ถูกต้อง ${summary.issueCount} ช่อง` : `พบ ${summary.issueCount} จุดที่ต้องตรวจสอบ`);
+      const l4Sub = summary.ok
+        ? 'ยอดเงินและรายการสินค้าตรงกันพร้อมบันทึก'
+        : (pf
+            ? (pf.hasTotalMismatch
+                ? `บวกสินค้าจริง ฿${rightTotText} หักมัดจำ ฿${rightDepText}`
+                : `ยอดรวม ฿${rightTotText} หักมัดจำ ฿${rightDepText}`)
+            : (extraItemLines[0] || 'กรุณาตรวจสอบรายละเอียดก่อนกดบันทึก'));
+
+      overlay.innerHTML = `
+        <style>
+          #erp-iu-recheck-modal .wa {
+            background: #fafafc;
+            border: 0.5px solid rgba(0, 0, 0, 0.09);
+            border-radius: 22px;
+            padding: 25px 28px;
+            box-shadow: 0 22px 52px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.05);
+            width: 100%;
+            max-width: 648px;
+            color: #1d1d1f;
+          }
+          #erp-iu-recheck-modal .wa-ey {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: #86868b;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          }
+          #erp-iu-recheck-modal .wa-hd {
+            font-size: 20px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: #1d1d1f;
+            margin: 3px 0 18px;
+          }
+          #erp-iu-recheck-modal .wa-cols {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+          }
+          #erp-iu-recheck-modal .wa-box {
+            border-radius: 16px;
+            padding: 16px 19px;
+          }
+          #erp-iu-recheck-modal .wa-old {
+            background: #ededf0;
+            color: #6e6e73;
+          }
+          #erp-iu-recheck-modal .wa-new {
+            background: #ffffff;
+            color: #1d1d1f;
+            border: 0.5px solid rgba(0, 0, 0, 0.08);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
+          }
+          #erp-iu-recheck-modal .wa-t {
+            font-size: 13.5px;
+            font-weight: 600;
+            margin-bottom: 11px;
+          }
+          #erp-iu-recheck-modal .wa-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            font-size: 15.5px;
+            padding: 8px 0;
+            border-top: 0.5px solid #e5e5ea;
+            gap: 10px;
+            font-variant-numeric: tabular-nums;
+          }
+          #erp-iu-recheck-modal .wa-row:first-of-type { border-top: 0; }
+          #erp-iu-recheck-modal .wa-err {
+            color: #d70015;
+            text-decoration: line-through;
+            font-weight: 500;
+          }
+          #erp-iu-recheck-modal .wa-notes {
+            margin-top: 12px;
+            padding: 10px 14px;
+            background: #ededf0;
+            border-radius: 11px;
+            font-size: 12.5px;
+            color: #6e6e73;
+            line-height: 1.5;
+            max-height: 110px;
+            overflow-y: auto;
+          }
+          #erp-iu-recheck-modal .wa-ft {
+            margin-top: 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+          }
+          #erp-iu-recheck-modal .wa-btn {
+            border-radius: 980px;
+            padding: 10px 20px;
+            font-size: 14.5px;
+            font-weight: 500;
+            cursor: pointer;
+            font-family: inherit;
+            border: 0;
+          }
+          #erp-iu-recheck-modal .wa-sec {
+            background: #e8e8ed;
+            color: #1d1d1f;
+          }
+          #erp-iu-recheck-modal .wa-sec:hover { background: #dcdce2; }
+          #erp-iu-recheck-modal .wa-pri {
+            background: #1d1d1f;
+            color: #ffffff;
+            padding: 10px 22px;
+          }
+          #erp-iu-recheck-modal .wa-pri:hover { background: #333336; }
+        </style>
+        <div class="wa">
+          ${summary.sbCode
+            ? `<a href="${esc(buildAdmetaSpecUrl(summary.sbCode, Boolean(order?.isDiyBuild)))}" target="_blank" rel="noopener noreferrer" class="wa-ey" style="text-decoration:none;color:#0066cc;" title="เปิดสเปกบน Admeta">${esc(summary.sbCode)} ↗</a>`
+            : `<div class="wa-ey">ONE CLICK ERP</div>`}
+          <div class="wa-hd">สรุปตรวจสอบก่อนบันทึก • ${esc(summary.customerName)}</div>
+          <div class="wa-cols">
+            <div class="wa-box wa-old">
+              <div class="wa-t">บนฟอร์มตอนนี้</div>
+              <div class="wa-row"><span>ราคารวม</span><span class="${totRow.ok ? '' : 'wa-err'}">฿${esc(totRow.formText || '0')}</span></div>
+              <div class="wa-row"><span>มัดจำ</span><span class="${depRow.ok ? '' : 'wa-err'}">฿${esc(depRow.formText || '0')}</span></div>
+              <div class="wa-row"><span>ปลายทาง</span><span class="${codRow.ok ? '' : 'wa-err'}">฿${esc(codRow.formText || '0')}</span></div>
+              <div class="wa-row"><span>สินค้า / สต็อก</span><span style="${itemRow.ok ? '' : 'color:#d70015;font-weight:600;'}">${esc(itemRow.formText || 'ครบถ้วน')}</span></div>
+            </div>
+            <div class="wa-box wa-new">
+              <div class="wa-t">${esc(rightTitle)}</div>
+              <div class="wa-row"><span>ราคารวม</span><b>฿${esc(rightTotText)}</b></div>
+              <div class="wa-row"><span>มัดจำ</span><b${!depRow.ok ? ' style="color:#0071e3;"' : ''}>฿${esc(rightDepText)}</b></div>
+              <div class="wa-row"><span>ปลายทาง</span><b${!codRow.ok ? ' style="color:#0071e3;"' : ''}>฿${esc(rightCodText)}</b></div>
+              <div class="wa-row"><span>สินค้า / สต็อก</span><b style="color:${itemRow.ok ? '#15803d' : '#d70015'};">${esc(itemRow.ok ? 'ครบถ้วน' : itemRow.statusText)}</b></div>
+            </div>
+          </div>
+          ${detailsHtml}
+          <div class="wa-ft">
+            <div style="min-width:0;">
+              <b style="display:block;font-size:13.5px;font-weight:600;color:${summary.ok ? '#15803d' : '#d70015'};">${esc(l4Title)}</b>
+              <span style="display:block;font-size:12px;color:#86868b;margin-top:2px;font-variant-numeric:tabular-nums;">${esc(l4Sub)}</span>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;">
+              <button type="button" id="erp-w3a-recheck" class="wa-btn wa-sec">เช็กใหม่</button>
+              <button type="button" id="erp-w3a-close" class="wa-btn ${pf ? 'wa-sec' : 'wa-pri'}">ปิด</button>
+              ${pf ? `<button type="button" id="erp-w3a-fix" class="wa-btn wa-pri">แก้เป็นฝั่งขวา</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+
+      overlay.querySelector('#erp-w3a-fix')?.addEventListener('click', () => {
+        if (!summary.priceFix) return;
+        const pfFix = summary.priceFix;
+        const applied = applyPaymentFixToForm(pfFix, order);
+        if (applied) {
+          showIuAppleToast(
+            pfFix.hasTotalMismatch
+              ? `อัปเดตแล้ว · ราคารวม ฿${formatNumberWithCommas(pfFix.suggestedTotal)} / ปลายทาง ฿${formatNumberWithCommas(pfFix.suggestedCod)}`
+              : `อัปเดตแล้ว · ${pfFix.targetFieldLabel} ฿${formatNumberWithCommas(pfFix.suggestedValue)}`
+          );
+          renderBody();
+          if (order) {
+            const freshSummary = collectLiveIuAuditSummary(order, stockAlerts);
+            renderIuVerificationSummary(order, freshSummary.warnings, stockAlerts);
+          }
+        }
+      });
+      overlay.querySelector('#erp-w3a-recheck')?.addEventListener('click', () => {
+        renderBody();
+        if (order) {
+          const freshSummary = collectLiveIuAuditSummary(order, stockAlerts);
+          renderIuVerificationSummary(order, freshSummary.warnings, stockAlerts);
+        }
+      });
+      overlay.querySelector('#erp-w3a-close')?.addEventListener('click', closeModal);
+    };
+
+    renderBody();
+    document.body.appendChild(overlay);
   }
 
   const SAVED_IU_ORDERS_KEY = 'erpSavedIuOrdersMap';
-  const SAVED_IU_TTL_MS = 24 * 60 * 60 * 1000;
+  const SAVED_IU_TTL_MS = 7 * 24 * 60 * 60 * 1000;
   let savedIuOrdersMap = {};
   let bypassNextDuplicateSaveGuard = false;
 
-  function isSameLocalCalendarDay(tsA, tsB = Date.now()) {
-    const a = new Date(Number(tsA) || 0);
-    const b = new Date(Number(tsB) || 0);
-    return a.getFullYear() === b.getFullYear() &&
-      a.getMonth() === b.getMonth() &&
-      a.getDate() === b.getDate();
+  function formatIuThaiDateTimeAndAge(ts) {
+    const d = new Date(Number(ts) || Date.now());
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    const diffMs = Math.max(0, Date.now() - d.getTime());
+    const diffMin = Math.round(diffMs / 60000);
+    let ago = '';
+    if (diffMin < 1) {
+      ago = 'เมื่อสักครู่';
+    } else if (diffMin < 60) {
+      ago = `${diffMin} นาทีที่แล้ว`;
+    } else if (diffMin < 24 * 60) {
+      const hrs = Math.floor(diffMin / 60);
+      const rem = diffMin % 60;
+      ago = rem > 0 ? `${hrs} ชม. ${rem} นาทีที่แล้ว` : `${hrs} ชม. ที่แล้ว`;
+    } else {
+      const days = Math.floor(diffMin / (24 * 60));
+      ago = `${days} วันที่แล้ว`;
+    }
+    return `${dd}/${mm}/${yyyy} เวลา ${hh}:${min} (${ago})`;
   }
 
   function preloadSavedIuOrdersMap() {
@@ -888,18 +1478,197 @@
       }
     } catch (_) {}
 
+    if (livePhone && liveTotal && liveTotal !== '0') {
+      keys.push(`phone_total:${livePhone}|${liveTotal}`);
+    }
     if (liveName && livePhone && liveTotal && liveTotal !== '0') {
       keys.push(`live:${liveName.toLowerCase()}|${livePhone}|${liveTotal}`);
     }
     return { keys, sbCode: cleanSb, customerName: liveName, phone: livePhone, totalAmount: liveTotal };
   }
 
+  let lastIuListHarvestAt = 0;
+
+  function parseIuListDateTimestamp(text) {
+    const raw = normalizeThai(text || '').trim();
+    if (!raw) return 0;
+    const dmy = raw.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:\s+(\d{1,2}):(\d{2}))?/);
+    if (dmy) {
+      let yr = parseInt(dmy[3], 10);
+      if (yr > 2400) yr -= 543;
+      const mo = parseInt(dmy[2], 10) - 1;
+      const da = parseInt(dmy[1], 10);
+      const hh = dmy[4] ? parseInt(dmy[4], 10) : 12;
+      const mm = dmy[5] ? parseInt(dmy[5], 10) : 0;
+      const ts = new Date(yr, mo, da, hh, mm, 0, 0).getTime();
+      if (Number.isFinite(ts) && ts > 0) return ts;
+    }
+    const ymd = raw.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{2}))?/);
+    if (ymd) {
+      const yr = parseInt(ymd[1], 10);
+      const mo = parseInt(ymd[2], 10) - 1;
+      const da = parseInt(ymd[3], 10);
+      const hh = ymd[4] ? parseInt(ymd[4], 10) : 12;
+      const mm = ymd[5] ? parseInt(ymd[5], 10) : 0;
+      const ts = new Date(yr, mo, da, hh, mm, 0, 0).getTime();
+      if (Number.isFinite(ts) && ts > 0) return ts;
+    }
+    return 0;
+  }
+
+  function harvestIuOrderListFromDOM(force = false) {
+    if (typeof document === 'undefined' || !document.body) return 0;
+    const now = Date.now();
+    if (!force && (now - lastIuListHarvestAt) < 1500) return 0;
+    if (!isOrderListPage()) return 0;
+    lastIuListHarvestAt = now;
+
+    const rows = Array.from(document.querySelectorAll('table tbody tr, [role="row"]')).filter(r => {
+      if (!r || isOwnHelperEl(r)) return false;
+      const txt = normalizeThai(r.innerText || r.textContent || '').trim();
+      return txt.length >= 8;
+    });
+    if (rows.length === 0) return 0;
+
+    const nextSaved = { ...(savedIuOrdersMap && typeof savedIuOrdersMap === 'object' ? savedIuOrdersMap : {}) };
+    const completedUpdates = {};
+    let harvestedCount = 0;
+
+    for (const row of rows) {
+      const cells = Array.from(row.querySelectorAll('td, [role="cell"]'))
+        .map(c => normalizeThai(c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+      const rowText = cells.length > 0
+        ? cells.join(' | ')
+        : normalizeThai(row.innerText || row.textContent || '').replace(/\s+/g, ' ').trim();
+
+      const phoneMatch = rowText.match(/(?:^|\D)(0[689]\d{8}|0\d{8,9})(?!\d)/);
+      const phone = phoneMatch ? phoneMatch[1] : '';
+      const sbMatch = rowText.match(/\b(SB-\d{4}-\d{4,6})\b/i);
+      const sbCode = sbMatch ? sbMatch[1].toUpperCase() : '';
+      const orderNoMatch = rowText.match(/\b((?:SO|ORD|INV|IHC)[A-Z0-9-]{4,})\b/i);
+      const orderNo = orderNoMatch ? orderNoMatch[1].toUpperCase() : '';
+
+      let totalAmount = 0;
+      const candidateParts = cells.length > 0 ? cells : rowText.split(/\s+/);
+      for (const part of candidateParts) {
+        if (phone && part.replace(/\D/g, '').includes(phone)) continue;
+        if (/\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}|\d{4}-\d{2}-\d{2}/.test(part)) continue;
+        if (/^(?:SO|ORD|INV|SB|FB|IG|LN)/i.test(part)) continue;
+        const m = part.match(/^[฿B]?\s*(\d{1,3}(?:,\d{3})+|\d{3,7})(?:\.\d{1,2})?\s*(?:บาท|\.-)?$/);
+        if (m) {
+          const val = Math.round(parseFloat(m[1].replace(/,/g, '')) || 0);
+          if (val >= 100 && val <= 5000000 && val > totalAmount) {
+            totalAmount = val;
+          }
+        }
+      }
+
+      if (!sbCode && !(phone && totalAmount > 0)) continue;
+
+      let customerName = '';
+      for (const cell of cells) {
+        if (phone && cell.replace(/\D/g, '').includes(phone)) continue;
+        if (orderNo && cell.toUpperCase().includes(orderNo)) continue;
+        if (sbCode && cell.toUpperCase().includes(sbCode)) continue;
+        if (/^[฿B\d,.\s-]+$/.test(cell)) continue;
+        if (/\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}|\d{4}-\d{2}-\d{2}/.test(cell)) continue;
+        if (/^(?:Facebook|Instagram|Line|Shopee|Lazada|TikTok|สั่งประกอบ|ประกอบด่วน|ไม่ต้องประกอบ|รอดำเนินการ|สำเร็จ|ยกเลิก|ยืนยัน|แก้ไข|ลบ|ดู)$/i.test(cell)) continue;
+        if (cell.length >= 2 && cell.length <= 60 && /[\u0E00-\u0E7FA-Za-z]/.test(cell)) {
+          customerName = cell;
+          break;
+        }
+      }
+
+      const parsedTs = parseIuListDateTimestamp(rowText);
+      const savedAt = parsedTs > 0 ? parsedTs : now;
+      if ((now - savedAt) > SAVED_IU_TTL_MS) continue;
+
+      const entry = {
+        savedAt,
+        doneAt: savedAt,
+        sbCode,
+        orderNo,
+        customerName: customerName || 'ลูกค้า',
+        phone,
+        totalAmount: totalAmount > 0 ? String(totalAmount) : '',
+        source: 'iu_list'
+      };
+
+      const keys = [];
+      if (sbCode) keys.push(`sb:${sbCode}`);
+      if (phone && totalAmount > 0) keys.push(`phone_total:${phone}|${totalAmount}`);
+      if (customerName && phone && totalAmount > 0) {
+        keys.push(`live:${customerName.toLowerCase()}|${phone}|${totalAmount}`);
+      }
+      if (keys.length === 0) continue;
+
+      for (const k of keys) {
+        const existing = nextSaved[k];
+        if (!existing || (Number(existing.savedAt) || 0) < savedAt) {
+          nextSaved[k] = entry;
+        }
+        if (k.startsWith('sb:') || k.startsWith('phone_total:')) {
+          completedUpdates[k] = {
+            doneAt: savedAt,
+            customerName: entry.customerName,
+            sbCode,
+            orderNo,
+            totalAmount: totalAmount > 0 ? formatNumberWithCommas(totalAmount) : '',
+            source: 'iu_list',
+            warnings: []
+          };
+        }
+      }
+      harvestedCount++;
+    }
+
+    if (harvestedCount > 0) {
+      const pruned = Object.fromEntries(
+        Object.entries(nextSaved)
+          .filter(([, v]) => v && Number(v.savedAt) > 0 && (now - Number(v.savedAt)) <= SAVED_IU_TTL_MS)
+          .sort((a, b) => (Number(b[1]?.savedAt) || 0) - (Number(a[1]?.savedAt) || 0))
+          .slice(0, 300)
+      );
+      savedIuOrdersMap = pruned;
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          chrome.storage.local.set({ [SAVED_IU_ORDERS_KEY]: pruned });
+          if (STORAGE_KEYS.COMPLETED_ORDERS_MAP && Object.keys(completedUpdates).length > 0) {
+            const applyCompSync = (res) => {
+              const raw = res && res[STORAGE_KEYS.COMPLETED_ORDERS_MAP];
+              const merged = {
+                ...(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}),
+                ...completedUpdates
+              };
+              const prunedComp = Object.fromEntries(
+                Object.entries(merged)
+                  .filter(([, v]) => v && Number(v.doneAt) > 0 && (now - Number(v.doneAt)) <= COMPLETED_ORDER_TTL_MS)
+                  .sort((a, b) => (Number(b[1]?.doneAt) || 0) - (Number(a[1]?.doneAt) || 0))
+                  .slice(0, 300)
+              );
+              chrome.storage.local.set({ [STORAGE_KEYS.COMPLETED_ORDERS_MAP]: prunedComp });
+            };
+            const maybePromise = chrome.storage.local.get(STORAGE_KEYS.COMPLETED_ORDERS_MAP, applyCompSync);
+            if (maybePromise && typeof maybePromise.then === 'function') {
+              maybePromise.then(applyCompSync).catch(() => {});
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    return harvestedCount;
+  }
+
   function findSavedIuDuplicate(keysOrInfo, map = savedIuOrdersMap) {
     if (!map || typeof map !== 'object') return null;
     const keys = Array.isArray(keysOrInfo) ? keysOrInfo : (Array.isArray(keysOrInfo?.keys) ? keysOrInfo.keys : []);
+    const now = Date.now();
     for (const k of keys) {
       const entry = map[k];
-      if (entry && Number(entry.savedAt) && isSameLocalCalendarDay(entry.savedAt, Date.now())) {
+      const savedAt = Number(entry?.savedAt) || 0;
+      if (entry && savedAt > 0 && (now - savedAt) <= SAVED_IU_TTL_MS) {
         return entry;
       }
     }
@@ -943,86 +1712,111 @@
       if (old) old.remove();
 
       const esc = (s) => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s ?? ''));
-      const d = new Date(Number(dupEntry?.savedAt) || Date.now());
-      const clock = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} น.`;
-      const diffMin = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
-      const ago = diffMin < 1
-        ? 'เมื่อสักครู่'
-        : (diffMin < 60 ? `${diffMin} นาทีที่แล้ว` : `${Math.floor(diffMin / 60)} ชม. ${diffMin % 60} นาทีที่แล้ว`);
+      const timeFull = formatIuThaiDateTimeAndAge(dupEntry?.savedAt);
 
       const sbText = info?.sbCode || dupEntry?.sbCode || '';
       const custName = info?.customerName || dupEntry?.customerName || 'ลูกค้า';
       const totalNum = parseNumericAmount(info?.totalAmount || dupEntry?.totalAmount || 0);
-      const totalText = totalNum > 0 ? ` (฿${formatNumberWithCommas(totalNum)})` : '';
+      const totalText = totalNum > 0 ? `฿${formatNumberWithCommas(totalNum)}` : '-';
 
       const overlay = document.createElement('div');
       overlay.id = 'erp-iu-dup-save-modal';
       overlay.dataset.erpHelper = '1';
       overlay.style.cssText = `
         position: fixed; inset: 0; z-index: 2147483647;
-        background: rgba(15, 23, 42, 0.24); backdrop-filter: blur(2px);
+        background: rgba(15, 23, 42, 0.34);
         display: flex; align-items: center; justify-content: center; padding: 16px;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Thai", sans-serif;
       `;
 
       overlay.innerHTML = `
         <style>
           @keyframes erpIuDg1Pop {
-            from { opacity: 0; transform: translateY(14px) scale(0.975); }
+            from { opacity: 0; transform: translateY(8px) scale(0.985); }
             to { opacity: 1; transform: translateY(0) scale(1); }
           }
-          #erp-iu-dup-save-modal .dg1-card {
-            background: rgba(255, 255, 255, 0.97);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border-radius: 16px;
-            padding: 16px 18px;
-            border: 1px solid rgba(255, 255, 255, 0.95);
-            box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18);
+          #erp-iu-dup-save-modal .d1c {
+            background: #fafafc;
+            border: 0.5px solid rgba(0, 0, 0, 0.09);
+            border-radius: 22px;
+            padding: 24px 26px;
+            box-shadow: 0 22px 52px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.05);
             width: 100%;
-            animation: erpIuDg1Pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+            max-width: 520px;
+            color: #1d1d1f;
+            animation: erpIuDg1Pop 0.18s ease-out both;
           }
-          #erp-iu-dup-save-modal .dg1-dock {
-            background: rgba(255, 255, 255, 0.96);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border: 1px solid rgba(255, 255, 255, 0.95);
-            border-radius: 99px;
-            padding: 5px;
-            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.2);
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            animation: erpIuDg1Pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+          #erp-iu-dup-save-modal .d1c-ey {
+            font-size: 12.5px; font-weight: 600; color: #86868b;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
           }
-          #erp-iu-dup-save-modal .dg1-btn {
-            border: none;
-            border-radius: 99px;
-            padding: 8px 20px;
-            font-size: 13.5px;
+          #erp-iu-dup-save-modal .d1c-title {
+            font-size: 18.5px;
             font-weight: 600;
-            cursor: pointer;
-            transition: transform 0.15s ease, background 0.15s ease;
+            color: #1d1d1f;
+            letter-spacing: -0.02em;
+            margin: 3px 0 16px;
           }
-          #erp-iu-dup-save-modal .dg1-btn:hover { transform: translateY(-1px); }
-          #erp-iu-dup-save-modal .dg1-cancel { background: transparent; color: #475569; }
-          #erp-iu-dup-save-modal .dg1-cancel:hover { background: #f1f5f9; color: #0f172a; }
-          #erp-iu-dup-save-modal .dg1-confirm { background: #dc2626; color: #ffffff; }
-          #erp-iu-dup-save-modal .dg1-confirm:hover { background: #b91c1c; }
+          #erp-iu-dup-save-modal .d1c-card {
+            background: #ffffff;
+            border-radius: 15px;
+            padding: 6px 18px;
+            border: 0.5px solid rgba(0, 0, 0, 0.08);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+            margin-bottom: 18px;
+          }
+          #erp-iu-dup-save-modal .d1c-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 12px;
+            padding: 9px 0;
+            border-top: 0.5px solid #e5e5ea;
+            font-size: 14px;
+            font-variant-numeric: tabular-nums;
+          }
+          #erp-iu-dup-save-modal .d1c-row:first-child { border-top: 0; }
+          #erp-iu-dup-save-modal .d1c-row span { color: #6e6e73; }
+          #erp-iu-dup-save-modal .d1c-row b { color: #1d1d1f; font-weight: 600; text-align: right; }
+          #erp-iu-dup-save-modal .d1c-row b.d1c-time { color: #d70015; }
+          #erp-iu-dup-save-modal .d1c-acts {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+          }
+          #erp-iu-dup-save-modal .d1c-btn {
+            border-radius: 980px;
+            padding: 9px 20px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            font-family: inherit;
+            border: 0;
+          }
+          #erp-iu-dup-save-modal .d1c-cancel {
+            background: #e8e8ed;
+            color: #1d1d1f;
+          }
+          #erp-iu-dup-save-modal .d1c-cancel:hover { background: #dcdce2; }
+          #erp-iu-dup-save-modal .d1c-confirm {
+            background: #d70015;
+            color: #ffffff;
+          }
+          #erp-iu-dup-save-modal .d1c-confirm:hover { background: #b91c1c; }
         </style>
-        <div style="width:100%;max-width:480px;display:flex;flex-direction:column;gap:10px;align-items:center;">
-          <div class="dg1-card">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span style="display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:6px;color:#dc2626;background:#fee2e2;">บันทึกซ้ำวันนี้</span>
-              <strong style="font-size:15px;color:#0f172a;">${esc(sbText || custName)}</strong>
-            </div>
-            <div style="font-size:13.5px;color:#475569;margin-top:8px;line-height:1.5;">
-              <strong style="color:#0f172a;">${esc(custName)}${esc(totalText)}</strong> เคยกดบันทึกใน iU ไปแล้วเมื่อ <strong style="color:#dc2626;">${esc(clock)}</strong> <span style="color:#94a3b8;">(${esc(ago)})</span>
-            </div>
+        <div class="d1c">
+          <div class="d1c-ey">${esc(dupEntry?.source === 'iu_list' ? (dupEntry?.orderNo || sbText || 'ระบบ iU (ข้ามเครื่อง)') : (sbText || 'ประวัติ 7 วัน'))}</div>
+          <div class="d1c-title">${dupEntry?.source === 'iu_list' ? 'พบออเดอร์นี้ในระบบ iU แล้ว' : 'พบประวัติบันทึกออเดอร์นี้แล้ว'}</div>
+          <div class="d1c-card">
+            ${dupEntry?.orderNo ? `<div class="d1c-row"><span>เลขที่ใบสั่งซื้อ</span><b>${esc(dupEntry.orderNo)}</b></div>` : ''}
+            <div class="d1c-row"><span>เลขที่สเปก</span><b>${esc(sbText || '-')}</b></div>
+            <div class="d1c-row"><span>ชื่อลูกค้า</span><b>${esc(custName)}</b></div>
+            <div class="d1c-row"><span>ยอดรวมสุทธิ</span><b>${esc(totalText)}</b></div>
+            <div class="d1c-row"><span>บันทึกล่าสุด</span><b class="d1c-time">${esc(timeFull)}</b></div>
           </div>
-          <div class="dg1-dock">
-            <button type="button" id="erp-iu-dg1-cancel" class="dg1-btn dg1-cancel">ยกเลิก</button>
-            <button type="button" id="erp-iu-dg1-confirm" class="dg1-btn dg1-confirm">ยืนยันบันทึกซ้ำ</button>
+          <div class="d1c-acts">
+            <button type="button" id="erp-iu-dg1-cancel" class="d1c-btn d1c-cancel">ยกเลิก</button>
+            <button type="button" id="erp-iu-dg1-confirm" class="d1c-btn d1c-confirm">ยืนยันบันทึกซ้ำ</button>
           </div>
         </div>
       `;
@@ -2782,7 +3576,7 @@
       await fillOrderPrices(order.totalAmount, order.depositAmount, order.codAmount);
     }
 
-    checkOrderPriceConsistency(order, warnings);
+    checkOrderPriceConsistency(order, warnings, issues);
     auditFilledOrderOnForm(order, warnings, issues);
 
     scanPageLowStockItems();
@@ -2902,7 +3696,25 @@
     attachSaveButtonReturnWatcher();
     renderIuVerificationSummary(order, warnings, stockAlerts);
     if (issues.length > 0) {
-      renderIuErrorAlertModal(issues);
+      const onlyPriceFixIssues = issues.every(it => Boolean(it?.priceFix));
+      if (onlyPriceFixIssues) {
+        showIuRecheckSummaryModalW3A(order, stockAlerts);
+      } else {
+        renderIuErrorAlertModal(issues, (appliedFix, useDiscount) => {
+          if (appliedFix && order) {
+            if (useDiscount && appliedFix.discountOption) {
+              order.totalAmount = formatNumberWithCommas(appliedFix.discountOption.total);
+              order.codAmount = formatNumberWithCommas(appliedFix.discountOption.cod);
+            } else {
+              if (appliedFix.suggestedTotal > 0) order.totalAmount = formatNumberWithCommas(appliedFix.suggestedTotal);
+              if (appliedFix.suggestedDeposit !== undefined) order.depositAmount = formatNumberWithCommas(appliedFix.suggestedDeposit);
+              if (appliedFix.suggestedCod !== undefined) order.codAmount = formatNumberWithCommas(appliedFix.suggestedCod);
+            }
+            const fresh = collectLiveIuAuditSummary(order, stockAlerts);
+            renderIuVerificationSummary(order, fresh.warnings, stockAlerts);
+          }
+        });
+      }
     }
 
     if (statusEl) {
@@ -2962,7 +3774,179 @@
     return null;
   }
 
-  function checkOrderPriceConsistency(order, warnings) {
+  function computeOrderCalculatedTotal(order) {
+    if (!order || typeof order !== 'object') return 0;
+    const savedChatCalc = Number(order.zaapiCalculatedTotal) || 0;
+    if (savedChatCalc > 0) return Math.round(savedChatCalc);
+
+    const chatShipping = parseNumericAmount(order.shippingFee || 0);
+    const formShipping = (typeof readDisplayedAmountByLabel === 'function' ? readDisplayedAmountByLabel('ค่าส่ง') : 0) || 0;
+    const shipping = formShipping > 0 ? formShipping : chatShipping;
+
+    if (order.isSeparateItem) {
+      const items = Array.isArray(order.separateItems) ? order.separateItems : [];
+      const itemsSum = items
+        .filter(x => x && !isShirtStockItem(x.productName))
+        .reduce((s, x) => s + ((Number(x.unitPrice) || 0) * (Number(x.quantity) || 1)), 0);
+      return itemsSum > 0 ? Math.round(itemsSum + shipping) : 0;
+    }
+
+    if (!order.isDiyBuild) {
+      const formBase = typeof readDisplayedAmountByLabel === 'function'
+        ? readDisplayedAmountByLabel('ราคาคอมเซ็ตปกติ')
+        : null;
+      const basePrice = (formBase && formBase > 0)
+        ? formBase
+        : parseNumericAmount(order.baseSetPrice || order.basePrice || 0);
+      if (basePrice <= 0) return 0;
+
+      const upgradesSum = Array.isArray(order.upgrades)
+        ? order.upgrades.reduce((s, u) => s + (Number(u?.priceDelta) || 0), 0)
+        : 0;
+      const addonItems = Array.isArray(order.addonItems) ? order.addonItems : [];
+      const addonsSum = addonItems
+        .filter(x => x && !isShirtStockItem(x.productName))
+        .reduce((s, x) => s + ((Number(x.unitPrice) || 0) * (Number(x.quantity) || 1)), 0);
+      return Math.round(basePrice + upgradesSum + addonsSum + shipping);
+    }
+
+    return 0;
+  }
+
+  function computePaymentFixSuggestion(order, liveVals = null) {
+    const safeOrder = order || {};
+    const currentTotal = liveVals && Number(liveVals.formTotal) > 0
+      ? Number(liveVals.formTotal)
+      : parseNumericAmount(safeOrder.totalAmount || 0);
+    if (currentTotal <= 0) return null;
+
+    const hasExplicitDeposit =
+      safeOrder.depositAmount !== undefined &&
+      safeOrder.depositAmount !== null &&
+      String(safeOrder.depositAmount).trim() !== '';
+    const currentDeposit = liveVals && liveVals.formDeposit !== undefined
+      ? Number(liveVals.formDeposit)
+      : (hasExplicitDeposit ? parseNumericAmount(safeOrder.depositAmount) : currentTotal);
+    const currentCod = liveVals && liveVals.formCod !== undefined
+      ? Number(liveVals.formCod)
+      : parseNumericAmount(safeOrder.codAmount || 0);
+
+    const calcTotal = computeOrderCalculatedTotal(safeOrder);
+    const hasTotalMismatch = calcTotal > 0 && Math.abs(calcTotal - currentTotal) > 100;
+    const targetTotal = hasTotalMismatch ? calcTotal : currentTotal;
+
+    const sumCurrent = currentDeposit + currentCod;
+    const hasPaymentMismatch = Math.abs(sumCurrent - targetTotal) > 1;
+    if (!hasTotalMismatch && !hasPaymentMismatch) return null;
+
+    const sbCode = String(safeOrder.sbCode || '').trim().toUpperCase();
+    const customerName = normalizeThai(
+      [safeOrder.firstName, safeOrder.lastName].filter(Boolean).join(' ') || safeOrder.contactName || ''
+    );
+
+    let suggestedDeposit = currentDeposit;
+    let suggestedCod = currentCod;
+    let type = 'cod';
+    let targetFieldLabel = 'เก็บปลายทาง';
+    let targetInputLabel = 'เก็บปลายทาง';
+
+    if (currentDeposit <= targetTotal) {
+      suggestedCod = Math.max(0, Math.round(targetTotal - currentDeposit));
+      type = hasTotalMismatch ? 'total_and_cod' : 'cod';
+      targetFieldLabel = 'เก็บปลายทาง';
+      targetInputLabel = 'เก็บปลายทาง';
+    } else {
+      suggestedDeposit = Math.max(0, Math.round(targetTotal - Math.min(currentCod, targetTotal)));
+      suggestedCod = Math.min(currentCod, targetTotal);
+      type = 'deposit';
+      targetFieldLabel = 'จ่ายมัดจำ';
+      targetInputLabel = 'จ่ายมัดจำ';
+    }
+
+    const diff = Math.round(sumCurrent - targetTotal);
+    const diffBadge = diff < 0
+      ? `ขาด ${formatNumberWithCommas(Math.abs(diff))}`
+      : `เกิน +${formatNumberWithCommas(diff)}`;
+
+    const discountOption = hasTotalMismatch
+      ? {
+          total: currentTotal,
+          deposit: currentDeposit,
+          cod: Math.max(0, Math.round(currentTotal - currentDeposit))
+        }
+      : null;
+
+    return {
+      type,
+      sbCode,
+      isDiyBuild: Boolean(safeOrder.isDiyBuild),
+      customerName,
+      hasTotalMismatch,
+      title: hasTotalMismatch ? 'ยอดรวมและยอดเก็บปลายทางไม่ตรงกับรายการ' : 'ยอดมัดจำ + ปลายทาง ไม่ตรงกับยอดรวม',
+      diff,
+      diffBadge,
+      formula: `${formatNumberWithCommas(targetTotal)} (ยอดรวม) − ${formatNumberWithCommas(suggestedDeposit)} (มัดจำ) = ${formatNumberWithCommas(suggestedCod)}`,
+      targetFieldLabel,
+      targetInputLabel,
+      currentTotal,
+      currentDeposit,
+      currentCod,
+      suggestedTotal: targetTotal,
+      suggestedDeposit,
+      suggestedCod,
+      currentValue: type === 'deposit' ? currentDeposit : currentCod,
+      suggestedValue: type === 'deposit' ? suggestedDeposit : suggestedCod,
+      discountOption,
+      rows: [
+        { label: 'ราคารวมทั้งหมด', current: currentTotal, suggested: targetTotal, isErr: hasTotalMismatch },
+        { label: 'จ่ายมัดจำ', current: currentDeposit, suggested: suggestedDeposit, isErr: Math.abs(suggestedDeposit - currentDeposit) > 1 },
+        { label: 'เก็บปลายทาง', current: currentCod, suggested: suggestedCod, isErr: Math.abs(suggestedCod - currentCod) > 1 }
+      ]
+    };
+  }
+
+  function applyPaymentFixToForm(priceFix, order = null, useDiscountFallback = false) {
+    if (!priceFix) return false;
+    try {
+      const setField = (label, value) => {
+        const inp = findInputSmart(label, '', 0);
+        if (!inp) return false;
+        setNativeInputValue(inp, String(Math.round(Number(value) || 0)));
+        inp.dispatchEvent?.(new Event('change', { bubbles: true }));
+        inp.dispatchEvent?.(new Event('blur', { bubbles: true }));
+        return true;
+      };
+
+      let anyApplied = false;
+      if (useDiscountFallback && priceFix.discountOption) {
+        const disc = priceFix.discountOption;
+        if (setField('เก็บปลายทาง', disc.cod)) anyApplied = true;
+        if (order) {
+          order.totalAmount = formatNumberWithCommas(disc.total);
+          order.codAmount = formatNumberWithCommas(disc.cod);
+        }
+        return anyApplied;
+      }
+
+      if (priceFix.hasTotalMismatch && priceFix.suggestedTotal > 0) {
+        if (setField('ราคารวมทั้งหมด', priceFix.suggestedTotal)) anyApplied = true;
+        if (order) order.totalAmount = formatNumberWithCommas(priceFix.suggestedTotal);
+      }
+      if (Math.abs((priceFix.suggestedDeposit ?? 0) - (priceFix.currentDeposit ?? 0)) > 1) {
+        if (setField('จ่ายมัดจำ', priceFix.suggestedDeposit)) anyApplied = true;
+        if (order) order.depositAmount = formatNumberWithCommas(priceFix.suggestedDeposit);
+      }
+      if (Math.abs((priceFix.suggestedCod ?? 0) - (priceFix.currentCod ?? 0)) > 1) {
+        if (setField('เก็บปลายทาง', priceFix.suggestedCod)) anyApplied = true;
+        if (order) order.codAmount = formatNumberWithCommas(priceFix.suggestedCod);
+      }
+      return anyApplied;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function checkOrderPriceConsistency(order, warnings, issues = null) {
     if (!order || !Array.isArray(warnings)) return;
 
     const expectedTotal = parseNumericAmount(order.totalAmount);
@@ -2976,10 +3960,23 @@
       ? parseNumericAmount(order.depositAmount)
       : expectedTotal;
     const codNum = parseNumericAmount(order.codAmount || 0);
-    if (Math.abs((depositNum + codNum) - expectedTotal) > 1) {
-      warnings.push(
-        normalizeThai(`มัดจำ+ปลายทาง (${formatNumberWithCommas(depositNum + codNum)}) ≠ ยอดรวม (${order.totalAmount})`)
+    const priceFix = computePaymentFixSuggestion(order);
+    if (priceFix) {
+      const warnText = normalizeThai(
+        `มัดจำ+ปลายทาง (${formatNumberWithCommas(depositNum + codNum)}) ≠ ยอดรวม (${order.totalAmount}) — ควร${priceFix.targetFieldLabel} ${formatNumberWithCommas(priceFix.suggestedValue)}`
       );
+      warnings.push(warnText);
+      if (Array.isArray(issues)) {
+        const targetInp = findInputSmart(priceFix.targetInputLabel, '', 0);
+        if (targetInp) highlightErrorInput(targetInp);
+        issues.push({
+          group: 'สินค้า / ราคา',
+          field: 'ยอดรวม / ราคา',
+          reason: warnText,
+          inputEl: targetInp,
+          priceFix
+        });
+      }
     }
 
     const formSubtotal = readDisplayedAmountByLabel('รวมราคาสินค้า');
@@ -3317,10 +4314,11 @@
   function manageFormPasteButton() {
     const existingBox = document.getElementById('chat-form-paste-box');
     if (existingBox) existingBox.remove();
+    harvestIuOrderListFromDOM(false);
   }
 
   // ==================== บันทึกประวัติออเดอร์ที่ทำแล้ว (กันกดซ้ำ + ประหยัดพื้นที่) ====================
-  async function recordCompletedOrder(fingerprint, customerName = '', warnings = [], sbCode = '') {
+  async function recordCompletedOrder(fingerprint, customerName = '', warnings = [], sbCode = '', totalAmount = '') {
     const cleanSb = String(sbCode || '').trim().toUpperCase();
     if ((!fingerprint && !cleanSb) || !STORAGE_KEYS.COMPLETED_ORDERS_MAP) return;
     try {
@@ -3335,6 +4333,7 @@
         doneAt: now,
         customerName: normalizeThai(customerName || ''),
         sbCode: cleanSb,
+        totalAmount: String(totalAmount || '').trim(),
         warnings: Array.isArray(warnings) ? warnings.map(w => normalizeThai(w)).filter(Boolean) : []
       };
       if (fingerprint) currentMap[fingerprint] = entry;
@@ -3582,6 +4581,7 @@
       fingerprint = pending.fingerprint || orderData.fingerprint || (typeof buildOrderFingerprint === 'function' ? buildOrderFingerprint(orderData) : '');
 
       if (onOrderList) {
+        harvestIuOrderListFromDOM(true);
         await setAutoPasteStatus(requestId, 'navigating', customerLabel, [], fingerprint);
         createBtn.scrollIntoView?.({ behavior: 'instant', block: 'center' });
         triggerRealClick(createBtn);
@@ -3630,7 +4630,7 @@
       const pasteResult = await executeChatFormPaste(latestOrder);
       const warnings = Array.isArray(pasteResult?.warnings) ? pasteResult.warnings : [];
 
-      await recordCompletedOrder(fingerprint, customerLabel, warnings, latestOrder.sbCode || '');
+      await recordCompletedOrder(fingerprint, customerLabel, warnings, latestOrder.sbCode || '', latestOrder.totalAmount || '');
       await setAutoPasteStatus(requestId, 'done', customerLabel, warnings, fingerprint);
     } catch (err) {
       console.error('Auto paste error:', err);
@@ -3655,11 +4655,14 @@
     findCreateOrderButton,
     isOrderListPage,
     waitForOrderFormReady,
+    computePaymentFixSuggestion,
+    applyPaymentFixToForm,
     checkOrderPriceConsistency,
     auditFilledOrderOnForm,
     resolveIuShippingAddress,
     buildIuFormSaveKeys,
     findSavedIuDuplicate,
+    harvestIuOrderListFromDOM,
     buildProductSearchFallbacks,
     extractColorVariants,
     isColorVariantCompatible,
@@ -3673,6 +4676,8 @@
     hasExistingOrderFormData,
     manageFormPasteButton,
     renderIuVerificationSummary,
+    collectLiveIuAuditSummary,
+    showIuRecheckSummaryModalW3A,
     removeIuSummaryCard,
     looksLikeAddressNotName,
     renderIuErrorAlertModal,
