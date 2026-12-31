@@ -2024,11 +2024,20 @@ async function saveImage(quality = 'high', copyToClip = false) {
       c.fillText('เงื่อนไขการรับประกัน', qrCx, padY + padSz + 15);
     }
 
-    // ข้อความแถบล่างสีแดงเข้ม
+    // ข้อความแถบล่างสีแดงเข้ม (แยก "อายุเครื่อง" สำหรับคอมประกอบ/โน้ตบุ๊ค vs "อายุการใช้งาน" สำหรับสินค้าแยกชิ้น/อุปกรณ์เสริม)
     if (stripH > 0) {
       const stripTextY = bodyBot + 26;
+      const corePcCats = new Set();
+      let hasNotebookOrPc = false;
+      V.forEach(it => {
+        const cat = String(it.cat || '').toUpperCase().trim();
+        const nm = String(it.name || '').toUpperCase();
+        if (['CPU','MB','MAINBOARD','VGA','RAM','M.2','SSD','PSU','CASE'].includes(cat)) corePcCats.add(cat);
+        if (/\b(?:NOTEBOOK|LAPTOP|MINI\s*PC|ALL[\s-]*IN[\s-]*ONE|HANDHELD)\b|โน้ตบุ๊ค/i.test(nm)) hasNotebookOrPc = true;
+      });
+      const ageLabel = (corePcCats.size >= 3 || hasNotebookOrPc) ? 'อายุเครื่อง' : 'อายุการใช้งาน';
       const leftLine = ageStr
-        ? ('อายุเครื่อง ' + ageStr)
+        ? (ageLabel + ' ' + ageStr)
         : `ทั้งหมด ${totalCnt} รายการ • อยู่ในประกัน ${activeCnt} รายการ`;
       const rightLine = 'คำนวณ ณ วันที่ ' + fmt(now) + ' • เงื่อนไขเป็นไปตามที่บริษัทฯ กำหนด';
 
