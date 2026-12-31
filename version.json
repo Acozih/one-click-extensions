@@ -1,6 +1,6 @@
 {
   "updatedAt": "2026-12-31",
-  "summary": "One Click ERP v3.26.0 (เช็กออเดอร์ซ้ำข้ามเครื่องจากตาราง Sales Order ของ iU อัตโนมัติ + หน้าต่างสรุป Apple M8-7 L4 + แก้ COD ชำระปลายทาง) & One Click iTec v1.7.30",
+  "summary": "One Click iTec v1.7.32 (การ์ดสรุปสถานะการรับประกัน iCheck แบบ LT3 พื้นขาวสะอาด + แถบล่างแดงเข้ม + อายุเครื่อง + ลายน้ำ WM5-5 & C) & One Click ERP v3.26.0",
   "versions": {
     "One Click ERP": "3.26.0",
     "One Click Zaapi": "2.1.10",
@@ -8,6 +8,6 @@
     "One Click Seller": "1.7.6",
     "One Click Admeta": "1.1.3",
     "One Click VAT SHP": "1.2.3",
-    "One Click iTec": "1.7.30"
+    "One Click iTec": "1.7.32"
   }
 }

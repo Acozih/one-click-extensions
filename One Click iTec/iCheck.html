@@ -1284,7 +1284,7 @@ function renderDash() {
       const colLt = dark ? '#38bdf8' : '#0284c7';
       const colEx = sExp > 0 ? (dark ? '#f87171' : '#dc2626') : 'var(--sub)';
       h += '<div class="' + sumCls + '" style="--d:' + (k * .07).toFixed(2) + 's">' +
-        '<div class="sf-hd"><span>สรุปสถานะการรับประกัน</span>' + (S.dbBrand ? '<span class="sf-brand">' + esc(String(S.shop || '').toUpperCase()) + '</span>' : '') + '</div>' +
+        '<div class="sf-hd"><span>สรุปสถานะการรับประกัน</span></div>' +
         '<div class="sf-cols">' +
           '<div class="sf-col"><b style="color:' + colOk + '">' + sTimed + '</b><span>ประกันตามระยะเวลา</span></div>' +
           '<div class="sf-col"><b style="color:' + colLt + '">' + sLt + '</b><span>Lifetime (LT)</span></div>' +
@@ -1590,14 +1590,18 @@ async function saveImage(quality = 'high', copyToClip = false) {
     c.fillStyle = hOrb;
     c.fillRect(hx, hy, hw, hh);
   }
-  // H1: Subtle Brand Watermark Emblem มุมขวาของหัวบิล
+  // WM5-5: Rising Mist Brand Watermark (ล่างชัด → บนละลายหายไป) มุมขวาล่างของหัวบิล
   const wmTxt = String(S.shop || 'IHAVECPU').toUpperCase();
   if (wmTxt) {
     c.save();
     c.textAlign = 'right'; c.textBaseline = 'alphabetic';
-    c.fillStyle = dark ? 'rgba(255,255,255,.045)' : 'rgba(255,255,255,.065)';
+    const wmGrad = c.createLinearGradient(0, hy + hh + 14, 0, hy + hh - 94);
+    wmGrad.addColorStop(0, dark ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.19)');
+    wmGrad.addColorStop(0.54, dark ? 'rgba(255,255,255,.055)' : 'rgba(255,255,255,.07)');
+    wmGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = wmGrad;
     font(900, 126);
-    c.fillText(wmTxt, hx + hw + 12, hy + hh + 22);
+    c.fillText(wmTxt, hx + hw + 10, hy + hh + 18);
     c.restore();
   }
   c.restore();
@@ -1623,13 +1627,13 @@ async function saveImage(quality = 'high', copyToClip = false) {
   c.fillStyle = dark ? '#d1d5db' : '#fecdd3'; font(500, 19.5);
   c.fillText(subParts.join(' • '), hx + 34, subY, hw - 430);
 
-  // ป้ายกรอบมน (Frosted Pill Badge) วันที่ตรวจสอบสถานะมุมขวาภายในการ์ดหัว
+  // ป้ายกรอบมน (Frosted Pill Badge) วันที่ตรวจสอบสถานะมุมขวาบนภายในการ์ดหัว (แบบ C เปิดโล่งให้ลายน้ำ WM5-5 ด้านล่าง)
   if (S.dbCheckDate) {
     const checkTxt = 'ตรวจสอบสถานะ ณ วันที่ ' + fmt(now);
     font(600, 17);
     const cwPill = c.measureText(checkTxt).width + 36;
     const pillX = hx + hw - 32 - cwPill;
-    const pillY = hy + hh - 64;
+    const pillY = hy + 26;
     rr(c, pillX, pillY, cwPill, 38, 19);
     c.fillStyle = dark ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.18)'; c.fill();
     c.strokeStyle = dark ? 'rgba(255,255,255,.26)' : 'rgba(255,255,255,.32)'; c.lineWidth = 1.5; c.stroke();
@@ -1883,64 +1887,125 @@ async function saveImage(quality = 'high', copyToClip = false) {
     }
   });
 
-  // วาดการ์ด "สรุปสถานะการรับประกัน" — F1 Apple Spec Sheet Hairline
+  // วาดการ์ด "สรุปสถานะการรับประกัน" — LT3 Inverted Dual-Tone (บนขาวสะอาด + แถบล่างแดงเข้มบางๆ + 4 คอลัมน์ + QR ไม่มีแบรนด์มุมขวา)
   if (showSum) {
     const sx = isOdd2Col ? (PAD + CW + GAP) : PAD;
     const sy = isOdd2Col ? (HEAD + (ROWS - 1) * (CH + GAP)) : cardsBottom;
     const sw = isOdd2Col ? CW : (W - PAD * 2);
     const sh = isOdd2Col ? CH : SUM_H;
+    const sRad = 28;
+    const stripH = S.dbSumNote ? 42 : 0;
+    const bodyBot = sy + sh - stripH;
 
-    c.save();
-    c.shadowColor = dark ? 'rgba(0,0,0,.42)' : 'rgba(15,23,42,.08)'; c.shadowBlur = 28; c.shadowOffsetY = 10;
-    rr(c, sx, sy, sw, sh, 34); c.fillStyle = P.card; c.fill(); c.restore();
-    rr(c, sx, sy, sw, sh, 34); c.lineWidth = 1.4; c.strokeStyle = P.ln; c.stroke();
-
-    c.fillStyle = P.tx; font(700, 22); c.fillText('สรุปสถานะการรับประกัน', sx + 34, sy + 44);
-    if (S.dbBrand) {
-      c.fillStyle = P.accent; font(800, 17); c.textAlign = 'right';
-      c.fillText(String(S.shop || '').toUpperCase(), sx + sw - 34, sy + 44);
-      c.textAlign = 'left';
+    // คำนวณข้อมูลสรุปจริงจากรายการในใบรับประกัน
+    const totalCnt = V.length;
+    const activeCnt = timedCnt + ltCnt;
+    const activePct = totalCnt > 0 ? Math.round((activeCnt / totalCnt) * 100) : 0;
+    let ageStr = '';
+    if (D.start && D.start <= now) {
+      let ay = now.getFullYear() - D.start.getFullYear();
+      let am = now.getMonth() - D.start.getMonth();
+      let ad = now.getDate() - D.start.getDate();
+      if (ad < 0) { am -= 1; ad += new Date(now.getFullYear(), now.getMonth(), 0).getDate(); }
+      if (am < 0) { ay -= 1; am += 12; }
+      const ap = [];
+      if (ay > 0) ap.push(ay + ' ปี');
+      if (am > 0) ap.push(am + ' เดือน');
+      if (ap.length === 0 && ad > 0) ap.push(ad + ' วัน');
+      ageStr = ap.join(' ');
     }
 
-    // เส้นคั่นแนวนอนบาง 1px ใต้หัวข้อสรุป
-    const divY = sy + 62;
-    c.beginPath(); c.moveTo(sx + 34, divY); c.lineTo(sx + sw - 34, divY);
-    c.lineWidth = 1.2; c.strokeStyle = P.div; c.stroke();
+    // เงาใต้การ์ด + พื้นขาวสะอาด (Classic) / พื้นเข้ม (Carbon)
+    c.save();
+    c.shadowColor = dark ? 'rgba(0,0,0,.44)' : 'rgba(15,23,42,.08)'; c.shadowBlur = 28; c.shadowOffsetY = 10;
+    rr(c, sx, sy, sw, sh, sRad);
+    c.fillStyle = P.card; c.fill();
+    c.restore();
+
+    c.save();
+    rr(c, sx, sy, sw, sh, sRad);
+    c.clip();
+
+    // แถบหมายเหตุด้านล่างสีแดงเข้มบางๆ รับกับแบนเนอร์หัวบิล (LT3 Inverted Dual-Tone)
+    if (stripH > 0) {
+      const botGrad = c.createLinearGradient(sx, bodyBot, sx + sw, bodyBot);
+      if (dark) {
+        botGrad.addColorStop(0, '#0b0c10');
+        botGrad.addColorStop(0.55, '#171923');
+        botGrad.addColorStop(1, '#232634');
+      } else {
+        botGrad.addColorStop(0, '#1b0506');
+        botGrad.addColorStop(0.46, '#580b0e');
+        botGrad.addColorStop(1, '#991b1b');
+      }
+      c.fillStyle = botGrad;
+      c.fillRect(sx, bodyBot, sw, stripH);
+    }
+
+    // หัวข้อการ์ดสรุป (ไม่แสดงแบรนด์มุมขวาเพื่อให้พื้นที่ด้านบน QR โล่งสะอาด)
+    c.textBaseline = 'alphabetic'; c.textAlign = 'left';
+    c.fillStyle = P.tx; font(700, 21);
+    c.fillText('สรุปสถานะการรับประกัน', sx + 32, sy + 40);
 
     const showQr = !!S.dbQr;
-    const qrZoneW = showQr ? 168 : 0;
-    const statsW = (sw - 68) - qrZoneW;
-    const itemsSum = [
-      {lbl: 'ประกันตามระยะเวลา', val: timedCnt, col: dark ? '#4ade80' : '#15803d'},
-      {lbl: 'Lifetime (LT)', val: ltCnt, col: dark ? '#38bdf8' : '#0284c7'},
-      {lbl: 'หมดประกันแล้ว', val: expCnt, col: expCnt > 0 ? (dark ? '#f87171' : '#dc2626') : P.sub}
-    ];
-    const colW = statsW / 3;
-    const areaTop = divY + 12;
-    const areaBot = S.dbSumNote ? (sy + sh - 40) : (sy + sh - 18);
+    const qrZoneW = showQr ? (isOdd2Col ? 148 : 168) : 0;
+    const statsX = sx + 32;
+    const statsW = (sw - 64) - qrZoneW;
+    const areaTop = sy + 56;
+    const areaBot = bodyBot - 12;
     const midY = (areaTop + areaBot) / 2;
+
+    const itemsSum = isOdd2Col
+      ? [
+          {lbl: 'ตามระยะเวลา', val: String(timedCnt), col: dark ? '#4ade80' : '#15803d', dot: '#16a34a'},
+          {lbl: 'Lifetime (LT)', val: String(ltCnt), col: dark ? '#38bdf8' : '#0284c7', dot: '#0284c7'},
+          {lbl: 'หมดประกัน', val: String(expCnt), col: expCnt > 0 ? (dark ? '#f87171' : '#dc2626') : P.sub, dot: expCnt > 0 ? '#dc2626' : '#9ca3af'}
+        ]
+      : [
+          {lbl: `อยู่ในประกัน (${activeCnt}/${totalCnt})`, val: activePct + '%', col: P.tx, dot: null},
+          {lbl: 'ตามระยะเวลา', val: String(timedCnt), col: dark ? '#4ade80' : '#15803d', dot: '#16a34a'},
+          {lbl: 'Lifetime (LT)', val: String(ltCnt), col: dark ? '#38bdf8' : '#0284c7', dot: '#0284c7'},
+          {lbl: 'หมดประกันแล้ว', val: String(expCnt), col: expCnt > 0 ? (dark ? '#f87171' : '#dc2626') : P.sub, dot: expCnt > 0 ? '#dc2626' : '#9ca3af'}
+        ];
+
+    const colW = statsW / itemsSum.length;
     itemsSum.forEach((st, idx) => {
-      const cxCol = sx + 34 + colW * idx + colW / 2;
+      const cxCol = statsX + colW * idx + colW / 2;
       if (idx > 0) {
-        const vx = sx + 34 + colW * idx;
-        c.beginPath(); c.moveTo(vx, areaTop + 6); c.lineTo(vx, areaBot - 6);
-        c.lineWidth = 1.2; c.strokeStyle = P.div; c.stroke();
+        const vx = statsX + colW * idx;
+        c.beginPath(); c.moveTo(vx, areaTop + 10); c.lineTo(vx, areaBot - 10);
+        c.lineWidth = 1; c.strokeStyle = P.div; c.stroke();
       }
       c.textAlign = 'center';
-      c.fillStyle = st.col; font(800, 42); c.fillText(String(st.val), cxCol, midY + 4);
-      c.fillStyle = P.sub; font(500, 16); c.fillText(st.lbl, cxCol, midY + 34);
+      c.fillStyle = st.col; font(800, isOdd2Col ? 38 : 42);
+      c.fillText(st.val, cxCol, midY + 4);
+
+      font(500, isOdd2Col ? 14 : 15.5);
+      const lblW = c.measureText(st.lbl).width;
+      if (st.dot) {
+        const dotR = 4.5, gapD = 7;
+        const totalLW = dotR * 2 + gapD + lblW;
+        const startLX = cxCol - totalLW / 2;
+        c.beginPath(); c.arc(startLX + dotR, midY + 29, dotR, 0, Math.PI * 2);
+        c.fillStyle = st.dot; c.fill();
+        c.textAlign = 'left'; c.fillStyle = P.sub;
+        c.fillText(st.lbl, startLX + dotR * 2 + gapD, midY + 34);
+      } else {
+        c.fillStyle = P.sub;
+        c.fillText(st.lbl, cxCol, midY + 34);
+      }
     });
+
     if (showQr) {
-      // 2A: QR Code จริง (ISO/IEC 18004 v3-M 29×29) ลิงก์ https://ihavecpu.com/terms/warrantys
       const QR_ROWS = ['8tege7','4ipd1d','6h4671','6gvp7h','6gxy71','4jdnwh','8tz2pr','wveo','6lpcvw','3t3t2p','6vdedc','55bpyy','7axang','1pyprl','61huik','10m15e','dmaz0','5kz8tx','5rytn8','55bn2a','6gls6v','nz1b','8thzks','4iznde','6hdm2c','6gyb67','6hh0u6','4ic3zu','8tv1tw'];
-      const qxDiv = sx + 34 + statsW;
-      c.beginPath(); c.moveTo(qxDiv, divY + 12); c.lineTo(qxDiv, sy + sh - 14);
-      c.lineWidth = 1.2; c.strokeStyle = P.div; c.stroke();
-      const padSz = isOdd2Col ? 114 : 96;
+      const qxDiv = statsX + statsW;
+      c.beginPath(); c.moveTo(qxDiv, sy + 20); c.lineTo(qxDiv, bodyBot - 16);
+      c.lineWidth = 1; c.strokeStyle = P.div; c.stroke();
+      const padSz = 88;
       const qrCx = qxDiv + qrZoneW / 2;
       const padX = Math.round(qrCx - padSz / 2);
-      const padY = Math.round(divY + ((sh - 62 - 22) - padSz) / 2 + 2);
-      rr(c, padX, padY, padSz, padSz, 12);
+      const padY = Math.round(sy + ((bodyBot - sy - 20) - padSz) / 2);
+      rr(c, padX, padY, padSz, padSz, 11);
       c.fillStyle = '#ffffff'; c.fill();
       c.strokeStyle = dark ? 'rgba(255,255,255,.18)' : 'rgba(15,23,42,.10)'; c.lineWidth = 1.2; c.stroke();
       const inset = 7;
@@ -1955,14 +2020,34 @@ async function saveImage(quality = 'high', copyToClip = false) {
         }
       }
       c.textAlign = 'center';
-      c.fillStyle = P.sub; font(700, 12.5);
-      c.fillText('เงื่อนไขการรับประกัน', qrCx, padY + padSz + 17);
+      c.fillStyle = P.sub; font(600, 11.5);
+      c.fillText('เงื่อนไขการรับประกัน', qrCx, padY + padSz + 15);
     }
-    c.textAlign = 'left';
-    if (S.dbSumNote) {
-      c.fillStyle = P.sub; font(400, 15.5);
-      c.fillText('ข้อมูลคำนวณ ณ วันที่ ' + fmt(now) + ' • เงื่อนไขการรับประกันเป็นไปตามที่บริษัทฯ กำหนด', sx + 34, sy + sh - 18, statsW - 12);
+
+    // ข้อความแถบล่างสีแดงเข้ม
+    if (stripH > 0) {
+      const stripTextY = bodyBot + 26;
+      const leftLine = ageStr
+        ? ('อายุเครื่อง ' + ageStr)
+        : `ทั้งหมด ${totalCnt} รายการ • อยู่ในประกัน ${activeCnt} รายการ`;
+      const rightLine = 'คำนวณ ณ วันที่ ' + fmt(now) + ' • เงื่อนไขเป็นไปตามที่บริษัทฯ กำหนด';
+
+      c.fillStyle = 'rgba(255,255,255,.90)'; font(600, 14.5);
+      if (isOdd2Col) {
+        c.textAlign = 'left';
+        c.fillText(leftLine + ' • ณ ' + fmt(now), sx + 28, stripTextY, sw - 56);
+      } else {
+        c.textAlign = 'left';
+        c.fillText(leftLine, sx + 32, stripTextY, (sw - 64) * 0.45);
+        c.textAlign = 'right'; c.fillStyle = 'rgba(255,255,255,.78)'; font(400, 14);
+        c.fillText(rightLine, sx + sw - 32, stripTextY, (sw - 64) * 0.52);
+      }
+      c.textAlign = 'left';
     }
+
+    c.restore();
+    rr(c, sx, sy, sw, sh, sRad);
+    c.lineWidth = 1.2; c.strokeStyle = P.ln; c.stroke();
   }
 
   cv.toBlob(async b => {
