@@ -832,17 +832,249 @@
     }
   }
 
+  const SAVED_IU_ORDERS_KEY = 'erpSavedIuOrdersMap';
+  const SAVED_IU_TTL_MS = 24 * 60 * 60 * 1000;
+  let savedIuOrdersMap = {};
+  let bypassNextDuplicateSaveGuard = false;
+
+  function isSameLocalCalendarDay(tsA, tsB = Date.now()) {
+    const a = new Date(Number(tsA) || 0);
+    const b = new Date(Number(tsB) || 0);
+    return a.getFullYear() === b.getFullYear() &&
+      a.getMonth() === b.getMonth() &&
+      a.getDate() === b.getDate();
+  }
+
+  function preloadSavedIuOrdersMap() {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        chrome.storage.local.get(SAVED_IU_ORDERS_KEY, (res) => {
+          const map = res && res[SAVED_IU_ORDERS_KEY];
+          if (map && typeof map === 'object' && !Array.isArray(map)) {
+            savedIuOrdersMap = map;
+          }
+        });
+        if (chrome.storage.onChanged && !window.__erpSavedIuMapWatcherBound) {
+          window.__erpSavedIuMapWatcherBound = true;
+          chrome.storage.onChanged.addListener((changes, areaName) => {
+            if (areaName !== 'local') return;
+            if (changes[SAVED_IU_ORDERS_KEY]?.newValue && typeof changes[SAVED_IU_ORDERS_KEY].newValue === 'object') {
+              savedIuOrdersMap = changes[SAVED_IU_ORDERS_KEY].newValue;
+            }
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
+  function buildIuFormSaveKeys(meta = null) {
+    const keys = [];
+    const cleanSb = String(meta?.sbCode || '').trim().toUpperCase();
+    const fp = String(meta?.fingerprint || '').trim();
+    if (cleanSb) keys.push(`sb:${cleanSb}`);
+    if (fp) keys.push(`fp:${fp}`);
+
+    let liveName = normalizeThai(meta?.customerName || '').trim();
+    let livePhone = String(meta?.phone || '').replace(/\D/g, '');
+    let liveTotal = String(parseNumericAmount(meta?.totalAmount || 0) || '');
+    try {
+      if (typeof document !== 'undefined' && document.body) {
+        const nameInp = findInputSmart('ชื่อ', 'Enter ชื่อ', 0);
+        const phoneInp = findInputSmart('หมายเลขโทรศัพท์', 'Enter หมายเลขโทรศัพท์', 0);
+        const totalInp = findInputSmart('ราคารวมทั้งหมด', '', 0);
+        if (nameInp && normalizeThai(nameInp.value || '').trim()) liveName = normalizeThai(nameInp.value).trim();
+        if (phoneInp && String(phoneInp.value || '').replace(/\D/g, '')) livePhone = String(phoneInp.value).replace(/\D/g, '');
+        if (totalInp && parseNumericAmount(totalInp.value || 0) > 0) liveTotal = String(parseNumericAmount(totalInp.value));
+      }
+    } catch (_) {}
+
+    if (liveName && livePhone && liveTotal && liveTotal !== '0') {
+      keys.push(`live:${liveName.toLowerCase()}|${livePhone}|${liveTotal}`);
+    }
+    return { keys, sbCode: cleanSb, customerName: liveName, phone: livePhone, totalAmount: liveTotal };
+  }
+
+  function findSavedIuDuplicate(keysOrInfo, map = savedIuOrdersMap) {
+    if (!map || typeof map !== 'object') return null;
+    const keys = Array.isArray(keysOrInfo) ? keysOrInfo : (Array.isArray(keysOrInfo?.keys) ? keysOrInfo.keys : []);
+    for (const k of keys) {
+      const entry = map[k];
+      if (entry && Number(entry.savedAt) && isSameLocalCalendarDay(entry.savedAt, Date.now())) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  function recordSavedIuOrder(info) {
+    if (!info || !Array.isArray(info.keys) || info.keys.length === 0) return;
+    const now = Date.now();
+    const nextMap = { ...(savedIuOrdersMap && typeof savedIuOrdersMap === 'object' ? savedIuOrdersMap : {}) };
+    const entry = {
+      savedAt: now,
+      sbCode: info.sbCode || '',
+      customerName: info.customerName || '',
+      phone: info.phone || '',
+      totalAmount: info.totalAmount || ''
+    };
+    for (const k of info.keys) nextMap[k] = entry;
+
+    const pruned = Object.fromEntries(
+      Object.entries(nextMap)
+        .filter(([, v]) => v && Number(v.savedAt) > 0 && (now - Number(v.savedAt)) <= SAVED_IU_TTL_MS)
+        .sort((a, b) => (Number(b[1]?.savedAt) || 0) - (Number(a[1]?.savedAt) || 0))
+        .slice(0, 200)
+    );
+    savedIuOrdersMap = pruned;
+    try {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+        chrome.storage.local.set({ [SAVED_IU_ORDERS_KEY]: pruned });
+      }
+    } catch (_) {}
+  }
+
+  function showIuDuplicateSaveConfirmDG1(info, dupEntry) {
+    return new Promise((resolve) => {
+      if (typeof document === 'undefined' || !document.body) {
+        resolve(true);
+        return;
+      }
+      const old = document.getElementById('erp-iu-dup-save-modal');
+      if (old) old.remove();
+
+      const esc = (s) => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s ?? ''));
+      const d = new Date(Number(dupEntry?.savedAt) || Date.now());
+      const clock = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} น.`;
+      const diffMin = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
+      const ago = diffMin < 1
+        ? 'เมื่อสักครู่'
+        : (diffMin < 60 ? `${diffMin} นาทีที่แล้ว` : `${Math.floor(diffMin / 60)} ชม. ${diffMin % 60} นาทีที่แล้ว`);
+
+      const sbText = info?.sbCode || dupEntry?.sbCode || '';
+      const custName = info?.customerName || dupEntry?.customerName || 'ลูกค้า';
+      const totalNum = parseNumericAmount(info?.totalAmount || dupEntry?.totalAmount || 0);
+      const totalText = totalNum > 0 ? ` (฿${formatNumberWithCommas(totalNum)})` : '';
+
+      const overlay = document.createElement('div');
+      overlay.id = 'erp-iu-dup-save-modal';
+      overlay.dataset.erpHelper = '1';
+      overlay.style.cssText = `
+        position: fixed; inset: 0; z-index: 2147483647;
+        background: rgba(15, 23, 42, 0.24); backdrop-filter: blur(2px);
+        display: flex; align-items: center; justify-content: center; padding: 16px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      `;
+
+      overlay.innerHTML = `
+        <style>
+          @keyframes erpIuDg1Pop {
+            from { opacity: 0; transform: translateY(14px) scale(0.975); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+          }
+          #erp-iu-dup-save-modal .dg1-card {
+            background: rgba(255, 255, 255, 0.97);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-radius: 16px;
+            padding: 16px 18px;
+            border: 1px solid rgba(255, 255, 255, 0.95);
+            box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18);
+            width: 100%;
+            animation: erpIuDg1Pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+          }
+          #erp-iu-dup-save-modal .dg1-dock {
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.95);
+            border-radius: 99px;
+            padding: 5px;
+            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.2);
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            animation: erpIuDg1Pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+          }
+          #erp-iu-dup-save-modal .dg1-btn {
+            border: none;
+            border-radius: 99px;
+            padding: 8px 20px;
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.15s ease, background 0.15s ease;
+          }
+          #erp-iu-dup-save-modal .dg1-btn:hover { transform: translateY(-1px); }
+          #erp-iu-dup-save-modal .dg1-cancel { background: transparent; color: #475569; }
+          #erp-iu-dup-save-modal .dg1-cancel:hover { background: #f1f5f9; color: #0f172a; }
+          #erp-iu-dup-save-modal .dg1-confirm { background: #dc2626; color: #ffffff; }
+          #erp-iu-dup-save-modal .dg1-confirm:hover { background: #b91c1c; }
+        </style>
+        <div style="width:100%;max-width:480px;display:flex;flex-direction:column;gap:10px;align-items:center;">
+          <div class="dg1-card">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:6px;color:#dc2626;background:#fee2e2;">บันทึกซ้ำวันนี้</span>
+              <strong style="font-size:15px;color:#0f172a;">${esc(sbText || custName)}</strong>
+            </div>
+            <div style="font-size:13.5px;color:#475569;margin-top:8px;line-height:1.5;">
+              <strong style="color:#0f172a;">${esc(custName)}${esc(totalText)}</strong> เคยกดบันทึกใน iU ไปแล้วเมื่อ <strong style="color:#dc2626;">${esc(clock)}</strong> <span style="color:#94a3b8;">(${esc(ago)})</span>
+            </div>
+          </div>
+          <div class="dg1-dock">
+            <button type="button" id="erp-iu-dg1-cancel" class="dg1-btn dg1-cancel">ยกเลิก</button>
+            <button type="button" id="erp-iu-dg1-confirm" class="dg1-btn dg1-confirm">ยืนยันบันทึกซ้ำ</button>
+          </div>
+        </div>
+      `;
+
+      const finish = (confirmed) => {
+        document.removeEventListener('keydown', onKey);
+        overlay.remove();
+        resolve(confirmed);
+      };
+      const onKey = (e) => { if (e.key === 'Escape') finish(false); };
+      document.addEventListener('keydown', onKey);
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) finish(false); });
+      overlay.querySelector('#erp-iu-dg1-cancel')?.addEventListener('click', () => finish(false));
+      overlay.querySelector('#erp-iu-dg1-confirm')?.addEventListener('click', () => finish(true));
+
+      document.body.appendChild(overlay);
+    });
+  }
+
   function attachSaveButtonReturnWatcher() {
     if (saveReturnWatcherAttached) return;
     saveReturnWatcherAttached = true;
+    preloadSavedIuOrdersMap();
 
     document.addEventListener('click', (e) => {
-      if (!lastFilledOrderMeta || saveReturnPending) return;
-      if (Date.now() - lastFilledOrderMeta.filledAt > 15 * 60 * 1000) return;
       const btn = e.target && typeof e.target.closest === 'function' ? e.target.closest('button, [role="button"]') : null;
       if (!btn || isOwnHelperEl(btn)) return;
       const txt = normalizeThai(btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
       if (txt !== 'บันทึก' && txt !== 'บันทึกข้อมูล' && txt !== 'ยืนยันการบันทึก') return;
+
+      const saveInfo = buildIuFormSaveKeys(lastFilledOrderMeta);
+
+      // กันเผลอกดบันทึกออเดอร์เดิมซ้ำในหน้า iU (เด้ง DG1 F1 Floating Stack)
+      if (bypassNextDuplicateSaveGuard) {
+        bypassNextDuplicateSaveGuard = false;
+      } else {
+        const dupSaved = findSavedIuDuplicate(saveInfo, savedIuOrdersMap);
+        if (dupSaved) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          showIuDuplicateSaveConfirmDG1(saveInfo, dupSaved).then((confirmed) => {
+            if (confirmed) {
+              bypassNextDuplicateSaveGuard = true;
+              btn.click();
+            }
+          });
+          return;
+        }
+      }
+
+      if (saveReturnPending) return;
+      const hasRecentAutoFill = Boolean(lastFilledOrderMeta && (Date.now() - lastFilledOrderMeta.filledAt <= 15 * 60 * 1000));
 
       saveReturnPending = true;
       const startHref = window.location.href;
@@ -858,15 +1090,18 @@
         if ((navigatedAway || (hasSuccessToast && !hasValidationErr)) && elapsed >= 400) {
           clearInterval(timer);
           saveReturnPending = false;
+          recordSavedIuOrder(saveInfo);
           lastFilledOrderMeta = null;
           removeIuSummaryCard();
-          try {
-            if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
-              chrome.runtime.sendMessage({ type: 'ERP_IU_SAVED_RETURN' }, () => {
-                void chrome.runtime?.lastError;
-              });
-            }
-          } catch (_) {}
+          if (hasRecentAutoFill) {
+            try {
+              if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+                chrome.runtime.sendMessage({ type: 'ERP_IU_SAVED_RETURN' }, () => {
+                  void chrome.runtime?.lastError;
+                });
+              }
+            } catch (_) {}
+          }
           return;
         }
 
@@ -876,6 +1111,11 @@
         }
       }, 300);
     }, true);
+  }
+
+  // เปิดตัวดักปุ่มบันทึกบนหน้า iU ทันที (ครอบคลุมทั้งออเดอร์จาก 1Click และออเดอร์ที่คีย์เอง)
+  if (typeof document !== 'undefined' && !isLikelyNonFormSite()) {
+    attachSaveButtonReturnWatcher();
   }
 
   function cleanThaiValue(val) {
@@ -2356,8 +2596,35 @@
     applyPricesOnce();
   }
 
+  // ==================== เงื่อนไขที่อยู่จัดส่งสำหรับออเดอร์รับสินค้าที่สาขานครนายก (เฉพาะฝั่ง iU ไม่ยุ่งกับ VAT) ====================
+  const NAKHON_NAYOK_PICKUP_RE = /(?:รับ(?:สินค้า)?(?:เอง)?\s*(?:ที่)?\s*(?:สาขา|หน้าร้าน)|pickup\s*(?:branch|at)?)\s*(?:สาขา)?\s*นครนายก/i;
+  const NAKHON_NAYOK_BRANCH_SHIPPING = {
+    address: 'บริษัท ไอ แฮฟ ซีพียู จำกัด (สำนักงานใหญ่) เลขที่ 252 หมู่ 4',
+    rawAddress: 'บริษัท ไอ แฮฟ ซีพียู จำกัด (สำนักงานใหญ่) เลขที่ 252 หมู่ 4 ตำบลหนองแสง อำเภอปากพลี จังหวัดนครนายก 26130',
+    tambon: 'หนองแสง',
+    amphoe: 'ปากพลี',
+    province: 'นครนายก',
+    postalCode: '26130'
+  };
+
+  function resolveIuShippingAddress(order) {
+    if (!order || typeof order !== 'object') return order;
+    const isNakhonNayok = Boolean(
+      order.isNakhonNayokPickup ||
+      NAKHON_NAYOK_PICKUP_RE.test(normalizeThai(order.address || '')) ||
+      NAKHON_NAYOK_PICKUP_RE.test(normalizeThai(order.rawAddress || ''))
+    );
+    if (!isNakhonNayok) return order;
+    return {
+      ...order,
+      ...NAKHON_NAYOK_BRANCH_SHIPPING,
+      vat: order.vat
+    };
+  }
+
   // ==================== วางข้อมูลออเดอร์ทั้งหมดลงฟอร์ม + เก็บรายงานคำเตือน (Auto-Check Report) ====================
-  async function executeChatFormPaste(order) {
+  async function executeChatFormPaste(rawOrder) {
+    const order = resolveIuShippingAddress(rawOrder);
     const warnings = [];
     const issues = [];
     const pushCustIssue = (field, reason, inputEl = null) => {
@@ -2625,6 +2892,10 @@
 
     lastFilledOrderMeta = {
       customerName: normalizeThai(order.firstName || order.contactName || ''),
+      phone: String(order.phone || '').replace(/\D/g, ''),
+      totalAmount: order.totalAmount || '',
+      sbCode: String(order.sbCode || '').trim().toUpperCase(),
+      fingerprint: order.fingerprint || '',
       channel: order.channel || 'Facebook',
       filledAt: Date.now()
     };
@@ -3386,6 +3657,9 @@
     waitForOrderFormReady,
     checkOrderPriceConsistency,
     auditFilledOrderOnForm,
+    resolveIuShippingAddress,
+    buildIuFormSaveKeys,
+    findSavedIuDuplicate,
     buildProductSearchFallbacks,
     extractColorVariants,
     isColorVariantCompatible,

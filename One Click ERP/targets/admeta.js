@@ -1072,12 +1072,29 @@
         return inputs.some(inp => String(inp.value || '').toUpperCase().includes(cleanSb));
       };
 
+      const hasLoadedAccessoryItems = () => {
+        const accSec = findSectionContainer('อุปกรณ์เสริม และ สินค้าอิสระ') || findSectionContainer('สินค้าอิสระ');
+        if (accSec) {
+          const accTxt = getElText(accSec);
+          if (
+            accTxt &&
+            !accTxt.includes('ยังไม่มีอุปกรณ์เสริม') &&
+            (/รายการ\s*\(\s*[1-9]\d*\s*\)/.test(accTxt) || /฿\s*[1-9][\d,]*/.test(accTxt))
+          ) {
+            return true;
+          }
+        }
+        const bt = getElText(document.body);
+        return Boolean(/รายการ\s*\(\s*[1-9]\d*\s*\)/.test(bt) && /ยอดสุทธิชำระ\s*฿?\s*[1-9][\d,]*/.test(bt));
+      };
+
       const isAlreadyLoadedOnPage = ({ allowDiyRouteWithoutSb = false } = {}) => {
         const bt = getElText(document.body);
         const onDiyPage = isDiySpecPage();
         if (!bt.includes('ปรับแต่งและอัปเกรดชิ้นส่วน') && !onDiyPage) return false;
         const hasChangeBtn = Array.from(document.querySelectorAll('button')).some(isChangeButton);
-        if (!hasChangeBtn) return false;
+        const hasLoadedContent = hasChangeBtn || (onDiyPage && hasLoadedAccessoryItems());
+        if (!hasLoadedContent) return false;
         if (hasSbInDom()) return true;
         return Boolean(allowDiyRouteWithoutSb && isOnDiyRoute());
       };

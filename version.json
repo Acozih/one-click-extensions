@@ -1,13 +1,13 @@
 {
-  "updatedAt": "2026-12-30",
-  "summary": "One Click ERP v3.24.2 (หน้าต่างเตือน F1 Floating Stack + ตัดแจ้งเตือนซ้ำ + แถบเขียวเฉพาะอัพเกรดมีสต็อก + ตรวจทานออเดอร์ & ยอดอัตโนมัติ) & One Click iTec v1.7.6",
+  "updatedAt": "2026-12-31",
+  "summary": "One Click iTec v1.7.17 (ตัดตัวเลือก X8/V10 และ G2/G5 ออก เหลือเฉพาะ N2/V8 + G6/G4 + QR เงื่อนไขประกัน + F1/E1/H1) & One Click ERP v3.25.1",
   "versions": {
-    "One Click ERP": "3.24.2",
+    "One Click ERP": "3.25.1",
     "One Click Zaapi": "2.1.10",
     "One Click ALL": "3.3.7",
     "One Click Seller": "1.7.6",
     "One Click Admeta": "1.1.3",
     "One Click VAT SHP": "1.2.3",
-    "One Click iTec": "1.7.6"
+    "One Click iTec": "1.7.17"
   }
 }

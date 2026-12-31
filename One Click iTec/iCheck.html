@@ -116,7 +116,7 @@ select option{background:var(--bg);color:var(--tx)}
 .dbh .brand{display:inline-block;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--red2);font-weight:800}
 .dbh .bill-meta-pill{display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:2px 10px;border-radius:99px;background:rgba(127,127,127,.10);color:var(--tx);font-size:12px;font-weight:600;vertical-align:middle}
 .dbt-seg{position:relative;display:inline-flex;padding:3px;border-radius:99px;background:var(--trk);gap:2px}
-.dbt-seg button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:5px 11px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer;transition:color .2s ease}
+.dbt-seg button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:5px 11px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer;transition:color .2s ease;outline:0}
 .dbt-seg button.on{color:#1d1d1f}
 :root[data-theme=dark] .dbt-seg button.on{color:#fff}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .dbt-seg button.on{color:#fff}}
@@ -128,7 +128,7 @@ select option{background:var(--bg);color:var(--tx)}
 .dbt-save-grp button:hover{background:var(--glass)}
 .db-subbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .ftabs{position:relative;display:flex;gap:4px;background:var(--trk);padding:4px;border-radius:99px;margin-bottom:0;width:fit-content;max-width:100%;overflow-x:auto}
-.ftabs button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:6px 14px;border-radius:99px;font:600 12.5px inherit;font-family:inherit;cursor:pointer;white-space:nowrap;transition:color .2s ease}
+.ftabs button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:6px 14px;border-radius:99px;font:600 12.5px inherit;font-family:inherit;cursor:pointer;white-space:nowrap;transition:color .2s ease;outline:0}
 .ftabs button.on{color:#1d1d1f}
 :root[data-theme=dark] .ftabs button.on{color:#fff}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .ftabs button.on{color:#fff}}
@@ -142,19 +142,37 @@ select option{background:var(--bg);color:var(--tx)}
 :root[data-theme=dark] .card{background:var(--glass);border-color:rgba(255,255,255,.10);box-shadow:0 2px 6px rgba(0,0,0,.35),0 14px 32px -4px rgba(0,0,0,.52),0 26px 52px -12px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.09)}
 :root[data-theme=dark] .card:hover{border-color:rgba(255,255,255,.18);box-shadow:0 4px 10px rgba(0,0,0,.45),0 20px 42px -6px rgba(0,0,0,.64),0 34px 64px -14px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.14)}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .card{background:var(--glass);border-color:rgba(255,255,255,.10);box-shadow:0 2px 6px rgba(0,0,0,.35),0 14px 32px -4px rgba(0,0,0,.52),0 26px 52px -12px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.09)}}
-.card.exp{opacity:.68;filter:grayscale(.65);animation-name:upExp}
+.card.exp{opacity:.78;animation-name:upExp}
+.card.exp .ring,.card.exp .inf,.card.exp .n2-well,.card.exp .v8-well{filter:grayscale(.65)}
+.exp-stamp{position:absolute;right:20px;top:50%;transform:translateY(-50%) rotate(-8deg);border:2px solid rgba(159,29,38,.36);color:rgba(159,29,38,.56);padding:3px 10px;border-radius:7px;font-size:11px;font-weight:900;letter-spacing:.09em;pointer-events:none;z-index:2}
+:root[data-theme=dark] .exp-stamp{border-color:rgba(248,113,113,.38);color:rgba(248,113,113,.60)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .exp-stamp{border-color:rgba(248,113,113,.38);color:rgba(248,113,113,.60)}}
+.card.sum-fill{flex-direction:column;align-items:stretch;justify-content:center;gap:12px;padding:18px 24px}
+.card.sum-fill .sf-hd{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid var(--ln);font-size:13px;font-weight:800;color:var(--tx)}
+.card.sum-fill .sf-hd .sf-brand{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--red2)}
+.card.sum-fill .sf-cols{display:grid;grid-template-columns:repeat(3,1fr);align-items:center}
+.card.sum-fill .sf-col{text-align:center;padding:2px 6px;border-right:1px solid var(--ln)}
+.card.sum-fill .sf-col:last-child{border-right:0}
+.card.sum-fill .sf-col b{display:block;font-size:24px;font-weight:800;line-height:1.05;letter-spacing:-.02em}
+.card.sum-fill .sf-col span{display:block;font-size:11px;color:var(--sub);margin-top:4px;font-weight:500}
 .ring{position:relative;width:96px;height:96px;flex:none;display:flex;align-items:center;justify-content:center}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
-.ring circle{fill:none;stroke-width:9.5}
-.ring .tr{stroke:var(--trk)}
-.ring .ticks{stroke:var(--trk);stroke-width:2;stroke-dasharray:1.6 5.6}
-.ring .p{stroke-linecap:round;stroke-dasharray:257.6;stroke-dashoffset:257.6;transition:stroke-dashoffset 1.25s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d)}
-.go .ring .p{stroke-dashoffset:var(--o)}
-.ring-dome{position:absolute;width:62%;height:62%;border-radius:99px;background:linear-gradient(155deg,rgba(255,255,255,.97) 0%,rgba(241,244,249,.78) 100%);box-shadow:0 5px 14px rgba(15,23,42,.12),inset 0 2px 3px #ffffff;border:1px solid rgba(255,255,255,.92);pointer-events:none}
-:root[data-theme=dark] .ring-dome{background:linear-gradient(155deg,rgba(46,50,64,.95),rgba(24,26,34,.95));border-color:rgba(255,255,255,.14);box-shadow:0 6px 16px rgba(0,0,0,.5)}
-@media(prefers-color-scheme:dark){:root[data-theme=auto] .ring-dome{background:linear-gradient(155deg,rgba(46,50,64,.95),rgba(24,26,34,.95));border-color:rgba(255,255,255,.14);box-shadow:0 6px 16px rgba(0,0,0,.5)}}
+.ring circle.tr,.ring circle.p{fill:none;stroke-width:9.5}
+.ring .dial-bg{fill:#ffffff;stroke:#cbd5e1;stroke-width:1.4}
+.ring .tr{stroke:#d8e0ea}
+.ring .p-outline{stroke:rgba(15,23,42,.24);stroke-width:11.8;stroke-linecap:round;stroke-dasharray:245;stroke-dashoffset:245;transition:stroke-dashoffset 1.25s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d)}
+.ring .p{stroke-linecap:round;stroke-dasharray:245;stroke-dashoffset:245;transition:stroke-dashoffset 1.25s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d)}
+.go .ring .p,.go .ring .p-outline{stroke-dashoffset:var(--o)}
+.ring-dome{position:absolute;width:64%;height:64%;border-radius:99px;background:#ffffff;box-shadow:0 3px 10px rgba(15,23,42,.08);border:1px solid rgba(226,232,240,.85);pointer-events:none}
+:root[data-theme=dark] .ring .dial-bg{fill:#1f2937;stroke:#64748b;stroke-width:2.4}
+:root[data-theme=dark] .ring .tr{stroke:#374151}
+:root[data-theme=dark] .ring .p-outline{display:none}
+:root[data-theme=dark] .ring-dome{background:#111827;border-color:rgba(148,163,184,.22);box-shadow:0 6px 16px rgba(0,0,0,.55)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .ring .dial-bg{fill:#1f2937;stroke:#64748b;stroke-width:2.4}:root[data-theme=auto] .ring .tr{stroke:#374151}:root[data-theme=auto] .ring .p-outline{display:none}:root[data-theme=auto] .ring-dome{background:#111827;border-color:rgba(148,163,184,.22);box-shadow:0 6px 16px rgba(0,0,0,.55)}}
 .ct{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;z-index:1}
-.ct b{font-size:23px;font-weight:800;letter-spacing:-.03em;color:var(--tx)}.ct i{font-style:normal;font-size:10px;font-weight:500;color:var(--sub);margin-top:3px}
+.ct b{font-size:18px;font-weight:800;letter-spacing:-.03em;color:#0f172a}.ct i{font-style:normal;font-size:9.5px;font-weight:600;color:#64748b;margin-top:3px}
+:root[data-theme=dark] .ct b{color:#f8fafc}:root[data-theme=dark] .ct i{color:#9ca3af}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .ct b{color:#f8fafc}:root[data-theme=auto] .ct i{color:#9ca3af}}
 .lt .ring svg{animation:spin 10s linear infinite}
 .low .ring .p{animation:pl 1.8s ease-in-out infinite 2s}
 .inf{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
@@ -194,24 +212,22 @@ select option{background:var(--bg);color:var(--tx)}
 .ubadge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px}
 .ubadge.warn{background:rgba(245,158,11,.15);color:#b45309}
 .ubadge.dead{background:rgba(127,127,127,.15);color:var(--sub)}
-/* ตัวเลือกสไตล์การ์ด 2 แบบ (N2 หลัก, X8 รอง) */
+/* ตัวเลือกสไตล์การ์ด 2 แบบ (N2 แคปซูล, V8 นูน 3 มิติ) */
 /* N2: Concentric Dynamic Capsule */
 .card.st-n2{border-radius:58px;padding:14px 36px 14px 14px;gap:18px}
 .card.st-n2 .n2-well{border-radius:99px;padding:6px;background:rgba(127,127,127,.07);flex:none}
 .card.st-n2 .ring{width:90px;height:90px}
 .card.st-n2 .n2-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 
-/* X8: Apple Calendar Expiry Block */
-.card.st-x8{gap:16px;padding:18px 20px}
-.card.st-x8 .cal-box{width:78px;flex:none;border-radius:16px;overflow:hidden;border:1px solid var(--ln);text-align:center;background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.05)}
-:root[data-theme=dark] .card.st-x8 .cal-box{background:rgba(255,255,255,.06)}
-@media(prefers-color-scheme:dark){:root[data-theme=auto] .card.st-x8 .cal-box{background:rgba(255,255,255,.06)}}
-.card.st-x8 .cal-hd{padding:4px 2px;font-size:10px;font-weight:800;letter-spacing:.08em;color:#fff}
-.card.st-x8 .cal-bd{padding:7px 4px 8px}
-.card.st-x8 .cal-day{font-size:24px;font-weight:900;line-height:1;color:var(--tx)}
-.card.st-x8 .cal-sub{font-size:9px;font-weight:600;color:var(--sub);margin-top:3px}
-.card.st-x8 .ring{width:76px;height:76px}
-.card.st-x8 .ct b{font-size:18px}
+/* V8: C1 Pure Porcelain Ceramic 3D Sculpted (ขาวเซรามิกนูน 3 มิติเต็มขั้น) */
+.card.st-v8{border-radius:30px;padding:16px 22px;gap:18px;background:linear-gradient(155deg,#ffffff 0%,#f7f9fc 100%);border:1px solid rgba(255,255,255,.98);box-shadow:0 2px 4px rgba(15,23,42,.05),10px 14px 26px rgba(148,163,184,.38),-8px -8px 18px rgba(255,255,255,.98),inset 0 2px 0 #ffffff,inset 2px 0 0 rgba(255,255,255,.92),inset 0 -3px 7px rgba(148,163,184,.18),inset -2px 0 5px rgba(148,163,184,.11)}
+.card.st-v8:hover{transform:translateY(-4px);box-shadow:0 4px 8px rgba(15,23,42,.07),14px 18px 34px rgba(148,163,184,.46),-10px -10px 22px #ffffff,inset 0 2px 0 #ffffff,inset 0 -3px 8px rgba(148,163,184,.22);border-color:#ffffff}
+.card.st-v8 .v8-well{border-radius:99px;padding:7px;background:#eef2f7;flex:none;box-shadow:inset 5px 5px 11px rgba(148,163,184,.38),inset -5px -5px 10px #ffffff,0 1px 0 rgba(255,255,255,.9)}
+.card.st-v8 .ring{width:84px;height:84px}
+.card.st-v8 .n2-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+:root[data-theme=dark] .card.st-v8{background:linear-gradient(155deg,#252c3f 0%,#1a1f2e 100%);border-color:rgba(255,255,255,.11);box-shadow:0 2px 6px rgba(0,0,0,.45),10px 14px 26px rgba(0,0,0,.68),-6px -6px 16px rgba(255,255,255,.055),inset 0 1.5px 0 rgba(255,255,255,.14),inset 0 -3px 7px rgba(0,0,0,.42)}
+:root[data-theme=dark] .card.st-v8 .v8-well{background:#151a26;box-shadow:inset 5px 5px 11px rgba(0,0,0,.72),inset -4px -4px 9px rgba(255,255,255,.06)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .card.st-v8{background:linear-gradient(155deg,#252c3f 0%,#1a1f2e 100%);border-color:rgba(255,255,255,.11);box-shadow:0 2px 6px rgba(0,0,0,.45),10px 14px 26px rgba(0,0,0,.68),-6px -6px 16px rgba(255,255,255,.055),inset 0 1.5px 0 rgba(255,255,255,.14),inset 0 -3px 7px rgba(0,0,0,.42)}:root[data-theme=auto] .card.st-v8 .v8-well{background:#151a26;box-shadow:inset 5px 5px 11px rgba(0,0,0,.72),inset -4px -4px 9px rgba(255,255,255,.06)}}
 .plain{font-size:13.5px;color:var(--sub);padding:28px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
 .plain-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 
@@ -522,9 +538,15 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
         <button data-f="low">ใกล้หมด / หมดประกัน</button>
         <button data-f="lt">Lifetime (LT)</button>
       </div>
-      <div id="cardStylePills" class="dbt-seg" title="เปลี่ยนดีไซน์การ์ด (ใช้ทั้งหน้าแดชบอร์ดและภาพส่งลูกค้า)">
-        <button type="button" class="on" data-cs="n2">N2 แคปซูล</button>
-        <button type="button" data-cs="x8">X8 ปฏิทิน</button>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <div id="cardStylePills" class="dbt-seg" title="เปลี่ยนดีไซน์การ์ด (ใช้ทั้งหน้าแดชบอร์ดและภาพส่งลูกค้า)">
+          <button type="button" class="on" data-cs="n2">N2 แคปซูล</button>
+          <button type="button" data-cs="v8">V8 นูน 3 มิติ</button>
+        </div>
+        <div id="ringStylePills" class="dbt-seg" title="เปลี่ยนดีไซน์วงกลม (หลัก: G6)">
+          <button type="button" class="on" data-rs="g6">G6 วงหนา</button>
+          <button type="button" data-rs="g4">G4 คลื่นน้ำ</button>
+        </div>
       </div>
     </div>
     <div id="list"></div>
@@ -654,10 +676,10 @@ const $ = s => document.querySelector(s);
 
 // ค่าเริ่มต้นทั้งหมด (ตั้งธีมสว่างและปิดแอนิเมชันไว้เป็นค่าเริ่มต้นทุกครั้งที่เปิดครั้งแรก)
 const DEF = {
-  theme: 'light', exportTpl: 'classic', cardStyle: 'n2', be: false, anim: false, shop: 'iHAVECPU', start: '',
+  theme: 'light', exportTpl: 'classic', cardStyle: 'n2', ringStyle: 'g6', be: false, anim: false, shop: 'iHAVECPU', start: '',
   num: true, sn: true, nos: true, warr: true, dt: false,
   dbBrand: true, dbBillMeta: true, dbStats: true, dbAddBox: true, dbHideBox: true, dbFilter: true, dbSn: true, dbSum: true,
-  dbCheckDate: true, dbSumNote: true,
+  dbCheckDate: true, dbSumNote: true, dbQr: true,
   src: '', src2: '', hide: ['USB WIFI'], overrides: {}, manualItems: []
 };
 
@@ -1005,30 +1027,90 @@ function lerpHex(stops, pct) {
   return stops[stops.length - 1][1];
 }
 
-// G15 — Crystal Aqua & Lime (3-Stop Luminous Gradient)
+// P1 — Deep Forest & Ocean (มรกตเข้ม · น้ำเงินลึก)
 const PCT_STOPS = {
-  c0: [[0, '#ff8a80'], [15, '#ff8a80'], [34, '#ffd740'], [60, '#eeff41'], [88, '#69f0ae'], [100, '#69f0ae']],
-  c1: [[0, '#ff5252'], [15, '#ff5252'], [34, '#ffab40'], [60, '#b2ff59'], [88, '#00e676'], [100, '#00e676']],
-  c2: [[0, '#d50000'], [15, '#d50000'], [34, '#ff6e40'], [60, '#69f0ae'], [88, '#00bfa5'], [100, '#00bfa5']],
-  txL: [[0, '#dc2626'], [15, '#dc2626'], [34, '#ea580c'], [60, '#65a30d'], [88, '#059669'], [100, '#059669']],
-  txD: [[0, '#ff8a80'], [15, '#ff8a80'], [34, '#ffb74d'], [60, '#b2ff59'], [88, '#69f0ae'], [100, '#69f0ae']]
+  c0: [[0, '#ef4444'], [15, '#ef4444'], [33, '#f97316'], [59, '#22c55e'], [76, '#10b981'], [100, '#10b981']],
+  c1: [[0, '#dc2626'], [15, '#dc2626'], [33, '#ea580c'], [59, '#16a34a'], [76, '#059669'], [100, '#059669']],
+  c2: [[0, '#991b1b'], [15, '#991b1b'], [33, '#c2410c'], [59, '#15803d'], [76, '#047857'], [100, '#047857']],
+  txL: [[0, '#991b1b'], [15, '#991b1b'], [33, '#c2410c'], [59, '#15803d'], [76, '#047857'], [100, '#047857']],
+  txD: [[0, '#f87171'], [15, '#f87171'], [33, '#fb923c'], [59, '#4ade80'], [76, '#34d399'], [100, '#34d399']]
 };
 
 function pctColor(pct, dark, isLt = false) {
   if (isLt) {
     return {
-      c0: '#00f5d4',
-      c1: '#00e5ff',
-      c2: '#00b0ff',
-      tx: dark ? '#38bdf8' : '#0284c7'
+      c0: '#0284c7',
+      c1: '#0369a1',
+      c2: '#1d4ed8',
+      soft: dark ? 'rgba(2,132,199,.22)' : '#dbeafe',
+      tx: dark ? '#38bdf8' : '#0369a1'
     };
   }
+  const soft = pct >= 70
+    ? (dark ? 'rgba(16,185,129,.22)' : '#d1fae5')
+    : pct >= 45
+      ? (dark ? 'rgba(34,197,94,.24)' : '#dcfce7')
+      : pct > 20
+        ? (dark ? 'rgba(249,115,22,.22)' : '#ffedd5')
+        : pct > 0
+          ? (dark ? 'rgba(239,68,68,.24)' : '#fee2e2')
+          : (dark ? 'rgba(148,163,184,.18)' : '#e2e8f0');
   return {
     c0: lerpHex(PCT_STOPS.c0, pct),
     c1: lerpHex(PCT_STOPS.c1, pct),
     c2: lerpHex(PCT_STOPS.c2, pct),
+    soft,
     tx: lerpHex(dark ? PCT_STOPS.txD : PCT_STOPS.txL, pct)
   };
+}
+
+function buildRingHtml(i, pct, p, col, isLt, isExp, isUndated, hasW, dark, rs) {
+  const VALID_RS = ['g6', 'g4'];
+  const style = VALID_RS.includes(rs) ? rs : 'g6';
+  const c0 = col.c0, c1 = col.c1, c2 = col.c2, soft = col.soft;
+  const frac = (!hasW || isUndated || isExp) ? 0 : (isLt ? 1 : Math.max(0.02, Math.min(1, p / 100)));
+  const mainTxt = !hasW || isUndated ? '?' : isLt ? 'LT' : (pct + '%');
+  const subTxt = !hasW ? 'ไม่ระบุ' : isUndated ? 'รอวันที่' : isLt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ';
+  const txCol = (!hasW || isExp || isUndated) ? (dark ? '#9ca3af' : '#64748b') : (dark ? '#f8fafc' : '#0f172a');
+  const subCol = dark ? '#9ca3af' : '#64748b';
+  const trkCol = dark ? '#334155' : '#e2e8f0';
+  const gid = 'g' + i + '_' + style;
+
+  if (style === 'g4') {
+    // G4: Liquid Wave Sphere
+    const fillY = 92 - frac * 84;
+    const onLiquid = frac >= 0.52;
+    const lTx = onLiquid ? '#ffffff' : txCol;
+    const lSub = onLiquid ? 'rgba(255,255,255,.88)' : subCol;
+    const orbBg = dark ? '#111827' : '#f8fafc';
+    const orbRim = dark ? '#475569' : '#cbd5e1';
+    const waveSvg = frac > 0
+      ? '<path d="M 0 ' + fillY.toFixed(1) + ' Q 25 ' + (fillY - 7).toFixed(1) + ' 50 ' + fillY.toFixed(1) + ' T 100 ' + fillY.toFixed(1) + ' L 100 100 L 0 100 Z" fill="url(#' + gid + ')" opacity="0.92"/>' +
+        '<path d="M 0 ' + (fillY + 3).toFixed(1) + ' Q 25 ' + (fillY + 9).toFixed(1) + ' 50 ' + (fillY + 3).toFixed(1) + ' T 100 ' + (fillY + 3).toFixed(1) + ' L 100 100 L 0 100 Z" fill="' + c2 + '" opacity="0.35"/>'
+      : '';
+    const liftUp = !onLiquid && frac > 0.18;
+    const tyMain = liftUp ? 43 : 52;
+    const tySub = liftUp ? 55 : 65;
+    return '<div class="ring"><svg viewBox="0 0 100 100" style="transform:none">' +
+      '<defs><clipPath id="cp_' + gid + '"><circle cx="50" cy="50" r="42"/></clipPath>' +
+      '<linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="' + c0 + '"/><stop offset="55%" stop-color="' + c1 + '"/><stop offset="100%" stop-color="' + c2 + '"/></linearGradient></defs>' +
+      '<circle cx="50" cy="50" r="44" fill="' + orbBg + '" stroke="' + orbRim + '" stroke-width="2"/>' +
+      '<g clip-path="url(#cp_' + gid + ')">' + waveSvg + '</g>' +
+      '<ellipse cx="50" cy="24" rx="19" ry="6.5" fill="rgba(255,255,255,.38)"/>' +
+      '<text x="50" y="' + tyMain + '" text-anchor="middle" font-size="18" font-weight="800" fill="' + lTx + '">' + mainTxt + '</text>' +
+      '<text x="50" y="' + tySub + '" text-anchor="middle" font-size="9.5" font-weight="600" fill="' + lSub + '">' + subTxt + '</text>' +
+    '</svg></div>';
+  }
+
+  // G6 (Default / หลัก): Bold Apple Activity Thick Ring (13.5px + Soft Status Track)
+  const r = 38, circ = 2 * Math.PI * r, dash = (frac * circ).toFixed(1);
+  return '<div class="ring"><svg viewBox="0 0 100 100" style="transform:none">' +
+    '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="' + c0 + '"/><stop offset="50%" stop-color="' + c1 + '"/><stop offset="100%" stop-color="' + c2 + '"/></linearGradient></defs>' +
+    '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="' + soft + '" stroke-width="13.5"/>' +
+    (frac > 0 ? '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="url(#' + gid + ')" stroke-width="13.5" stroke-dasharray="' + dash + ' ' + circ.toFixed(1) + '" stroke-linecap="round" transform="rotate(-90 50 50)"/>' : '') +
+    '<text x="50" y="51" text-anchor="middle" font-size="18" font-weight="800" fill="' + txCol + '">' + mainTxt + '</text>' +
+    '<text x="50" y="64" text-anchor="middle" font-size="9.5" font-weight="600" fill="' + subCol + '">' + subTxt + '</text>' +
+  '</svg></div>';
 }
 
 // เปิดหน้าต่างแก้ไขรายชิ้น
@@ -1100,14 +1182,14 @@ function renderDash() {
       p = span > 0 ? Math.max(2, Math.min(100, (it.end - now) / span * 100)) : 0;
     }
     const pct = (!it.w || isUndated) ? 0 : isLt ? 100 : isExp ? 0 : Math.round(p);
-    const off = (257.6 * (1 - (pct ? p : 0) / 100)).toFixed(1);
+    const off = (245 * (1 - (pct ? p : 0) / 100)).toFixed(1);
     const col = pctColor(pct, dark, isLt);
     const c0 = col.c0;
     const c1 = col.c1;
     const c2 = col.c2;
     const iconSvg = getCatIcon(it.cat);
     const pastel = getCatPastel(it.cat, dark);
-    const VALID_CS = ['n2', 'x8'];
+    const VALID_CS = ['n2', 'v8'];
     const cs = VALID_CS.includes(S.cardStyle) ? S.cardStyle : 'n2';
     const leftFull = it.end ? left(it.end) : isLt ? 'Lifetime' : 'ยังไม่กำหนด';
     const leftShort = it.end
@@ -1129,28 +1211,24 @@ function renderDash() {
     const snChip = (S.dbSn && it.sn)
       ? '<div class="sn" data-sn="' + esc(it.sn) + '" title="แตะเพื่อคัดลอก SN"><span>' + esc(it.sn) + '</span><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></div>'
       : '';
-    const ringGlow = (!it.w || isExp || isUndated) ? '' : (';filter:drop-shadow(0 3px 8px ' + c1 + '66)');
-    const ringHtml = '<div class="ring"><svg viewBox="0 0 100 100"><defs><linearGradient id="g' + i + '" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="' + c0 + '"/><stop offset="50%" stop-color="' + c1 + '"/><stop offset="100%" stop-color="' + c2 + '"/></linearGradient></defs><circle class="tr" cx="50" cy="50" r="41"/><circle class="p" style="stroke:url(#g' + i + ')' + ringGlow + '" cx="50" cy="50" r="41"/><circle class="ticks" cx="50" cy="50" r="32"/></svg><div class="ring-dome"></div>' +
-      '<div class="ct"><b>' + (!it.w || isUndated ? '?' : isLt ? 'LT' : (pct + '%')) + '</b><i>' + (!it.w ? 'ไม่ระบุ' : isUndated ? 'รอวันที่' : isLt ? 'Lifetime' : isExp ? 'สิ้นสุด' : 'คงเหลือ') + '</i></div></div>';
+    const ringHtml = buildRingHtml(i, pct, p, col, isLt, isExp, isUndated, !!it.w, dark, S.ringStyle);
     const cleanInfo = cleanProductDisplayName(it.name);
     const brandKickerHtml = cleanInfo.brand ? '<div class="brand-kicker">' + esc(cleanInfo.brand) + '</div>' : '';
     const metaAndName = '<div><div class="card-meta"><div class="n">' + iconSvg + '<span>' + catText + '</span></div>' + snChip + '</div>' + brandKickerHtml + '<div class="nm" title="' + esc(it.name) + '">' + esc(cleanInfo.title) + '</div></div>';
 
     const cardCls = 'card st-' + cs + (isLt ? ' lt' : '') + (isExp ? ' exp' : '') + (it.w && !isUndated && pct < 20 && !isExp ? ' low' : '');
     const cardStyle = '--d:' + d + ';--o:' + off;
+    const expStampHtml = isExp ? '<div class="exp-stamp">EXPIRED</div>' : '';
 
-    if (cs === 'x8') {
-      const MONTHS_EN = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
-      const refDt = isLt ? D.start : it.end;
-      const calHd = refDt ? (MONTHS_EN[refDt.getMonth()] + ' ' + (S.be ? (refDt.getFullYear() + 543) : refDt.getFullYear())) : (isLt ? 'LIFETIME' : 'WARRANTY');
-      const calDay = refDt ? String(refDt.getDate()).padStart(2, '0') : (isLt ? '∞' : '-');
-      h += '<div class="' + cardCls + '" style="' + cardStyle + '">' +
-        '<div class="cal-box"><div class="cal-hd" style="background:' + (isExp ? '#71717a' : c1) + '">' + calHd + '</div><div class="cal-bd"><div class="cal-day">' + calDay + '</div><div class="cal-sub">' + dateBoxLbl + '</div></div></div>' +
-        '<div class="inf">' + metaAndName + '<div class="n2-ft">' + leftFullHtml + tagHtml + '</div></div>' +
-        ringHtml +
+    if (cs === 'v8') {
+      h += '<div class="' + cardCls + '" style="' + cardStyle + '">' + expStampHtml +
+        '<div class="v8-well">' + ringHtml + '</div>' +
+        '<div class="inf">' + metaAndName +
+          '<div class="n2-ft">' + leftHtml + '<span class="dts-inline" style="font-weight:500;color:var(--sub)">' + dateBoxLbl + ' ' + dateBoxVal + '</span>' + tagHtml + '</div>' +
+        '</div>' +
       '</div>';
     } else {
-      h += '<div class="' + cardCls + '" style="' + cardStyle + '">' +
+      h += '<div class="' + cardCls + '" style="' + cardStyle + '">' + expStampHtml +
         '<div class="n2-well">' + ringHtml + '</div>' +
         '<div class="inf">' + metaAndName +
           '<div class="n2-ft">' + leftHtml + '<span class="dts-inline" style="font-weight:500;color:var(--sub)">' + dateBoxLbl + ' ' + dateBoxVal + '</span>' + tagHtml + '</div>' +
@@ -1164,6 +1242,29 @@ function renderDash() {
   } else if (!h) {
     $('#list').innerHTML = '<div class="glass plain">ไม่พบรายการสินค้าในหมวดหมู่ที่เลือก</div>';
   } else {
+    if (k > 1 && k % 2 === 1 && S.dbSum && activeFilter === 'all') {
+      let sTimed = 0, sLt = 0, sExp = 0;
+      W.forEach(it => {
+        if (!it.w) return;
+        if (it.w.lt) sLt++;
+        else if (it.end && it.end <= now) sExp++;
+        else sTimed++;
+      });
+      const VALID_CS = ['n2', 'v8'];
+      const sumCs = VALID_CS.includes(S.cardStyle) ? S.cardStyle : 'n2';
+      const sumCls = 'card sum-fill' + (sumCs === 'v8' ? ' st-v8' : '');
+      const colOk = dark ? '#4ade80' : '#15803d';
+      const colLt = dark ? '#38bdf8' : '#0284c7';
+      const colEx = sExp > 0 ? (dark ? '#f87171' : '#dc2626') : 'var(--sub)';
+      h += '<div class="' + sumCls + '" style="--d:' + (k * .07).toFixed(2) + 's">' +
+        '<div class="sf-hd"><span>สรุปสถานะการรับประกัน</span>' + (S.dbBrand ? '<span class="sf-brand">' + esc(String(S.shop || '').toUpperCase()) + '</span>' : '') + '</div>' +
+        '<div class="sf-cols">' +
+          '<div class="sf-col"><b style="color:' + colOk + '">' + sTimed + '</b><span>ประกันตามระยะเวลา</span></div>' +
+          '<div class="sf-col"><b style="color:' + colLt + '">' + sLt + '</b><span>Lifetime (LT)</span></div>' +
+          '<div class="sf-col"><b style="color:' + colEx + '">' + sExp + '</b><span>หมดประกันแล้ว</span></div>' +
+        '</div>' +
+      '</div>';
+    }
     $('#list').innerHTML = h;
   }
 
@@ -1367,14 +1468,21 @@ async function saveImage(quality = 'high', copyToClip = false) {
 
   const tpl = S.exportTpl === 'carbon' ? 'carbon' : 'classic';
   const dark = tpl === 'carbon';
-  // Carbon = CB12 Obsidian Crisp Boost | Classic = Brushed Titanium Silver High-Contrast
+  // Carbon = CB12 Obsidian Crisp Boost | Classic = Crisp Bright Porcelain (ตรงโทนหน้าเว็บ Dashboard)
   const P = tpl === 'carbon'
     ? {bg: '#101218', card: '#1d202b', tx: '#ffffff', sub: '#d1d5db', ln: 'rgba(255,255,255,.18)', div: 'rgba(255,255,255,.14)', pill: 'rgba(255,255,255,.14)', pillTx: '#f3f4f6', well: 'rgba(255,255,255,.08)', trk: 'rgba(255,255,255,.18)', statBg: 'rgba(255,255,255,.08)', statLn: 'rgba(255,255,255,.14)', catBg: 'rgba(255,255,255,.14)', catTx: '#f3f4f6', tagBg: '#ffffff', tagTx: '#18181b', accent: '#fca5a5', dome0: '#383e52', dome1: '#202430'}
-    : {bg: '#d5dae3', card: '#f5f7fa', tx: '#18181b', sub: '#4b5563', ln: 'rgba(255,255,255,.95)', div: 'rgba(15,23,42,.12)', pill: '#ffffff', pillTx: '#374151', well: '#e5e9f0', trk: 'rgba(15,23,42,.11)', statBg: '#e7ebf2', statLn: 'rgba(15,23,42,.10)', catBg: '#e5e9f0', catTx: '#1f2937', tagBg: '#171920', tagTx: '#ffffff', accent: '#9f1d26', dome0: '#ffffff', dome1: '#eaedf3'};
+    : {bg: '#f2f3f7', card: '#ffffff', tx: '#1d1d1f', sub: '#6e6e73', ln: 'rgba(15,23,42,.07)', div: 'rgba(15,23,42,.09)', pill: '#ffffff', pillTx: '#374151', well: '#f1f3f7', trk: 'rgba(15,23,42,.08)', statBg: '#f2f4f8', statLn: 'rgba(15,23,42,.07)', catBg: '#f1f3f7', catTx: '#374151', tagBg: '#1d1d1f', tagTx: '#ffffff', accent: '#9f1d26', dome0: '#ffffff', dome1: '#f5f7fa'};
 
   // Smart Grid + Safe Margin (ไม่มีแถบ footer "เช็กประกันโดย iCheck • iHAVECPU")
-  const VALID_CS = ['n2', 'x8'];
+  const VALID_CS = ['n2', 'v8'];
   const cs = VALID_CS.includes(S.cardStyle) ? S.cardStyle : 'n2';
+  if (cs === 'v8') {
+    if (dark) {
+      P.bg = '#0f1219'; P.card = '#1e2433'; P.statBg = '#161b26';
+    } else {
+      P.bg = '#f2f3f7'; P.card = '#ffffff'; P.statBg = '#f0f2f6';
+    }
+  }
   const showSum = !!S.dbSum;
   const COLS = V.length > 6 ? 2 : 1;
   const isOdd2Col = showSum && COLS === 2 && V.length % 2 === 1;
@@ -1455,6 +1563,16 @@ async function saveImage(quality = 'high', copyToClip = false) {
     c.fillStyle = hOrb;
     c.fillRect(hx, hy, hw, hh);
   }
+  // H1: Subtle Brand Watermark Emblem มุมขวาของหัวบิล
+  const wmTxt = String(S.shop || 'IHAVECPU').toUpperCase();
+  if (wmTxt) {
+    c.save();
+    c.textAlign = 'right'; c.textBaseline = 'alphabetic';
+    c.fillStyle = dark ? 'rgba(255,255,255,.045)' : 'rgba(255,255,255,.065)';
+    font(900, 126);
+    c.fillText(wmTxt, hx + hw + 12, hy + hh + 22);
+    c.restore();
+  }
   c.restore();
 
   rr(c, hx, hy, hw, hh, hRad);
@@ -1495,42 +1613,73 @@ async function saveImage(quality = 'high', copyToClip = false) {
 
   const MONTHS_EN = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
   let timedCnt = 0, ltCnt = 0, expCnt = 0;
+  const VALID_RS = ['g6', 'g4'];
+  const rs = VALID_RS.includes(S.ringStyle) ? S.ringStyle : 'g6';
   const drawRing = (cx, cy, rad, lw, pct, p, c0, c1, c2, isLt, isExp, isUndated) => {
-    // M6: Track + G15 3-Stop Glowing Ring + Inner Scale Ticks + Convex Glass Dome
-    c.lineWidth = lw + 2; c.lineCap = 'butt'; c.strokeStyle = P.trk;
+    const colInfo = pctColor(pct, dark, isLt);
+    const soft = colInfo.soft;
+    const frac = (isExp || isUndated) ? 0 : (isLt ? 1 : (pct ? Math.max(0.02, Math.min(1, p / 100)) : 0));
+    const mainTxt = isLt ? 'LT' : isUndated ? '?' : (pct + '%');
+    const subTxt = isLt ? 'Lifetime' : isUndated ? 'รอวันที่' : isExp ? 'สิ้นสุด' : 'คงเหลือ';
+    const txCol = (isExp || isUndated) ? (dark ? '#9ca3af' : '#64748b') : (dark ? '#f8fafc' : '#0f172a');
+    const subCol = dark ? '#9ca3af' : '#64748b';
+    const trkCol = dark ? '#334155' : '#e2e8f0';
+
+    if (rs === 'g4') {
+      // G4: Liquid Wave Sphere
+      const orbR = rad + lw * 0.55;
+      c.save();
+      c.beginPath(); c.arc(cx, cy, orbR, 0, Math.PI * 2);
+      c.fillStyle = dark ? '#111827' : '#f8fafc'; c.fill();
+      c.lineWidth = 2.6; c.strokeStyle = dark ? '#475569' : '#cbd5e1'; c.stroke();
+      if (frac > 0) {
+        c.save();
+        c.beginPath(); c.arc(cx, cy, orbR - 2, 0, Math.PI * 2); c.clip();
+        const topY = (cy + orbR) - frac * (orbR * 2);
+        const lg = c.createLinearGradient(cx, cy - orbR, cx, cy + orbR);
+        lg.addColorStop(0, c0); lg.addColorStop(0.55, c1); lg.addColorStop(1, c2 || c1);
+        c.beginPath();
+        c.moveTo(cx - orbR - 4, topY);
+        c.quadraticCurveTo(cx - orbR * 0.4, topY - 12, cx, topY);
+        c.quadraticCurveTo(cx + orbR * 0.4, topY + 12, cx + orbR + 4, topY);
+        c.lineTo(cx + orbR + 4, cy + orbR + 4);
+        c.lineTo(cx - orbR - 4, cy + orbR + 4);
+        c.closePath();
+        c.fillStyle = lg; c.fill();
+        c.restore();
+      }
+      c.beginPath(); c.ellipse(cx, cy - orbR * 0.56, orbR * 0.42, orbR * 0.14, 0, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(255,255,255,.35)'; c.fill();
+      const onLiq = frac >= 0.52;
+      const liftUp = !onLiq && frac > 0.18;
+      c.textAlign = 'center';
+      c.fillStyle = onLiq ? '#ffffff' : txCol; font(800, Math.round(rad * 0.42));
+      c.fillText(mainTxt, cx, cy + Math.round(rad * (liftUp ? -0.10 : 0.08)));
+      c.fillStyle = onLiq ? 'rgba(255,255,255,.88)' : subCol; font(600, Math.max(12, Math.round(rad * 0.21)));
+      c.fillText(subTxt, cx, cy + Math.round(rad * (liftUp ? 0.18 : 0.40)));
+      c.textAlign = 'left'; c.restore();
+      return;
+    }
+
+    // G6 (Default / หลัก): Bold Apple Activity Thick Ring (Extra-thick + Soft Status Track)
+    const thick = lw + 6.5;
+    c.save();
+    c.lineWidth = thick; c.lineCap = 'butt'; c.strokeStyle = soft;
     c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.stroke();
-    const frac = pct ? p / 100 : 0;
     if (frac > 0) {
       const g = c.createLinearGradient(cx - rad, cy - rad, cx + rad, cy + rad);
       g.addColorStop(0, c0); g.addColorStop(0.5, c1); g.addColorStop(1, c2 || c1);
-      c.save(); c.strokeStyle = g; c.lineCap = 'round';
-      c.shadowColor = dark ? (c1 + '66') : (c1 + '77'); c.shadowBlur = 14; c.shadowOffsetY = 3;
-      c.beginPath(); c.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); c.stroke(); c.restore();
+      c.strokeStyle = g; c.lineCap = 'round';
+      if (dark) { c.shadowColor = c1 + '66'; c.shadowBlur = 14; }
+      c.beginPath(); c.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); c.stroke();
     }
-    // Inner Scale Ticks
-    c.save();
-    c.strokeStyle = P.trk; c.lineWidth = 2.6; c.setLineDash([2.2, 8.2]);
-    c.beginPath(); c.arc(cx, cy, rad * 0.77, 0, Math.PI * 2); c.stroke();
-    c.restore();
-
-    // Convex Glass Dome Disc
-    const domeR = rad * 0.68;
-    c.save();
-    c.shadowColor = dark ? 'rgba(0,0,0,.45)' : 'rgba(15,23,42,.15)'; c.shadowBlur = 14; c.shadowOffsetY = 5;
-    const dg = c.createLinearGradient(cx - domeR, cy - domeR, cx + domeR, cy + domeR);
-    dg.addColorStop(0, P.dome0); dg.addColorStop(1, P.dome1);
-    c.beginPath(); c.arc(cx, cy, domeR, 0, Math.PI * 2); c.fillStyle = dg; c.fill();
-    c.restore();
-    c.beginPath(); c.arc(cx, cy, domeR, 0, Math.PI * 2);
-    c.strokeStyle = dark ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.95)'; c.lineWidth = 1.5; c.stroke();
-
+    c.shadowBlur = 0;
     c.textAlign = 'center';
-    c.fillStyle = (isExp || isUndated) ? P.sub : P.tx;
-    font(800, Math.round(rad * 0.50));
-    c.fillText(isLt ? 'LT' : isUndated ? '?' : (pct + '%'), cx, cy + Math.round(rad * 0.11));
-    c.fillStyle = P.sub; font(500, Math.max(12, Math.round(rad * 0.21)));
-    c.fillText(isLt ? 'Lifetime' : isUndated ? 'รอวันที่' : isExp ? 'สิ้นสุด' : 'คงเหลือ', cx, cy + Math.round(rad * 0.43));
-    c.textAlign = 'left';
+    c.fillStyle = txCol; font(800, Math.round(rad * 0.40));
+    c.fillText(mainTxt, cx, cy + Math.round(rad * 0.08));
+    c.fillStyle = subCol; font(600, Math.max(12, Math.round(rad * 0.20)));
+    c.fillText(subTxt, cx, cy + Math.round(rad * 0.39));
+    c.textAlign = 'left'; c.restore();
   };
 
   V.forEach(([it, i], k) => {
@@ -1559,39 +1708,62 @@ async function saveImage(quality = 'high', copyToClip = false) {
     const dtLabel = isLt ? 'เริ่มประกัน' : 'หมดประกัน';
     const dtVal = isLt ? (D.start ? fmt(D.start) : '-') : (it.end ? fmt(it.end) : '-');
     const wTag = isLt ? 'LT' : it.w.label;
-    const cardRad = cs === 'n2' ? 112 : 34;
+    const cardRad = cs === 'n2' ? 112 : (cs === 'v8' ? 48 : 34);
 
-    c.save();
-    if (isExp) c.globalAlpha = dark ? 0.76 : 0.72;
-    c.shadowColor = dark ? 'rgba(0,0,0,.42)' : 'rgba(15,23,42,.15)';
-    c.shadowBlur = 34; c.shadowOffsetY = 12;
-    rr(c, x, y, w, CH, cardRad); c.fillStyle = P.card; c.fill();
-    c.restore();
-    rr(c, x, y, w, CH, cardRad); c.lineWidth = 1.6; c.strokeStyle = P.ln; c.stroke();
+    if (cs === 'v8') {
+      // V8: C1 Pure Porcelain Ceramic 3D Sculpted (นูน 3 มิติเต็มขั้น — ผิวโค้งรับแสง + ขอบนูนล่าง)
+      const clayGrad = c.createLinearGradient(x, y, x + w * 0.45, y + CH);
+      if (dark) { clayGrad.addColorStop(0, '#252c3f'); clayGrad.addColorStop(1, '#1a1f2e'); }
+      else { clayGrad.addColorStop(0, '#ffffff'); clayGrad.addColorStop(1, '#f6f8fc'); }
+      c.save();
+      if (isExp) c.globalAlpha = dark ? 0.78 : 0.76;
+      c.shadowColor = dark ? 'rgba(0,0,0,.70)' : 'rgba(148,163,184,.38)';
+      c.shadowBlur = 26; c.shadowOffsetX = 10; c.shadowOffsetY = 12;
+      rr(c, x, y, w, CH, cardRad); c.fillStyle = clayGrad; c.fill();
+      c.restore();
+      c.save();
+      if (isExp) c.globalAlpha = dark ? 0.78 : 0.76;
+      c.shadowColor = dark ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.98)';
+      c.shadowBlur = 16; c.shadowOffsetX = -7; c.shadowOffsetY = -7;
+      rr(c, x, y, w, CH, cardRad); c.fillStyle = clayGrad; c.fill();
+      c.restore();
+      // ขอบนูนด้านล่าง + ไฮไลต์แสงด้านบน
+      rr(c, x, y, w, CH, cardRad); c.lineWidth = 1.6; c.strokeStyle = dark ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.98)'; c.stroke();
+      rr(c, x + 2, y + 2, w - 4, CH - 4, cardRad - 2); c.lineWidth = 1.5; c.strokeStyle = dark ? 'rgba(0,0,0,.35)' : 'rgba(148,163,184,.16)'; c.stroke();
+    } else {
+      c.save();
+      if (isExp) c.globalAlpha = dark ? 0.76 : 0.72;
+      c.shadowColor = dark ? 'rgba(0,0,0,.42)' : 'rgba(15,23,42,.08)';
+      c.shadowBlur = 28; c.shadowOffsetY = 10;
+      rr(c, x, y, w, CH, cardRad); c.fillStyle = P.card; c.fill();
+      c.restore();
+      rr(c, x, y, w, CH, cardRad); c.lineWidth = 1.4; c.strokeStyle = P.ln; c.stroke();
+    }
 
-    if (cs === 'x8') {
-      // X8: Apple Calendar Expiry Block
-      const refDt = isLt ? D.start : it.end;
-      const calHd = refDt ? (MONTHS_EN[refDt.getMonth()] + ' ' + (S.be ? (refDt.getFullYear() + 543) : refDt.getFullYear())) : (isLt ? 'LIFETIME' : 'WARRANTY');
-      const calDay = refDt ? String(refDt.getDate()).padStart(2, '0') : (isLt ? '∞' : '-');
-      const cxB = x + 32, cyB = y + (CH - 134) / 2, cwB = 114, chB = 134;
-      c.save(); rr(c, cxB, cyB, cwB, chB, 22); c.fillStyle = dark ? 'rgba(255,255,255,.06)' : '#ffffff'; c.fill(); c.clip();
-      c.fillStyle = isExp ? '#71717a' : c1; c.fillRect(cxB, cyB, cwB, 38); c.restore();
-      rr(c, cxB, cyB, cwB, chB, 22); c.strokeStyle = P.ln; c.lineWidth = 1.5; c.stroke();
-      c.textAlign = 'center'; c.fillStyle = '#ffffff'; font(800, 15); c.fillText(calHd, cxB + cwB / 2, cyB + 25);
-      c.fillStyle = P.tx; font(900, 42); c.fillText(calDay, cxB + cwB / 2, cyB + 90);
-      c.fillStyle = P.sub; font(600, 14); c.fillText(dtLabel, cxB + cwB / 2, cyB + 116); c.textAlign = 'left';
-
-      const x0 = x + 174, rx = x + w - 184, maxW = rx - x0;
+    if (cs === 'v8') {
+      // V8: C1 Pure Porcelain Ceramic with recessed circular well
+      const rcx = x + 114, rcy = y + CH / 2;
+      c.save();
+      c.beginPath(); c.arc(rcx, rcy, 76, 0, Math.PI * 2);
+      const wg = c.createLinearGradient(rcx - 76, rcy - 76, rcx + 76, rcy + 76);
+      wg.addColorStop(0, dark ? '#111520' : '#e2e8f0');
+      wg.addColorStop(1, dark ? '#232a3c' : '#ffffff');
+      c.fillStyle = wg; c.fill();
+      c.restore();
+      drawRing(rcx, rcy, 60, 12, pct, p, c0, c1, c2, isLt, isExp, isUndated);
+      const x0 = x + 216, rx = x + w - 42, maxW = rx - x0;
       font(700, 16); const catW = c.measureText(catLbl).width + 24;
-      rr(c, x0, y + 34, catW, 30, 9); c.fillStyle = P.catBg; c.fill();
-      c.fillStyle = P.catTx; c.textAlign = 'center'; c.fillText(catLbl, x0 + catW / 2, y + 55); c.textAlign = 'left';
-      if (S.dbSn && it.sn) { c.fillStyle = P.sub; font(500, 15); c.textAlign = 'right'; c.fillText(it.sn, rx, y + 55, maxW - catW - 14); c.textAlign = 'left'; }
+      rr(c, x0, y + 36, catW, 30, 15); c.fillStyle = dark ? 'rgba(255,255,255,.08)' : 'rgba(15,23,42,.07)'; c.fill();
+      c.fillStyle = P.catTx; c.textAlign = 'center'; c.fillText(catLbl, x0 + catW / 2, y + 56); c.textAlign = 'left';
+      if (S.dbSn && it.sn) { c.fillStyle = P.sub; font(500, 16); c.textAlign = 'right'; c.fillText(it.sn, rx, y + 56, maxW - catW - 18); c.textAlign = 'left'; }
       const cleanItem = cleanProductDisplayName(it.name);
       const dispName = cleanItem.brand ? (cleanItem.brand + ' ' + cleanItem.title) : cleanItem.title;
-      c.fillStyle = P.tx; font(700, 23); wrapT(c, dispName, maxW, 2).forEach((l, n) => c.fillText(l, x0, y + 100 + n * 31));
-      c.fillStyle = remCol; font(700, 19); c.fillText(remFullTxt + '  •  ประกัน ' + wTag, x0, y + CH - 36, maxW);
-      drawRing(x + w - 92, y + CH / 2, 56, 11, pct, p, c0, c1, c2, isLt, isExp, isUndated);
+      c.fillStyle = P.tx; font(700, 23); wrapT(c, dispName, maxW, 2).forEach((l, n) => c.fillText(l, x0, y + 104 + n * 31));
+      c.fillStyle = remCol; font(700, 19); c.fillText(remFullTxt, x0, y + CH - 40);
+      c.fillStyle = P.sub; font(500, 16); c.textAlign = 'center'; c.fillText(dtLabel + ' ' + dtVal, x0 + maxW * 0.58, y + CH - 40);
+      font(800, 16); const pw = Math.max(58, c.measureText(wTag).width + 26);
+      rr(c, rx - pw, y + CH - 62, pw, 34, 17); c.fillStyle = dark ? '#ffffff' : '#1d1d1f'; c.fill();
+      c.fillStyle = dark ? '#1d1d1f' : '#ffffff'; c.fillText(wTag, rx - pw / 2, y + CH - 40); c.textAlign = 'left';
     } else {
       // N2: Concentric Dynamic Capsule (เพิ่มระยะขอบขวาปลอดภัย 78px ไม่ให้ SN / ป้ายชิดขอบโค้ง)
       c.beginPath(); c.arc(x + 118, y + CH / 2, 76, 0, Math.PI * 2); c.fillStyle = P.well; c.fill();
@@ -1610,9 +1782,29 @@ async function saveImage(quality = 'high', copyToClip = false) {
       rr(c, rx - pw, y + CH - 62, pw, 34, 17); c.fillStyle = dark ? '#ffffff' : '#1d1d1f'; c.fill();
       c.fillStyle = dark ? '#1d1d1f' : '#ffffff'; c.fillText(wTag, rx - pw / 2, y + CH - 40); c.textAlign = 'left';
     }
+
+    // E1: Subtle EXPIRED Stamp สำหรับการ์ดหมดประกัน (0%)
+    if (isExp) {
+      const stX = x + w - 142;
+      const stY = y + CH * 0.50;
+      c.save();
+      c.translate(stX, stY);
+      c.rotate(-8 * Math.PI / 180);
+      const swS = 124, shS = 36;
+      rr(c, -swS / 2, -shS / 2, swS, shS, 9);
+      c.lineWidth = 2.4;
+      c.strokeStyle = dark ? 'rgba(248,113,113,.36)' : 'rgba(159,29,38,.34)';
+      c.stroke();
+      c.fillStyle = dark ? 'rgba(248,113,113,.54)' : 'rgba(159,29,38,.50)';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      font(900, 17);
+      c.fillText('EXPIRED', 0, 1);
+      c.restore();
+      c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+    }
   });
 
-  // วาดการ์ด "สรุปสถานะการรับประกัน" (หากเปิดใช้งานในหน้าตั้งค่า)
+  // วาดการ์ด "สรุปสถานะการรับประกัน" — F1 Apple Spec Sheet Hairline
   if (showSum) {
     const sx = isOdd2Col ? (PAD + CW + GAP) : PAD;
     const sy = isOdd2Col ? (HEAD + (ROWS - 1) * (CH + GAP)) : cardsBottom;
@@ -1620,37 +1812,77 @@ async function saveImage(quality = 'high', copyToClip = false) {
     const sh = isOdd2Col ? CH : SUM_H;
 
     c.save();
-    c.shadowColor = dark ? 'rgba(0,0,0,.42)' : 'rgba(15,23,42,.14)'; c.shadowBlur = 34; c.shadowOffsetY = 12;
+    c.shadowColor = dark ? 'rgba(0,0,0,.42)' : 'rgba(15,23,42,.08)'; c.shadowBlur = 28; c.shadowOffsetY = 10;
     rr(c, sx, sy, sw, sh, 34); c.fillStyle = P.card; c.fill(); c.restore();
-    rr(c, sx, sy, sw, sh, 34); c.lineWidth = 1.6; c.strokeStyle = P.ln; c.stroke();
+    rr(c, sx, sy, sw, sh, 34); c.lineWidth = 1.4; c.strokeStyle = P.ln; c.stroke();
 
-    c.fillStyle = P.tx; font(700, 22); c.fillText('สรุปสถานะการรับประกัน', sx + 34, sy + 46);
+    c.fillStyle = P.tx; font(700, 22); c.fillText('สรุปสถานะการรับประกัน', sx + 34, sy + 44);
     if (S.dbBrand) {
       c.fillStyle = P.accent; font(800, 17); c.textAlign = 'right';
-      c.fillText(String(S.shop || '').toUpperCase(), sx + sw - 34, sy + 46);
+      c.fillText(String(S.shop || '').toUpperCase(), sx + sw - 34, sy + 44);
       c.textAlign = 'left';
     }
 
+    // เส้นคั่นแนวนอนบาง 1px ใต้หัวข้อสรุป
+    const divY = sy + 62;
+    c.beginPath(); c.moveTo(sx + 34, divY); c.lineTo(sx + sw - 34, divY);
+    c.lineWidth = 1.2; c.strokeStyle = P.div; c.stroke();
+
+    const showQr = !!S.dbQr;
+    const qrZoneW = showQr ? 168 : 0;
+    const statsW = (sw - 68) - qrZoneW;
     const itemsSum = [
       {lbl: 'ประกันตามระยะเวลา', val: timedCnt, col: dark ? '#4ade80' : '#15803d'},
       {lbl: 'Lifetime (LT)', val: ltCnt, col: dark ? '#38bdf8' : '#0284c7'},
       {lbl: 'หมดประกันแล้ว', val: expCnt, col: expCnt > 0 ? (dark ? '#f87171' : '#dc2626') : P.sub}
     ];
-    const boxGap = 16;
-    const bw = (sw - 68 - boxGap * 2) / 3;
-    const bh = S.dbSumNote ? (sh - 110) : (sh - 86);
+    const colW = statsW / 3;
+    const areaTop = divY + 12;
+    const areaBot = S.dbSumNote ? (sy + sh - 40) : (sy + sh - 18);
+    const midY = (areaTop + areaBot) / 2;
     itemsSum.forEach((st, idx) => {
-      const bx = sx + 34 + idx * (bw + boxGap), by = sy + 64;
-      rr(c, bx, by, bw, bh, 18); c.fillStyle = P.statBg; c.fill();
-      c.strokeStyle = P.statLn; c.lineWidth = 1.2; c.stroke();
+      const cxCol = sx + 34 + colW * idx + colW / 2;
+      if (idx > 0) {
+        const vx = sx + 34 + colW * idx;
+        c.beginPath(); c.moveTo(vx, areaTop + 6); c.lineTo(vx, areaBot - 6);
+        c.lineWidth = 1.2; c.strokeStyle = P.div; c.stroke();
+      }
       c.textAlign = 'center';
-      c.fillStyle = st.col; font(700, 34); c.fillText(String(st.val), bx + bw / 2, by + bh / 2 + 4);
-      c.fillStyle = P.sub; font(500, 16); c.fillText(st.lbl, bx + bw / 2, by + bh - (S.dbSumNote ? 16 : 22));
+      c.fillStyle = st.col; font(800, 42); c.fillText(String(st.val), cxCol, midY + 4);
+      c.fillStyle = P.sub; font(500, 16); c.fillText(st.lbl, cxCol, midY + 34);
     });
+    if (showQr) {
+      // 2A: QR Code จริง (ISO/IEC 18004 v3-M 29×29) ลิงก์ https://ihavecpu.com/terms/warrantys
+      const QR_ROWS = ['8tege7','4ipd1d','6h4671','6gvp7h','6gxy71','4jdnwh','8tz2pr','wveo','6lpcvw','3t3t2p','6vdedc','55bpyy','7axang','1pyprl','61huik','10m15e','dmaz0','5kz8tx','5rytn8','55bn2a','6gls6v','nz1b','8thzks','4iznde','6hdm2c','6gyb67','6hh0u6','4ic3zu','8tv1tw'];
+      const qxDiv = sx + 34 + statsW;
+      c.beginPath(); c.moveTo(qxDiv, divY + 12); c.lineTo(qxDiv, sy + sh - 14);
+      c.lineWidth = 1.2; c.strokeStyle = P.div; c.stroke();
+      const padSz = isOdd2Col ? 114 : 96;
+      const qrCx = qxDiv + qrZoneW / 2;
+      const padX = Math.round(qrCx - padSz / 2);
+      const padY = Math.round(divY + ((sh - 62 - 22) - padSz) / 2 + 2);
+      rr(c, padX, padY, padSz, padSz, 12);
+      c.fillStyle = '#ffffff'; c.fill();
+      c.strokeStyle = dark ? 'rgba(255,255,255,.18)' : 'rgba(15,23,42,.10)'; c.lineWidth = 1.2; c.stroke();
+      const inset = 7;
+      const cell = (padSz - inset * 2) / 29;
+      c.fillStyle = '#111827';
+      for (let r = 0; r < 29; r++) {
+        const bits = parseInt(QR_ROWS[r], 36);
+        for (let col = 0; col < 29; col++) {
+          if ((bits >>> (28 - col)) & 1) {
+            c.fillRect(padX + inset + col * cell, padY + inset + r * cell, cell + 0.3, cell + 0.3);
+          }
+        }
+      }
+      c.textAlign = 'center';
+      c.fillStyle = P.sub; font(700, 12.5);
+      c.fillText('เงื่อนไขการรับประกัน', qrCx, padY + padSz + 17);
+    }
     c.textAlign = 'left';
     if (S.dbSumNote) {
       c.fillStyle = P.sub; font(400, 15.5);
-      c.fillText('ข้อมูลคำนวณ ณ วันที่ ' + fmt(now) + ' • เงื่อนไขการรับประกันเป็นไปตามที่บริษัทฯ กำหนด', sx + 34, sy + sh - 18, sw - 68);
+      c.fillText('ข้อมูลคำนวณ ณ วันที่ ' + fmt(now) + ' • เงื่อนไขการรับประกันเป็นไปตามที่บริษัทฯ กำหนด', sx + 34, sy + sh - 18, statsW - 12);
     }
   }
 
@@ -1696,7 +1928,8 @@ toggles($('#dbtg'), [
   ['dbSn', 'เลข SN บนการ์ด'],
   ['dbSum', 'การ์ดสรุปบนภาพ'],
   ['dbCheckDate', 'วันที่ตรวจสอบบนภาพ'],
-  ['dbSumNote', 'หมายเหตุท้ายการ์ดสรุป']
+  ['dbSumNote', 'หมายเหตุท้ายการ์ดสรุป'],
+  ['dbQr', 'QR เงื่อนไขการรับประกันบนภาพ']
 ]);
 
 $('#src').value = S.src || '';
@@ -1763,7 +1996,7 @@ document.querySelectorAll('#exportTplPills button[data-tpl]').forEach(b => {
 });
 syncExportTplPills();
 const syncCardStylePills = () => {
-  const cur = ['n2', 'x8'].includes(S.cardStyle) ? S.cardStyle : 'n2';
+  const cur = ['n2', 'v8'].includes(S.cardStyle) ? S.cardStyle : 'n2';
   document.querySelectorAll('#cardStylePills button[data-cs]').forEach(b => {
     b.classList.toggle('on', b.dataset.cs === cur);
   });
@@ -1779,6 +2012,23 @@ document.querySelectorAll('#cardStylePills button[data-cs]').forEach(b => {
   };
 });
 syncCardStylePills();
+const syncRingStylePills = () => {
+  const cur = ['g6', 'g4'].includes(S.ringStyle) ? S.ringStyle : 'g6';
+  document.querySelectorAll('#ringStylePills button[data-rs]').forEach(b => {
+    b.classList.toggle('on', b.dataset.rs === cur);
+  });
+  syncAllSliders();
+};
+document.querySelectorAll('#ringStylePills button[data-rs]').forEach(b => {
+  b.onclick = () => {
+    S.ringStyle = b.dataset.rs;
+    save();
+    syncRingStylePills();
+    renderDash();
+    toast('เปลี่ยนดีไซน์วงกลม: ' + b.textContent);
+  };
+});
+syncRingStylePills();
 $('#closeModal').onclick = () => $('#imgModal').classList.remove('on');
 $('#imgModal').onclick = e => { if (e.target === $('#imgModal')) $('#imgModal').classList.remove('on'); };
 // ปุ่มล้างข้อมูล (ล้างวันที่กำหนดเอง การแก้ไขรายชิ้น และสินค้าที่เพิ่มเองด้วย)
@@ -2776,7 +3026,7 @@ setTimeout(syncAllSliders, 120);
 
   // เช็กอัปเดต One Click iTec จาก version.json บน GitHub (แคช 30 นาที)
   (async function checkIcheckGithubUpdate() {
-    const LOCAL_VER = '1.7.6';
+    const LOCAL_VER = '1.7.17';
     const CACHE_KEY = 'icheck_gh_update_cache_v1';
     const cmp = (a, b) => {
       const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);

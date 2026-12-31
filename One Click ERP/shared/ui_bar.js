@@ -443,6 +443,153 @@
     return nextOrder;
   }
 
+  function isSameLocalDay(tsA, tsB = Date.now()) {
+    const a = new Date(Number(tsA) || 0);
+    const b = new Date(Number(tsB) || 0);
+    return a.getFullYear() === b.getFullYear() &&
+      a.getMonth() === b.getMonth() &&
+      a.getDate() === b.getDate();
+  }
+
+  function findDuplicateOrderRecord(orderData, map = completedOrdersMap) {
+    if (!orderData || !map || typeof map !== 'object') return null;
+    const cleanSb = String(orderData.sbCode || '').trim().toUpperCase();
+    const fp = orderData.fingerprint ||
+      (typeof buildOrderFingerprint === 'function' ? buildOrderFingerprint(orderData) : '');
+
+    let entry = null;
+    if (cleanSb && map[`sb:${cleanSb}`]) {
+      entry = map[`sb:${cleanSb}`];
+    } else if (fp && map[fp]) {
+      entry = map[fp];
+    }
+    if (!entry || !Number(entry.doneAt)) return null;
+    if (!isSameLocalDay(entry.doneAt, Date.now())) return null;
+    return entry;
+  }
+
+  function formatRelativeThaiTime(ts) {
+    const d = new Date(Number(ts) || 0);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const diffMin = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
+    const ago = diffMin < 1
+      ? 'เมื่อสักครู่'
+      : (diffMin < 60 ? `${diffMin} นาทีที่แล้ว` : `${Math.floor(diffMin / 60)} ชม. ${diffMin % 60} นาทีที่แล้ว`);
+    return { clock: `${hh}:${mm} น.`, ago };
+  }
+
+  function showDuplicateOrderConfirmDG1(orderData, dupEntry) {
+    return new Promise((resolve) => {
+      if (typeof document === 'undefined' || !document.body) {
+        resolve(true);
+        return;
+      }
+      const existing = document.getElementById('erp-dup-order-modal');
+      if (existing) existing.remove();
+
+      const cleanSb = String(orderData?.sbCode || dupEntry?.sbCode || '').trim().toUpperCase();
+      const customerLabel = normalizeThai(
+        [orderData?.firstName, orderData?.lastName].filter(Boolean).join(' ') ||
+        orderData?.contactName ||
+        dupEntry?.customerName ||
+        'ลูกค้า'
+      );
+      const totalLabel = orderData?.totalAmount ? ` (฿${orderData.totalAmount})` : '';
+      const { clock, ago } = formatRelativeThaiTime(dupEntry?.doneAt);
+
+      const overlay = document.createElement('div');
+      overlay.id = 'erp-dup-order-modal';
+      overlay.style.cssText = `
+        position: fixed; inset: 0; z-index: 2147483647;
+        background: rgba(15, 23, 42, 0.24); backdrop-filter: blur(2px);
+        display: flex; align-items: center; justify-content: center; padding: 16px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        animation: erpDg1Fade 0.18s ease-out both;
+      `;
+
+      overlay.innerHTML = `
+        <style>
+          @keyframes erpDg1Fade { from { opacity: 0; } to { opacity: 1; } }
+          @keyframes erpDg1Pop {
+            from { opacity: 0; transform: translateY(14px) scale(0.975); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+          }
+          #erp-dup-order-modal .dg1-card {
+            background: rgba(255, 255, 255, 0.97);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-radius: 16px;
+            padding: 16px 18px;
+            border: 1px solid rgba(255, 255, 255, 0.95);
+            box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18);
+            width: 100%;
+            animation: erpDg1Pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+          }
+          #erp-dup-order-modal .dg1-dock {
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.95);
+            border-radius: 99px;
+            padding: 5px;
+            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.2);
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            animation: erpDg1Pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+          }
+          #erp-dup-order-modal .dg1-btn {
+            border: none;
+            border-radius: 99px;
+            padding: 8px 20px;
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.15s ease, background 0.15s ease;
+          }
+          #erp-dup-order-modal .dg1-btn:hover { transform: translateY(-1px); }
+          #erp-dup-order-modal .dg1-cancel { background: transparent; color: #475569; }
+          #erp-dup-order-modal .dg1-cancel:hover { background: #f1f5f9; color: #0f172a; }
+          #erp-dup-order-modal .dg1-confirm { background: #0f172a; color: #ffffff; }
+          #erp-dup-order-modal .dg1-confirm:hover { background: #1e293b; }
+        </style>
+        <div style="width:100%;max-width:480px;display:flex;flex-direction:column;gap:10px;align-items:center;">
+          <div class="dg1-card">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:6px;color:#c2410c;background:#ffedd5;">ออเดอร์ซ้ำวันนี้</span>
+              ${cleanSb ? `<strong style="font-size:15px;color:#0f172a;">${escapeHtml(cleanSb)}</strong>` : `<strong style="font-size:15px;color:#0f172a;">${escapeHtml(customerLabel)}</strong>`}
+            </div>
+            <div style="font-size:13.5px;color:#475569;margin-top:8px;line-height:1.5;">
+              <strong style="color:#0f172a;">${escapeHtml(customerLabel)}${escapeHtml(totalLabel)}</strong> เคยถูกส่งลง iU ไปแล้วเมื่อ <strong style="color:#b45309;">${escapeHtml(clock)}</strong> <span style="color:#94a3b8;">(${escapeHtml(ago)})</span>
+            </div>
+          </div>
+          <div class="dg1-dock">
+            <button type="button" id="erp-dg1-cancel" class="dg1-btn dg1-cancel">ยกเลิก</button>
+            <button type="button" id="erp-dg1-confirm" class="dg1-btn dg1-confirm">ยืนยันทำซ้ำ</button>
+          </div>
+        </div>
+      `;
+
+      const finish = (confirmed) => {
+        document.removeEventListener('keydown', onKey);
+        overlay.remove();
+        resolve(confirmed);
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') finish(false);
+      };
+      document.addEventListener('keydown', onKey);
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) finish(false);
+      });
+      overlay.querySelector('#erp-dg1-cancel')?.addEventListener('click', () => finish(false));
+      overlay.querySelector('#erp-dg1-confirm')?.addEventListener('click', () => finish(true));
+
+      document.body.appendChild(overlay);
+    });
+  }
+
   async function dispatchOrderToForm(orderData, isMulti = false) {
     try {
       if (!orderData) {
@@ -451,6 +598,30 @@
           'ไม่พบกล่องสรุปออเดอร์ในแชทนี้'
         );
         return false;
+      }
+
+      // Duplicate Order Guard (DG1 F1 Floating Stack): เตือนเมื่อออเดอร์นี้เคยคีย์ไปแล้วในวันนี้
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          const latestStored = await chrome.storage.local.get(STORAGE_KEYS.COMPLETED_ORDERS_MAP);
+          const latestMap = latestStored && latestStored[STORAGE_KEYS.COMPLETED_ORDERS_MAP];
+          if (latestMap && typeof latestMap === 'object') {
+            completedOrdersMap = latestMap;
+            completedMapLoaded = true;
+          }
+        }
+      } catch (_) {}
+      const dupRecord = findDuplicateOrderRecord(orderData, completedOrdersMap);
+      if (dupRecord) {
+        const allowRedo = await showDuplicateOrderConfirmDG1(orderData, dupRecord);
+        if (!allowRedo) {
+          setStatusMessage(
+            '<span style="color:#64748b; font-weight:bold;">ยกเลิกการคีย์ซ้ำแล้ว</span>',
+            'ยกเลิกการคีย์ออเดอร์ซ้ำแล้ว'
+          );
+          scheduleStatusReset(2500);
+          return false;
+        }
       }
 
       try {
@@ -1165,6 +1336,7 @@
     renderOrderBar,
     removeBar,
     applyAdmetaResultToOrder,
+    findDuplicateOrderRecord,
     copyCustomerInfoForAdmeta,
     dispatchOrderToForm,
     updateAutoPasteStatusUI,

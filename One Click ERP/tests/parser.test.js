@@ -145,7 +145,7 @@ async function runTest(name, fn) {
   console.log('Running IHC One Click Extension Regression Tests...\n');
 
   // 1. Manifest & Version & Module Contract
-  await runTest('1. Manifest load order, version v3.24.2, and window.IHC_EXT exports', () => {
+  await runTest('1. Manifest load order, version v3.25.1, and window.IHC_EXT exports', () => {
     const { IHC, manifest } = createBaseEnv();
     assert.strictEqual(manifest.manifest_version, 3);
     assert.deepStrictEqual(manifest.content_scripts[0].js, [
@@ -155,7 +155,7 @@ async function runTest(name, fn) {
       'platforms/zaapi.js',
       'bootstrap.js'
     ]);
-    assert.strictEqual(IHC.EXT_VERSION, 'v3.24.2');
+    assert.strictEqual(IHC.EXT_VERSION, 'v3.25.1');
     assert.strictEqual(typeof IHC.extractSbCodeFromText, 'function');
     assert.strictEqual(typeof IHC.stripTrailingAddressAdminParts, 'function');
     assert.ok(IHC.uiBar && typeof IHC.uiBar.renderOrderBar === 'function');
@@ -3970,6 +3970,100 @@ VAT
     env.IHC.formFiller.auditFilledOrderOnForm(order, warnings, issues);
     assert.ok(warnings.some(w => w.includes('ไม่พบในฟอร์ม') && w.includes('KINGSTON NV3 1TB')), `Should flag missing chat addon M.2 1TB, got: ${JSON.stringify(warnings)}`);
     assert.ok(warnings.some(w => w.includes('206,160') && w.includes('211,750') && w.includes('-5,590')), `Should flag -5,590 shortfall on Comset+Upgrades+Addons math, got: ${JSON.stringify(warnings)}`);
+  });
+
+  // 81. v3.24.4 Nakhon Nayok branch pickup overrides ONLY iU shipping address (252 หมู่ 4 ต.หนองแสง อ.ปากพลี จ.นครนายก 26130) and preserves VAT untouched
+  await runTest('81. v3.24.4 Nakhon Nayok branch pickup sets iHAVECPU HQ shipping address (26130) for iU while keeping VAT completely untouched', () => {
+    const { IHC } = createBaseEnv();
+    const chatText = [
+      'สเปกจัดประกอบ DIY',
+      '----------------------',
+      'อุปกรณ์เสริม (ซื้อเพิ่ม):',
+      '+159,900.- NOTEBOOK (โน้ตบุ๊ค) ACER ASPIRE LITE 14 AL14-48P-R2D1 (LIGHT SILVER) (2Y) 🚨 [x10 ชิ้น] (฿15,990/ชิ้น)',
+      '----------------------',
+      'ยอดรวมสุทธิ: ฿159,900 (รับสินค้าที่สาขา นครนายก)',
+      'มัดจำ: ฿159,900',
+      'ยอดคงเหลือ: ฿0',
+      '',
+      'ลูกค้า: ธีรภรณ์  0949624838',
+      'ที่อยู่: รับสินค้าที่สาขา นครนายก',
+      '',
+      'ใบกำกับภาษี:',
+      'บริษัท มดศรี ทีอาร์พี จำกัด (สำนักงานใหญ่)',
+      'เลขประจำตัวผู้เสียภาษี: 0215566001627',
+      'ที่อยู่: 70/21-22 หมู่ 3 ต.เชิงเนิน อ.เมืองระยอง จ.ระยอง 21000',
+      'เบอร์โทร: 0926921419',
+      'อีเมล: modsritrp.acc@gmail.com',
+      'เลขที่จัดสเปก: SB-2612-13532'
+    ].join('\n');
+
+    const parsed = IHC.zaapi.extractChatOrderData(chatText);
+    assert.strictEqual(parsed.isNakhonNayokPickup, true);
+
+    const resolved = IHC.formFiller.resolveIuShippingAddress(parsed);
+    assert.strictEqual(resolved.address, 'บริษัท ไอ แฮฟ ซีพียู จำกัด (สำนักงานใหญ่) เลขที่ 252 หมู่ 4');
+    assert.strictEqual(resolved.tambon, 'หนองแสง');
+    assert.strictEqual(resolved.amphoe, 'ปากพลี');
+    assert.strictEqual(resolved.province, 'นครนายก');
+    assert.strictEqual(resolved.postalCode, '26130');
+
+    // VAT must remain 100% untouched (Rayong 21000)
+    assert.strictEqual(resolved.vat.hasVat, true);
+    assert.strictEqual(resolved.vat.companyName, 'บริษัท มดศรี ทีอาร์พี จำกัด');
+    assert.strictEqual(resolved.vat.taxId, '0215566001627');
+    assert.strictEqual(resolved.vat.postalCode, '21000');
+    assert.strictEqual(resolved.vat.province, 'ระยอง');
+
+    // Non-Nakhon-Nayok pickup (e.g. Rangsit) must NOT be overridden
+    const rangsitOrder = { address: 'รับสินค้าที่สาขา รังสิต', postalCode: '', vat: { hasVat: false } };
+    const resolvedRangsit = IHC.formFiller.resolveIuShippingAddress(rangsitOrder);
+    assert.strictEqual(resolvedRangsit.address, 'รับสินค้าที่สาขา รังสิต');
+    assert.strictEqual(resolvedRangsit.postalCode, '');
+  });
+
+  // 82. v3.25.0 Duplicate Order Guard (DG1) matches same-day completed order by SB code or fingerprint and ignores previous days
+  await runTest('82. v3.25.0 Duplicate Order Guard detects same-day completed SB/fingerprint and ignores previous-day entries', () => {
+    const { IHC } = createBaseEnv();
+    const now = Date.now();
+    const yesterday = now - (26 * 60 * 60 * 1000);
+    const map = {
+      'sb:SB-2612-12944': { doneAt: now - 15 * 60 * 1000, customerName: 'คุณเพนกวิน', sbCode: 'SB-2612-12944' },
+      'fp-today-1': { doneAt: now - 5 * 60 * 1000, customerName: 'คุณเอ' },
+      'sb:SB-2612-00001': { doneAt: yesterday, customerName: 'เมื่อวาน', sbCode: 'SB-2612-00001' }
+    };
+
+    const hitSb = IHC.uiBar.findDuplicateOrderRecord({ sbCode: 'SB-2612-12944', firstName: 'คุณเพนกวิน' }, map);
+    assert.ok(hitSb && hitSb.customerName === 'คุณเพนกวิน', 'Should match same-day SB code');
+
+    const hitFp = IHC.uiBar.findDuplicateOrderRecord({ fingerprint: 'fp-today-1', firstName: 'คุณเอ' }, map);
+    assert.ok(hitFp && hitFp.customerName === 'คุณเอ', 'Should match same-day fingerprint');
+
+    const oldEntry = IHC.uiBar.findDuplicateOrderRecord({ sbCode: 'SB-2612-00001' }, map);
+    assert.strictEqual(oldEntry, null, 'Should NOT flag order from a previous day');
+
+    const freshOrder = IHC.uiBar.findDuplicateOrderRecord({ sbCode: 'SB-2612-99999', fingerprint: 'fp-new' }, map);
+    assert.strictEqual(freshOrder, null, 'Fresh order should return null');
+  });
+
+  // 83. v3.25.1 iU Duplicate Save Guard catches same-day saved order by SB, fingerprint, or live (name+phone+total)
+  await runTest('83. v3.25.1 iU Duplicate Save Guard detects same-day saved order on Save click (SB, fingerprint, or live name+phone+total)', () => {
+    const { IHC } = createBaseEnv();
+    const now = Date.now();
+    const yesterday = now - (26 * 60 * 60 * 1000);
+    const savedMap = {
+      'sb:SB-2612-12944': { savedAt: now - 10 * 60 * 1000, sbCode: 'SB-2612-12944', customerName: 'คุณเพนกวิน', totalAmount: '211750' },
+      'live:ธีรภรณ์|0949624838|159900': { savedAt: now - 3 * 60 * 1000, customerName: 'ธีรภรณ์', totalAmount: '159900' },
+      'sb:SB-2612-00002': { savedAt: yesterday, sbCode: 'SB-2612-00002', customerName: 'เมื่อวาน' }
+    };
+
+    const infoSb = IHC.formFiller.buildIuFormSaveKeys({ sbCode: 'SB-2612-12944', customerName: 'คุณเพนกวิน' });
+    assert.ok(IHC.formFiller.findSavedIuDuplicate(infoSb, savedMap), 'Should catch duplicate Save by SB code');
+
+    const infoLive = IHC.formFiller.buildIuFormSaveKeys({ customerName: 'ธีรภรณ์', phone: '094-962-4838', totalAmount: '159,900' });
+    assert.ok(IHC.formFiller.findSavedIuDuplicate(infoLive, savedMap), 'Should catch duplicate Save by live name+phone+total');
+
+    const infoOld = IHC.formFiller.buildIuFormSaveKeys({ sbCode: 'SB-2612-00002' });
+    assert.strictEqual(IHC.formFiller.findSavedIuDuplicate(infoOld, savedMap), null, 'Should ignore previous-day saves');
   });
 
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);

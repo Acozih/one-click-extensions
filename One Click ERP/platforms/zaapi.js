@@ -1863,6 +1863,9 @@
       }
     }
 
+    const NAKHON_NAYOK_PICKUP_RE = /(?:รับ(?:สินค้า)?(?:เอง)?\s*(?:ที่)?\s*(?:สาขา|หน้าร้าน)|pickup\s*(?:branch|at)?)\s*(?:สาขา)?\s*นครนายก/i;
+    const isNakhonNayokPickup = mainLines.some(l => NAKHON_NAYOK_PICKUP_RE.test(l));
+
     const orderData = {
       version: EXT_VERSION,
       channel,
@@ -1870,6 +1873,7 @@
       firstName,
       lastName,
       ...shippingAddr,
+      isNakhonNayokPickup,
       phone,
       note: '',
       sbCode,
