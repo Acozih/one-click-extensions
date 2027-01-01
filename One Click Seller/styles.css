@@ -36,6 +36,10 @@
   transition: opacity 0.16s ease !important;
 }
 
+.tts-copy-bar.tts-copy-bar-empty {
+  display: none !important;
+}
+
 /* ซ่อนแถบปุ่มจนกว่าจะเลื่อนเมาส์มาชี้ที่การ์ดสินค้า (คงพื้นที่ไว้ไม่ให้หน้ากระตุก) */
 html.tts-hover-reveal-enabled .tts-copy-bar {
   opacity: 0 !important;
@@ -119,124 +123,641 @@ html.tts-hover-reveal-enabled .tts-copy-bar.tts-bar-pinned {
 }
 
 .tts-copy-btn.tts-case-btn {
-  color: #6d28d9 !important;
-  background: #f5f3ff !important;
-  border-color: #ddd6fe !important;
+  color: #ffffff !important;
+  background: #007aff !important;
+  border-color: #007aff !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
 }
 
 .tts-copy-btn.tts-case-btn:hover {
-  background: #ede9fe !important;
-  border-color: #a78bfa !important;
+  background: #0066d6 !important;
+  border-color: #0066d6 !important;
 }
 
-/* เมนูลอยเลือก ZONE เคส */
-.tts-zone-popup {
+.tts-copy-btn.tts-case-btn.is-loading {
+  opacity: 0.8 !important;
+  cursor: wait !important;
+}
+
+.tts-copy-btn.tts-case-btn.tts-cached::before {
+  content: "" !important;
+  display: inline-block !important;
+  width: 6px !important;
+  height: 6px !important;
+  border-radius: 50% !important;
+  background: #34c759 !important;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9) !important;
+  flex-shrink: 0 !important;
+  margin-right: 2px !important;
+}
+
+.tts-copy-btn.tts-case-btn.is-loading::before,
+.tts-copy-btn.tts-case-btn.tts-copied::before {
+  display: none !important;
+}
+
+/* Apple-style Popover สำหรับเลือกเคส (Seller & Zaapi) */
+.tts-case-popover,
+.tts-zaapi-popover {
   position: fixed !important;
   z-index: 2147483647 !important;
-  background: #ffffff !important;
-  border: 1px solid #cbd5e1 !important;
-  border-radius: 8px !important;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18) !important;
-  padding: 8px !important;
-  min-width: 175px !important;
-  max-width: 240px !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: saturate(180%) blur(20px) !important;
+  -webkit-backdrop-filter: saturate(180%) blur(20px) !important;
+  border: 0.5px solid rgba(60, 60, 67, 0.2) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 12px 38px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06) !important;
+  padding: 12px !important;
+  color: #1d1d1f !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Tahoma, sans-serif !important;
+  font-size: 12.5px !important;
+  line-height: 1.45 !important;
   user-select: none !important;
+  box-sizing: border-box !important;
+  text-align: left !important;
 }
 
-.tts-zone-popup-title {
+.tts-case-popover {
+  width: 274px !important;
+  max-width: calc(100vw - 16px) !important;
+}
+
+.tts-case-popover.has-inline-editor {
+  width: 316px !important;
+}
+
+.tts-zaapi-popover {
+  width: 336px !important;
+  max-width: calc(100vw - 16px) !important;
+}
+
+.tts-pop-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  background: #f5f5f7 !important;
+  border: 0.5px solid rgba(60, 60, 67, 0.12) !important;
+  border-radius: 9px !important;
+  padding: 7px 10px !important;
+  margin-bottom: 8px !important;
+}
+
+.tts-pop-code {
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: #1d1d1f !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.tts-pop-branch {
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  color: #6e6e73 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+.tts-pop-meta {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  padding: 0 2px 6px 2px !important;
+  margin-bottom: 4px !important;
+  border-bottom: 0.5px solid rgba(60, 60, 67, 0.1) !important;
+}
+
+.tts-pop-status {
   font-size: 11px !important;
   font-weight: 600 !important;
-  color: #475569 !important;
-  margin-bottom: 6px !important;
-  padding-bottom: 4px !important;
-  border-bottom: 1px solid #e2e8f0 !important;
+  color: #6e6e73 !important;
+}
+
+.tts-pop-status.is-cached {
+  color: #1f7a38 !important;
+}
+
+.tts-pop-casename {
+  font-size: 11px !important;
+  color: #3a3a3c !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.tts-pop-action-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+}
+
+.tts-pop-action-btn {
+  width: 100% !important;
+  border: none !important;
+  background: transparent !important;
+  color: #1d1d1f !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  padding: 8px 10px !important;
+  border-radius: 8px !important;
+  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  text-align: left !important;
+  transition: background 0.14s ease !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  font-family: inherit !important;
+}
+
+.tts-pop-action-btn:hover:not(:disabled) {
+  background: #f5f5f7 !important;
+}
+
+.tts-pop-action-btn:disabled {
+  opacity: 0.6 !important;
+  cursor: wait !important;
+}
+
+.tts-pop-action-sub {
+  font-size: 11px !important;
+  color: #8e8e93 !important;
+  flex-shrink: 0 !important;
+}
+
+.tts-pop-inline-editor {
+  margin-top: 8px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+}
+
+.tts-pop-inline-editor[hidden] {
+  display: none !important;
+}
+
+.tts-pop-inline-textarea {
+  width: 100% !important;
+  min-height: 112px !important;
+  max-height: 220px !important;
+  resize: vertical !important;
+  padding: 8px 9px !important;
+  border: 0.5px solid rgba(60, 60, 67, 0.24) !important;
+  border-radius: 9px !important;
+  background: #ffffff !important;
+  color: #1d1d1f !important;
+  font-size: 11.5px !important;
+  font-family: inherit !important;
+  line-height: 1.45 !important;
+  outline: none !important;
+  box-sizing: border-box !important;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
+.tts-pop-inline-textarea:focus {
+  border-color: #007aff !important;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.14) !important;
+}
+
+.tts-pop-inline-actions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+}
+
+.tts-pop-inline-cancel-btn {
+  padding: 6px 10px !important;
+  border-radius: 8px !important;
+  border: 0.5px solid rgba(60, 60, 67, 0.22) !important;
+  background: #f5f5f7 !important;
+  color: #1d1d1f !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  font-family: inherit !important;
+  margin: 0 !important;
+}
+
+.tts-pop-inline-cancel-btn:hover {
+  background: #e8e8ed !important;
+}
+
+.tts-pop-inline-copy-btn {
+  flex: 1 !important;
+  padding: 6px 10px !important;
+  border-radius: 8px !important;
+  border: none !important;
+  background: #007aff !important;
+  color: #ffffff !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  font-family: inherit !important;
+  margin: 0 !important;
+}
+
+.tts-pop-inline-copy-btn:hover {
+  background: #0066d6 !important;
+}
+
+.tts-pop-divider {
+  height: 1px !important;
+  background: rgba(60, 60, 67, 0.12) !important;
+  margin: 11px 0 !important;
+}
+
+.tts-fallback-box {
+  border-radius: 10px !important;
+  transition: background 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+.tts-fallback-box.tts-fallback-attention {
+  background: rgba(255, 149, 0, 0.09) !important;
+  box-shadow: 0 0 0 1px rgba(255, 149, 0, 0.38) !important;
+  padding: 8px !important;
+  margin: -4px !important;
+}
+
+.tts-pop-sublabel {
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  color: #6e6e73 !important;
+  margin-bottom: 7px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+
+.tts-pop-sublabel-accent {
+  color: #007aff !important;
 }
 
 .tts-zone-grid {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 4px !important;
+  gap: 6px !important;
+  margin-bottom: 8px !important;
 }
 
 .tts-zone-item {
-  padding: 4px 6px !important;
-  font-size: 11px !important;
+  padding: 7px 8px !important;
+  font-size: 12px !important;
   font-weight: 600 !important;
-  color: #5b21b6 !important;
-  background: #f5f3ff !important;
-  border: 1px solid #ddd6fe !important;
-  border-radius: 5px !important;
+  color: #1d1d1f !important;
+  background: #ffffff !important;
+  border: 0.5px solid rgba(60, 60, 67, 0.2) !important;
+  border-radius: 8px !important;
   cursor: pointer !important;
   text-align: center !important;
   white-space: nowrap !important;
   margin: 0 !important;
   line-height: 1.3 !important;
+  transition: all 0.14s ease !important;
+  font-family: inherit !important;
 }
 
 .tts-zone-item:hover {
-  background: #ede9fe !important;
-  border-color: #8b5cf6 !important;
+  background: #f5f5f7 !important;
 }
 
 .tts-zone-item.tts-zone-active {
-  color: #ffffff !important;
-  background: #7c3aed !important;
-  border-color: #6d28d9 !important;
+  color: #007aff !important;
+  background: rgba(0, 122, 255, 0.1) !important;
+  border-color: #007aff !important;
 }
 
-.tts-zone-divider {
-  margin: 7px 0 6px 0 !important;
-  border-top: 1px solid #e2e8f0 !important;
+.tts-zone-hint {
+  font-size: 10.5px !important;
+  color: #8e8e93 !important;
+  margin-bottom: 7px !important;
 }
 
 .tts-zone-copy-single {
   display: block !important;
   width: 100% !important;
-  padding: 6px 8px !important;
-  font-size: 11.5px !important;
+  padding: 8px 10px !important;
+  font-size: 12px !important;
   font-weight: 600 !important;
-  color: #0f766e !important;
-  background: #f0fdfa !important;
-  border: 1px solid #99f6e4 !important;
-  border-radius: 6px !important;
+  color: #1d1d1f !important;
+  background: #ffffff !important;
+  border: 0.5px solid rgba(60, 60, 67, 0.22) !important;
+  border-radius: 8px !important;
   cursor: pointer !important;
   text-align: center !important;
   box-sizing: border-box !important;
   margin: 0 !important;
   line-height: 1.3 !important;
+  transition: background 0.14s ease !important;
+  font-family: inherit !important;
 }
 
 .tts-zone-copy-single:hover:not(:disabled) {
-  background: #ccfbf1 !important;
-  border-color: #2dd4bf !important;
+  background: #f5f5f7 !important;
+}
+
+.tts-zone-copy-single.is-primary {
+  color: #ffffff !important;
+  background: #007aff !important;
+  border-color: #007aff !important;
+}
+
+.tts-zone-copy-single.is-primary:hover:not(:disabled) {
+  background: #0066d6 !important;
 }
 
 .tts-zone-copy-single:disabled {
-  color: #94a3b8 !important;
-  background: #f8fafc !important;
-  border-color: #e2e8f0 !important;
+  color: #8e8e93 !important;
+  background: #f5f5f7 !important;
+  border-color: rgba(60, 60, 67, 0.12) !important;
   cursor: not-allowed !important;
 }
 
-.tts-zone-open-link {
-  display: block !important;
-  width: 100% !important;
-  margin-top: 6px !important;
-  padding: 4px 6px !important;
+/* Zaapi 2-tab popover controls */
+.tts-zaapi-pop-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
+}
+
+.tts-zaapi-pop-title {
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
+  color: #1d1d1f !important;
+}
+
+.tts-zaapi-branch-pill {
   font-size: 11px !important;
   font-weight: 500 !important;
-  color: #334155 !important;
-  background: #f8fafc !important;
-  border: 1px solid #e2e8f0 !important;
-  border-radius: 5px !important;
+  color: #6e6e73 !important;
+  background: #f5f5f7 !important;
+  border: 0.5px solid rgba(60, 60, 67, 0.12) !important;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  white-space: nowrap !important;
+}
+
+.tts-segmented {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  background: rgba(118, 118, 128, 0.12) !important;
+  padding: 2.5px !important;
+  border-radius: 9px !important;
+  margin-bottom: 11px !important;
+  gap: 2px !important;
+}
+
+.tts-segmented-btn {
+  border: none !important;
+  background: transparent !important;
+  color: #6e6e73 !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  padding: 6px 8px !important;
+  border-radius: 7px !important;
   cursor: pointer !important;
-  text-align: center !important;
+  transition: all 0.16s ease !important;
+  font-family: inherit !important;
+  margin: 0 !important;
+}
+
+.tts-segmented-btn.is-active {
+  background: #ffffff !important;
+  color: #1d1d1f !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 0.5px 1px rgba(0, 0, 0, 0.06) !important;
+}
+
+.tts-zaapi-input-row {
+  display: flex !important;
+  gap: 6px !important;
+  margin-bottom: 11px !important;
+}
+
+.tts-apple-input {
+  flex: 1 !important;
+  min-width: 0 !important;
+  border: 0.5px solid rgba(60, 60, 67, 0.22) !important;
+  background: #ffffff !important;
+  border-radius: 8px !important;
+  padding: 7px 10px !important;
+  font-size: 12px !important;
+  color: #1d1d1f !important;
+  outline: none !important;
+  font-family: inherit !important;
   box-sizing: border-box !important;
 }
 
-.tts-zone-open-link:hover {
-  background: #e2e8f0 !important;
+.tts-apple-input:focus {
+  border-color: #007aff !important;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.14) !important;
+}
+
+.tts-zaapi-create-btn {
+  border: none !important;
+  background: #007aff !important;
+  color: #ffffff !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 7px 11px !important;
+  border-radius: 8px !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  font-family: inherit !important;
+  margin: 0 !important;
+}
+
+.tts-zaapi-create-btn:hover:not(:disabled) {
+  background: #0066d6 !important;
+}
+
+.tts-zaapi-create-btn:disabled {
+  opacity: 0.75 !important;
+  cursor: wait !important;
+}
+
+.tts-cache-list-label {
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: #6e6e73 !important;
+  margin-bottom: 6px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+
+.tts-cache-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 5px !important;
+  max-height: 196px !important;
+  overflow-y: auto !important;
+}
+
+.tts-cache-item {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  padding: 7px 9px !important;
+  border-radius: 9px !important;
+  border: 0.5px solid rgba(60, 60, 67, 0.12) !important;
+  background: #ffffff !important;
+  cursor: pointer !important;
+  transition: background 0.14s ease, border-color 0.14s ease !important;
+}
+
+.tts-cache-item:hover {
+  background: #f5f5f7 !important;
+  border-color: rgba(60, 60, 67, 0.22) !important;
+}
+
+.tts-cache-item-main {
+  min-width: 0 !important;
+  flex: 1 !important;
+}
+
+.tts-cache-item-code {
+  font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  color: #1d1d1f !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.tts-cache-item-meta {
+  font-size: 10.5px !important;
+  color: #6e6e73 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.tts-cache-item-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  flex-shrink: 0 !important;
+}
+
+.tts-icon-btn {
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 6px !important;
+  border: 0.5px solid transparent !important;
+  background: transparent !important;
+  color: #6e6e73 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: all 0.14s ease !important;
+}
+
+.tts-icon-btn:hover:not(:disabled) {
+  background: #ffffff !important;
+  border-color: rgba(60, 60, 67, 0.16) !important;
+  color: #007aff !important;
+}
+
+.tts-icon-btn:disabled {
+  opacity: 0.45 !important;
+  cursor: wait !important;
+}
+
+.tts-icon-btn.tts-icon-btn-text {
+  width: auto !important;
+  padding: 0 5px !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
+}
+
+.tts-empty-cache {
+  padding: 16px 10px !important;
+  text-align: center !important;
+  border-radius: 9px !important;
+  border: 0.5px dashed rgba(60, 60, 67, 0.22) !important;
+  background: #f5f5f7 !important;
+  font-size: 11.5px !important;
+  color: #6e6e73 !important;
+}
+
+/* Apple Floating HUD Toast */
+.tts-toast-stack {
+  position: fixed !important;
+  bottom: 22px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  z-index: 2147483647 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 8px !important;
+  pointer-events: none !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Tahoma, sans-serif !important;
+}
+
+.tts-toast {
+  pointer-events: auto !important;
+  background: rgba(29, 29, 31, 0.92) !important;
+  backdrop-filter: saturate(180%) blur(18px) !important;
+  -webkit-backdrop-filter: saturate(180%) blur(18px) !important;
+  color: #ffffff !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  padding: 9px 15px !important;
+  border-radius: 999px !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22) !important;
+  border: 0.5px solid rgba(255, 255, 255, 0.14) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  opacity: 0 !important;
+  transform: translateY(8px) !important;
+  transition: opacity 0.18s ease, transform 0.18s ease !important;
+  max-width: 90vw !important;
+}
+
+.tts-toast.is-visible {
+  opacity: 1 !important;
+  transform: translateY(0) !important;
+}
+
+.tts-toast.is-warn {
+  background: rgba(58, 36, 4, 0.94) !important;
+  border-color: rgba(255, 149, 0, 0.45) !important;
+  color: #ffd18c !important;
+}
+
+.tts-toast-dot {
+  width: 7px !important;
+  height: 7px !important;
+  border-radius: 50% !important;
+  flex-shrink: 0 !important;
+  background: #34c759 !important;
+}
+
+.tts-toast.is-warn .tts-toast-dot {
+  background: #ff9500 !important;
 }
 
 /* โหมดการ์ดแบบไม่ขยายความสูง (สำหรับหน้าแชทที่ล็อกความสูง เช่น Shopee) */
@@ -363,14 +884,16 @@ html.tts-hover-reveal-enabled .tts-copy-bar.tts-bar-pinned {
   z-index: 2147483646 !important;
   display: inline-flex !important;
   align-items: center !important;
-  gap: 4px !important;
-  padding: 4px 6px !important;
-  background: #ffffff !important;
-  border: 1px solid #c4b5fd !important;
+  gap: 5px !important;
+  padding: 5px 7px !important;
+  background: rgba(29, 29, 31, 0.92) !important;
+  backdrop-filter: saturate(180%) blur(16px) !important;
+  -webkit-backdrop-filter: saturate(180%) blur(16px) !important;
+  border: 0.5px solid rgba(255, 255, 255, 0.16) !important;
   border-radius: 9999px !important;
-  box-shadow: 0 4px 14px rgba(109, 40, 217, 0.18) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08) !important;
   user-select: none !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Tahoma, sans-serif !important;
 }
 
 .tts-zaapi-dock.is-dragging {
@@ -380,35 +903,48 @@ html.tts-hover-reveal-enabled .tts-copy-bar.tts-bar-pinned {
 
 .tts-zaapi-drag-handle {
   font-size: 12px !important;
-  color: #94a3b8 !important;
+  color: rgba(255, 255, 255, 0.45) !important;
   cursor: grab !important;
-  padding: 0 2px !important;
+  padding: 0 2px 0 4px !important;
   line-height: 1 !important;
 }
 
 .tts-zaapi-main-btn {
   padding: 4px 10px !important;
-  font-size: 12px !important;
+  font-size: 12.5px !important;
   font-weight: 600 !important;
-  color: #6d28d9 !important;
-  background: #f5f3ff !important;
-  border: 1px solid #ddd6fe !important;
+  color: #ffffff !important;
+  background: transparent !important;
+  border: none !important;
   border-radius: 9999px !important;
   cursor: pointer !important;
   white-space: nowrap !important;
   margin: 0 !important;
   line-height: 1.3 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  transition: background 0.15s ease !important;
+  font-family: inherit !important;
 }
 
 .tts-zaapi-main-btn:hover {
-  background: #ede9fe !important;
-  border-color: #a78bfa !important;
+  background: rgba(255, 255, 255, 0.12) !important;
 }
 
 .tts-zaapi-main-btn.tts-copied {
   color: #ffffff !important;
-  background: #0d9488 !important;
-  border-color: #0d9488 !important;
+  background: #34c759 !important;
+}
+
+.tts-zaapi-dock-count {
+  font-size: 10.5px !important;
+  font-weight: 600 !important;
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.18) !important;
+  padding: 1px 6px !important;
+  border-radius: 999px !important;
+  line-height: 1.3 !important;
 }
 
 .tts-zaapi-toggle-btn {
@@ -416,10 +952,10 @@ html.tts-hover-reveal-enabled .tts-copy-bar.tts-bar-pinned {
   height: 22px !important;
   padding: 0 !important;
   font-size: 14px !important;
-  font-weight: 700 !important;
-  color: #64748b !important;
-  background: #f1f5f9 !important;
-  border: 1px solid #e2e8f0 !important;
+  font-weight: 600 !important;
+  color: rgba(255, 255, 255, 0.72) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: none !important;
   border-radius: 9999px !important;
   cursor: pointer !important;
   display: inline-flex !important;
@@ -427,33 +963,35 @@ html.tts-hover-reveal-enabled .tts-copy-bar.tts-bar-pinned {
   justify-content: center !important;
   margin: 0 !important;
   line-height: 1 !important;
+  transition: background 0.14s ease, color 0.14s ease !important;
 }
 
 .tts-zaapi-toggle-btn:hover {
-  background: #e2e8f0 !important;
-  color: #0f172a !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
 }
 
 .tts-zaapi-mini-btn {
   display: none !important;
-  padding: 4px 9px !important;
+  padding: 4px 10px !important;
   font-size: 11.5px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   color: #ffffff !important;
-  background: #7c3aed !important;
+  background: #007aff !important;
   border: none !important;
   border-radius: 9999px !important;
   cursor: pointer !important;
   margin: 0 !important;
   line-height: 1.3 !important;
+  font-family: inherit !important;
 }
 
 .tts-zaapi-mini-btn:hover {
-  background: #6d28d9 !important;
+  background: #0066d6 !important;
 }
 
 .tts-zaapi-dock.is-collapsed {
-  padding: 3px !important;
+  padding: 4px !important;
 }
 
 .tts-zaapi-dock.is-collapsed .tts-zaapi-drag-handle,

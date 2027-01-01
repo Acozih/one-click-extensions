@@ -4,119 +4,508 @@
   <meta charset="UTF-8" />
   <title>ตั้งค่า One Click Seller</title>
   <style>
+    :root {
+      --bg-surface: #f2f2f7;
+      --bg-card: #ffffff;
+      --bg-subtle: #f5f5f7;
+      --ink-primary: #1d1d1f;
+      --ink-secondary: #6e6e73;
+      --hairline: rgba(60, 60, 67, 0.14);
+      --hairline-strong: rgba(60, 60, 67, 0.22);
+      --blue: #007aff;
+      --blue-hover: #0066d6;
+      --blue-soft: rgba(0, 122, 255, 0.1);
+      --red: #ff3b30;
+      --red-soft: rgba(255, 59, 48, 0.1);
+    }
+    * {
+      box-sizing: border-box;
+    }
     body {
-      width: 320px;
+      width: 356px;
       margin: 0;
-      padding: 14px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Tahoma, sans-serif;
       font-size: 13px;
-      color: #111827;
-      background: #ffffff;
+      color: var(--ink-primary);
+      background: var(--bg-surface);
+      -webkit-font-smoothing: antialiased;
     }
-    h1 {
-      font-size: 15px;
-      margin: 0 0 10px 0;
-      color: #0f766e;
+    .popup-header {
+      background: rgba(255, 255, 255, 0.92);
+      padding: 12px 14px;
+      border-bottom: 0.5px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
     }
-    label {
+    .popup-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0;
+      color: var(--ink-primary);
+      letter-spacing: -0.01em;
+    }
+    .popup-version {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--blue);
+      background: var(--blue-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .popup-body {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .group-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      padding: 0 4px;
+      margin-bottom: -6px;
+    }
+    .card {
+      background: var(--bg-card);
+      border: 0.5px solid var(--hairline);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .card-row {
+      padding: 10px 12px;
+      border-bottom: 0.5px solid var(--hairline);
+    }
+    .card-row:last-child {
+      border-bottom: none;
+    }
+    .card-row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    label.field-label {
       display: block;
       font-weight: 600;
-      margin-bottom: 4px;
+      margin-bottom: 5px;
       font-size: 12px;
+      color: var(--ink-primary);
     }
     input[type="url"],
-    input[type="text"] {
+    input[type="text"],
+    select {
       width: 100%;
-      box-sizing: border-box;
-      padding: 7px 8px;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
+      padding: 7px 10px;
+      border: 0.5px solid var(--hairline-strong);
+      border-radius: 8px;
       font-size: 12px;
-      margin-bottom: 4px;
+      font-family: inherit;
+      color: var(--ink-primary);
+      background: var(--bg-subtle);
+      outline: none;
+    }
+    input[type="url"]:focus,
+    input[type="text"]:focus,
+    select:focus {
+      background: #ffffff;
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.14);
     }
     .hint {
       font-size: 11px;
-      color: #64748b;
-      margin-bottom: 12px;
+      color: var(--ink-secondary);
+      margin-top: 4px;
       line-height: 1.4;
     }
     .checkbox-row {
       display: flex;
       align-items: center;
-      gap: 6px;
-      margin-bottom: 8px;
+      gap: 8px;
+      padding: 8px 12px;
+      border-bottom: 0.5px solid var(--hairline);
       font-size: 12px;
       cursor: pointer;
+      color: var(--ink-primary);
+    }
+    .checkbox-row:last-child {
+      border-bottom: none;
     }
     .checkbox-row input {
       margin: 0;
+      accent-color: var(--blue);
+      flex-shrink: 0;
+    }
+    .input-with-action {
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+    }
+    .input-with-action input {
+      flex: 1;
+      min-width: 0;
+    }
+    .btn-subtle {
+      padding: 0 10px;
+      background: var(--bg-subtle);
+      color: var(--ink-primary);
+      border: 0.5px solid var(--hairline-strong);
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .btn-subtle:hover:not(:disabled) {
+      background: #e8e8ed;
+    }
+    .btn-subtle:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-destructive-compact {
+      padding: 5px 10px;
+      background: var(--red-soft);
+      color: var(--red);
+      border: 0.5px solid rgba(255, 59, 48, 0.25);
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+      transition: background 0.14s ease, opacity 0.14s ease;
+    }
+    .btn-destructive-compact:hover:not(:disabled) {
+      background: rgba(255, 59, 48, 0.16);
+    }
+    .btn-destructive-compact:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .recent-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .cache-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+    .cache-readout {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      white-space: nowrap;
     }
     .btn {
       width: 100%;
-      padding: 8px;
-      margin-top: 8px;
-      background: #0d9488;
+      padding: 9px 12px;
+      background: var(--blue);
       color: #ffffff;
       border: none;
-      border-radius: 6px;
-      font-size: 13px;
+      border-radius: 9px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s ease, opacity 0.15s ease;
     }
     .btn:hover:not(:disabled) {
-      background: #0f766e;
+      background: var(--blue-hover);
     }
     .btn:disabled {
-      opacity: 0.6;
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .btn-destructive {
+      width: 100%;
+      padding: 8px 12px;
+      background: var(--red-soft);
+      color: var(--red);
+      border: 0.5px solid rgba(255, 59, 48, 0.25);
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-destructive:hover:not(:disabled) {
+      background: rgba(255, 59, 48, 0.16);
+    }
+    .btn-destructive:disabled {
+      opacity: 0.45;
       cursor: not-allowed;
     }
     .status {
-      margin-top: 8px;
-      font-size: 12px;
-      color: #0f766e;
+      font-size: 11.5px;
+      color: #1f7a38;
       text-align: center;
       min-height: 16px;
+      font-weight: 500;
     }
     .status.error {
-      color: #dc2626;
+      color: var(--red);
+    }
+    .toolbar-toggle-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0;
+    }
+    .toolbar-toggle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 11px;
+      font-size: 12px;
+      color: var(--ink-primary);
+      cursor: pointer;
+      border-bottom: 0.5px solid var(--hairline);
+      border-right: 0.5px solid var(--hairline);
+      user-select: none;
+    }
+    .toolbar-toggle-item:nth-child(2n) {
+      border-right: none;
+    }
+    .toolbar-toggle-item:nth-last-child(-n+2) {
+      border-bottom: none;
+    }
+    .toolbar-toggle-item:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+      border-right: none;
+      border-bottom: none;
+    }
+    .toolbar-toggle-item input {
+      margin: 0;
+      accent-color: var(--blue);
+      flex-shrink: 0;
+    }
+    .case-tpl-details {
+      width: 100%;
+    }
+    .case-tpl-summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      user-select: none;
+    }
+    .case-tpl-summary::-webkit-details-marker {
+      display: none;
+    }
+    .case-tpl-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      background: var(--bg-subtle);
+      border: 0.5px solid var(--hairline);
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .case-tpl-badge.is-custom {
+      color: var(--blue);
+      background: var(--blue-soft);
+      border-color: rgba(0, 122, 255, 0.25);
+    }
+    .case-tpl-body {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .case-tpl-textarea {
+      width: 100%;
+      min-height: 108px;
+      resize: vertical;
+      padding: 7px 9px;
+      border: 0.5px solid var(--hairline-strong);
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-family: inherit;
+      color: var(--ink-primary);
+      background: var(--bg-subtle);
+      outline: none;
+      line-height: 1.45;
+    }
+    .case-tpl-textarea:focus {
+      background: #ffffff;
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.14);
+    }
+    .case-tpl-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .case-tpl-chip {
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 0.5px solid rgba(0, 122, 255, 0.28);
+      background: var(--blue-soft);
+      color: var(--blue);
+      font-size: 11px;
+      font-weight: 600;
+      font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .case-tpl-chip:hover {
+      background: rgba(0, 122, 255, 0.18);
+      border-color: var(--blue);
+    }
+    .case-tpl-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .case-tpl-btn {
+      padding: 5px 9px;
+      font-size: 11px;
     }
   </style>
 </head>
 <body>
-  <h1>ตั้งค่า One Click Seller</h1>
+  <header class="popup-header">
+    <h1 class="popup-title">One Click Seller</h1>
+    <span class="popup-version">v1.8.0</span>
+  </header>
 
-  <form id="settingsForm" novalidate>
-    <label for="searchUrl">ลิงก์ค้นหาสินค้า (ใส่ {query} ตรงคำค้นหา)</label>
-    <input id="searchUrl" type="url" spellcheck="false" placeholder="https://ihavecpu.com/product/search/{query}" />
-    <div class="hint">
-      ตัวอย่าง: <code>https://ihavecpu.com/product/search/{query}</code><br />
-      (เปลี่ยนเป็นลิงก์เว็บเช็คสเปค/สต็อกของร้านได้เลย)
+  <form id="settingsForm" class="popup-body" novalidate>
+    <div class="group-title">ลิงก์เลือกเคส Admeta</div>
+    <div class="card">
+      <div class="card-row">
+        <label class="field-label" for="admetaCaseBranch">สาขาเริ่มต้น (เช็กสต็อกเคส)</label>
+        <select id="admetaCaseBranch">
+          <option value="1">1 - นครนายก (คลังใหญ่)</option>
+          <option value="21">21 - คลังกรุงเทพ</option>
+          <option value="2">2 - รังสิต</option>
+          <option value="3">3 - รามอินทรา</option>
+          <option value="4">4 - บางนา</option>
+          <option value="5">5 - พระราม 2</option>
+        </select>
+        <div class="hint">ใช้เป็นสาขาหลักเมื่อกดปุ่ม เลือกเคส ในหน้า Seller และ Zaapi</div>
+      </div>
+
+      <div class="card-row">
+        <label class="field-label" for="admetaCaseCacheTtlDays">อายุแคชลิงก์</label>
+        <select id="admetaCaseCacheTtlDays">
+          <option value="1" selected>1 วัน (แนะนำ)</option>
+          <option value="3">3 วัน</option>
+          <option value="7">7 วัน</option>
+        </select>
+        <div class="hint">ครบกำหนดจะสร้างลิงก์เลือกเคสใหม่ให้อัตโนมัติเพื่ออัปเดตสต็อก</div>
+      </div>
+
+      <div class="card-row card-row-between">
+        <div class="recent-meta">
+          <span class="cache-label">แคชลิงก์เลือกเคส</span>
+          <span id="cacheReadout" class="cache-readout">กำลังตรวจสอบ...</span>
+        </div>
+        <button id="clearCacheBtn" type="button" class="btn-destructive-compact" disabled>ล้างแคชทั้งหมด</button>
+      </div>
+
+      <div class="card-row">
+        <details id="caseMsgTplDetails" class="case-tpl-details">
+          <summary class="case-tpl-summary">
+            <span>ปรับแต่งข้อความส่งลิงก์เคส</span>
+            <span id="caseMsgTplBadge" class="case-tpl-badge">ค่าเริ่มต้นจาก Admeta</span>
+          </summary>
+          <div class="case-tpl-body">
+            <textarea
+              id="admetaCaseMsgTpl"
+              class="case-tpl-textarea"
+              rows="6"
+              placeholder="เว้นว่างไว้ = ใช้ข้อความเดิมจาก Admeta โดยตรง&#10;หรือกด 'โหลดแบบมาตรฐานมาแก้' เพื่อเริ่มแก้ไข"
+            ></textarea>
+            <div class="case-tpl-chips" aria-label="ตัวแปรที่ใช้ได้">
+              <button type="button" class="case-tpl-chip" data-token="{url}">{url}</button>
+              <button type="button" class="case-tpl-chip" data-token="{code}">{code}</button>
+              <button type="button" class="case-tpl-chip" data-token="{case}">{case}</button>
+              <button type="button" class="case-tpl-chip" data-token="{stock}">{stock}</button>
+              <button type="button" class="case-tpl-chip" data-token="{branch}">{branch}</button>
+            </div>
+            <div class="case-tpl-actions">
+              <button id="loadStandardCaseTplBtn" type="button" class="btn-subtle case-tpl-btn">โหลดแบบมาตรฐานมาแก้</button>
+              <button id="resetCaseTplBtn" type="button" class="btn-subtle case-tpl-btn">ใช้ข้อความเดิมจาก Admeta</button>
+            </div>
+            <div class="hint">คลิกตัวแปรเพื่อแทรกตรงเคอร์เซอร์ · เว้นว่างไว้เพื่อใช้ข้อความต้นฉบับจาก Admeta</div>
+          </div>
+        </details>
+      </div>
     </div>
 
-    <label class="checkbox-row">
-      <input id="showSearchBtn" type="checkbox" />
-      <span>แสดงปุ่ม "ค้นหา" ข้างปุ่มคัดลอก</span>
-    </label>
+    <div class="group-title">ปุ่มบนแถบสินค้า (Seller)</div>
+    <div class="card">
+      <div class="toolbar-toggle-grid">
+        <label class="toolbar-toggle-item">
+          <span>ชื่อโปร / รหัสสินค้า</span>
+          <input id="showCodeBtn" type="checkbox" />
+        </label>
+        <label class="toolbar-toggle-item">
+          <span>ชื่อเต็ม</span>
+          <input id="showFullBtn" type="checkbox" />
+        </label>
+        <label class="toolbar-toggle-item">
+          <span>ค้นหา</span>
+          <input id="showSearchBtn" type="checkbox" />
+        </label>
+        <label class="toolbar-toggle-item">
+          <span>Admeta</span>
+          <input id="showAdmetaBtn" type="checkbox" />
+        </label>
+        <label class="toolbar-toggle-item">
+          <span>เลือกเคส</span>
+          <input id="showCaseBtn" type="checkbox" />
+        </label>
+        <label class="toolbar-toggle-item">
+          <span>ดูเต็ม (เฉพาะหน้าแชท Shopee)</span>
+          <input id="showViewFullBtn" type="checkbox" />
+        </label>
+      </div>
+    </div>
 
-    <label class="checkbox-row">
-      <input id="stripBrandPrefix" type="checkbox" />
-      <span>ตัดคำหน้า iHAVECPU ออกตอนคัดลอกชื่อเต็ม</span>
-    </label>
+    <div class="group-title">การค้นหาและแสดงผล</div>
+    <div class="card">
+      <div class="card-row">
+        <label class="field-label" for="searchUrl">ลิงก์ค้นหาสินค้า (ใส่ {query} ตรงคำค้นหา)</label>
+        <input id="searchUrl" type="url" spellcheck="false" placeholder="https://ihavecpu.com/product/search/{query}" />
+        <div class="hint">ตัวอย่าง: <code>https://ihavecpu.com/product/search/{query}</code></div>
+      </div>
 
-    <label class="checkbox-row">
-      <input id="hoverOnlyBar" type="checkbox" />
-      <span>ซ่อนแถบปุ่มไว้ แสดงเฉพาะตอนเลื่อนเมาส์ชี้ที่การ์ดสินค้า</span>
-    </label>
+      <label class="checkbox-row">
+        <input id="stripBrandPrefix" type="checkbox" />
+        <span>ตัดคำหน้า iHAVECPU ออกตอนคัดลอกชื่อเต็ม</span>
+      </label>
 
-    <label class="checkbox-row">
-      <input id="showZaapiCaseDock" type="checkbox" />
-      <span>แสดงปุ่มลอย "เลือกเคส" บนหน้า Zaapi</span>
-    </label>
+      <label class="checkbox-row">
+        <input id="hoverOnlyBar" type="checkbox" />
+        <span>ซ่อนแถบปุ่มไว้ แสดงเฉพาะตอนเลื่อนเมาส์ชี้ที่การ์ดสินค้า</span>
+      </label>
 
-    <label class="checkbox-row">
-      <input id="showAdmetaCopySpecBtn" type="checkbox" />
-      <span>แสดงปุ่ม "คัดลอกสเปค" บนหน้า Admeta</span>
-    </label>
+      <label class="checkbox-row">
+        <input id="showZaapiCaseDock" type="checkbox" />
+        <span>แสดงปุ่มลอย "เลือกเคส" บนหน้า Zaapi</span>
+      </label>
+
+      <label class="checkbox-row">
+        <input id="showAdmetaCopySpecBtn" type="checkbox" />
+        <span>แสดงปุ่ม "คัดลอกสเปค" บนหน้า Admeta</span>
+      </label>
+    </div>
 
     <button id="saveBtn" type="submit" class="btn" disabled>บันทึกการตั้งค่า</button>
     <div id="status" class="status" role="status" aria-live="polite"></div>

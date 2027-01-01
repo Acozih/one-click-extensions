@@ -1,6 +1,10 @@
 (() => {
   'use strict';
 
+  if (/^\/case-picker\/(s|set)\//i.test(window.location.pathname || '')) {
+    return;
+  }
+
   const MAX_PENDING_AGE_MS = 30000;
 
   function normalizeText(str) {

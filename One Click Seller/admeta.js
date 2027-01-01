@@ -191,6 +191,518 @@
     }
   }
 
+  const CASE_PICKER_SHORT_URL_REGEX = /https:\/\/admeta\.me\/case-picker\/s\/[A-Za-z0-9_-]+/i;
+  const CASE_BRANCH_FALLBACK_LABELS = {
+    '1': '1 - นครนายก',
+    '21': '21 - คลังกรุงเทพ',
+    '2': '2 - รังสิต',
+    '3': '3 - รามอินทรา',
+    '4': '4 - บางนา',
+    '5': '5 - พระราม 2'
+  };
+
+  function isAdmetaLoginPage() {
+    if (/\/login(?:[/?#]|$)/i.test(window.location.pathname || '')) return true;
+    const pwdInputs = document.querySelectorAll('input[type="password"]');
+    for (const inp of pwdInputs) {
+      if (isElementVisible(inp)) return true;
+    }
+    return false;
+  }
+
+  function sendCaseLinkResult(reqId, payload) {
+    try {
+      chrome.runtime.sendMessage({
+        type: 'ADMETA_CASE_LINK_RESULT',
+        reqId,
+        ...payload
+      });
+    } catch (_) {}
+  }
+
+  async function selectBranchIfNeeded(branchId) {
+    const targetId = String(branchId || '1').trim();
+    const idPrefixRegex = new RegExp(`^\\s*(?:สาขา\\s*)?${escapeRegex(targetId)}(?:\\s*[-–:|]|\\s|$)`, 'i');
+
+    // 1. Native <select> branch dropdown
+    const selects = document.querySelectorAll('select');
+    for (const sel of selects) {
+      if (!isElementVisible(sel)) continue;
+      const options = Array.from(sel.options || []);
+      const looksLikeBranch = options.some((opt) =>
+        /นครนายก|คลังกรุงเทพ|รังสิต|รามอินทรา|บางนา|พระราม\s*2|สาขา/i.test(opt.textContent || '')
+      );
+      if (!looksLikeBranch) continue;
+
+      const matchOpt = options.find(
+        (opt) =>
+          String(opt.value).trim() === targetId ||
+          idPrefixRegex.test((opt.textContent || '').replace(/\s+/g, ' ').trim())
+      );
+      if (matchOpt) {
+        const label = (matchOpt.textContent || '').replace(/\s+/g, ' ').trim();
+        if (sel.value !== matchOpt.value) {
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')?.set;
+          if (setter) setter.call(sel, matchOpt.value);
+          else sel.value = matchOpt.value;
+          sel.dispatchEvent(new Event('input', { bubbles: true }));
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+          await new Promise((r) => setTimeout(r, 400));
+        }
+        return { matched: true, label };
+      }
+    }
+
+    // 2. Custom combobox / button dropdown (e.g. Radix / Headless UI)
+    const triggers = document.querySelectorAll('button[role="combobox"], button[aria-haspopup="listbox"], button');
+    for (const btn of triggers) {
+      if (btn.disabled || !isElementVisible(btn)) continue;
+      const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!txt || txt.length > 80) continue;
+      const isBranchTrigger = /นครนายก|คลังกรุงเทพ|รังสิต|รามอินทรา|บางนา|พระราม\s*2|เลือกสาขา/i.test(txt);
+      if (!isBranchTrigger) continue;
+
+      if (idPrefixRegex.test(txt)) {
+        return { matched: true, label: txt };
+      }
+
+      btn.click();
+      await new Promise((r) => setTimeout(r, 260));
+      const optionNodes = document.querySelectorAll('[role="option"], [role="menuitem"], li, button');
+      for (const opt of optionNodes) {
+        if (opt === btn || !isElementVisible(opt)) continue;
+        const optText = (opt.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!optText || optText.length > 100) continue;
+        if (idPrefixRegex.test(optText)) {
+          opt.click();
+          await new Promise((r) => setTimeout(r, 400));
+          return { matched: true, label: optText };
+        }
+      }
+      // Close dropdown if not matched
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      break;
+    }
+
+    return { matched: false, label: CASE_BRANCH_FALLBACK_LABELS[targetId] || targetId };
+  }
+
+  function findCaseLinkButton() {
+    const candidates = document.querySelectorAll('button, a, [role="button"]');
+    let partialMatch = null;
+    for (const el of candidates) {
+      if (el.disabled || !isElementVisible(el)) continue;
+      const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!txt || txt.length > 48) continue;
+      if (txt === 'ลิงก์เลือกเคส') return el;
+      if (txt.includes('ลิงก์เลือกเคส') && !partialMatch) {
+        partialMatch = el;
+      }
+    }
+    return partialMatch;
+  }
+
+  function extractCaseNameFromSpecDetail() {
+    try {
+      const specRoot = findSectionContainerByHeading('ปรับแต่งและอัปเกรดชิ้นส่วน', 120);
+      if (!specRoot) return '';
+      const rows = extractComponentRows(specRoot);
+      for (const row of rows) {
+        const line = parseComponentRow(row);
+        if (line && /^-\s*CASE\s*:/i.test(line)) {
+          return line.replace(/^-\s*CASE\s*:\s*/i, '').trim();
+        }
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function findSelectNewSpecButton() {
+    const candidates = document.querySelectorAll('button, a, [role="button"]');
+    let partialMatch = null;
+    for (const el of candidates) {
+      if (el.disabled || !isElementVisible(el)) continue;
+      const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!txt || txt.length > 48) continue;
+      if (txt === 'เลือกสเปกใหม่') return el;
+      if (txt.includes('เลือกสเปกใหม่') && !partialMatch) {
+        partialMatch = el;
+      }
+    }
+    return partialMatch;
+  }
+
+  function findCaseLinkModalRoot() {
+    const textareas = document.querySelectorAll('textarea');
+    for (const ta of textareas) {
+      if (!isElementVisible(ta)) continue;
+      const val = (ta.value || '').trim();
+      if (!CASE_PICKER_SHORT_URL_REGEX.test(val)) continue;
+      const dialog = ta.closest('[role="dialog"], [aria-modal="true"]');
+      if (dialog && isElementVisible(dialog)) return dialog;
+      let cur = ta.parentElement;
+      for (let d = 0; d < 8 && cur && cur !== document.body; d++) {
+        if ((cur.textContent || '').includes('ส่งให้ลูกค้าเลือกเคส')) {
+          return cur;
+        }
+        cur = cur.parentElement;
+      }
+      return ta.parentElement;
+    }
+
+    const dialogs = document.querySelectorAll('[role="dialog"], [aria-modal="true"]');
+    for (const dlg of dialogs) {
+      if (isElementVisible(dlg) && (dlg.textContent || '').includes('ส่งให้ลูกค้าเลือกเคส')) {
+        return dlg;
+      }
+    }
+    return null;
+  }
+
+  async function closeCaseLinkModalIfOpen() {
+    const modalRoot = findCaseLinkModalRoot();
+    if (!modalRoot) return;
+
+    // Try clicking the modal's close button (× / ✕ / ปิด / aria-label="Close")
+    const buttons = modalRoot.querySelectorAll('button, [role="button"]');
+    let closeBtn = null;
+    for (const btn of buttons) {
+      if (btn.disabled || !isElementVisible(btn)) continue;
+      const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+      const aria = (btn.getAttribute('aria-label') || btn.getAttribute('title') || '').trim();
+      if (
+        /^[×✕✖xX]$/.test(txt) ||
+        txt === 'ปิด' ||
+        /close|ปิด/i.test(aria)
+      ) {
+        closeBtn = btn;
+        break;
+      }
+    }
+
+    if (closeBtn) {
+      closeBtn.click();
+    } else {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          keyCode: 27,
+          bubbles: true,
+          cancelable: true
+        })
+      );
+    }
+
+    // Wait briefly for modal to disappear
+    for (let i = 0; i < 16; i++) {
+      await new Promise((r) => setTimeout(r, 80));
+      if (!findCaseLinkModalRoot()) return;
+      if (i === 5) {
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Escape',
+            code: 'Escape',
+            keyCode: 27,
+            bubbles: true,
+            cancelable: true
+          })
+        );
+      }
+    }
+  }
+
+  function findCaseLinkModalResult(fallbackBranchLabel, expectedSetCode = '', prevUrl = '', elapsedMs = 0) {
+    const expectedUpper = String(expectedSetCode || '').trim().toUpperCase();
+    const prevUrlLower = String(prevUrl || '').trim().toLowerCase();
+    const textareas = document.querySelectorAll('textarea');
+    let bestTextarea = null;
+    let bestModalRoot = null;
+    let bestUrlMatch = null;
+
+    for (const ta of textareas) {
+      if (!isElementVisible(ta)) continue;
+      const val = (ta.value || '').trim();
+      const urlMatch = val.match(CASE_PICKER_SHORT_URL_REGEX);
+      if (!urlMatch) continue;
+
+      let modalRoot = ta.closest('[role="dialog"], [aria-modal="true"]');
+      if (!modalRoot) {
+        let cur = ta.parentElement;
+        for (let d = 0; d < 8 && cur && cur !== document.body; d++) {
+          if ((cur.textContent || '').includes('ส่งให้ลูกค้าเลือกเคส')) {
+            modalRoot = cur;
+            break;
+          }
+          cur = cur.parentElement;
+        }
+      }
+
+      if (modalRoot && (modalRoot.textContent || '').includes('ส่งให้ลูกค้าเลือกเคส')) {
+        bestTextarea = ta;
+        bestModalRoot = modalRoot;
+        bestUrlMatch = urlMatch;
+        break;
+      }
+
+      if (!bestTextarea) {
+        bestTextarea = ta;
+        bestModalRoot = modalRoot || ta.parentElement;
+        bestUrlMatch = urlMatch;
+      }
+    }
+
+    if (!bestTextarea || !bestUrlMatch) return null;
+
+    const message = (bestTextarea.value || '').trim();
+    const url = bestUrlMatch[0];
+    const hasExpectedSetCode = !expectedUpper || message.toUpperCase().includes(expectedUpper);
+    const isFreshUrl = !prevUrlLower || url.toLowerCase() !== prevUrlLower;
+
+    // Guard against stale modal text from a previously generated set on a warm tab
+    if (prevUrlLower && !isFreshUrl) {
+      if (!hasExpectedSetCode || elapsedMs < 2500) {
+        return null;
+      }
+    }
+    if (!hasExpectedSetCode && !prevUrlLower && elapsedMs < 2500) {
+      return null;
+    }
+
+    const modalText = (bestModalRoot?.textContent || '').replace(/\s+/g, ' ').trim();
+
+    let caseName = '';
+    const caseMatch =
+      modalText.match(/(?:เคสในเซ็ต|เคสเดิม|เคสปัจจุบัน|เคสเริ่มต้น)\s*[:：]?\s*([^·•|\n]{4,100})/) ||
+      message.match(/(?:เคสในเซ็ต|เคสเดิม|เคสปัจจุบัน|CASE)\s*[:：]\s*([^\n]{4,100})/i);
+    if (caseMatch) {
+      caseName = caseMatch[1].replace(/\s*(?:สาขา|สต็อก|คัดลอก|ส่งให้ลูกค้า).*$/, '').trim();
+    }
+    if (!caseName) {
+      caseName = extractCaseNameFromSpecDetail();
+    }
+
+    let stockCount = null;
+    const stockMatch = modalText.match(/(?:มีสต็อก|สต็อก|พบ|เลือกได้|ทั้งหมด)\s*(\d+)\s*(?:รุ่น|รายการ|แบบ|เคส|ชิ้น)?/i) ||
+      modalText.match(/(\d+)\s*(?:รุ่น|รายการ|แบบ|เคส)/i);
+    if (stockMatch) {
+      const parsed = parseInt(stockMatch[1], 10);
+      if (Number.isFinite(parsed)) stockCount = parsed;
+    }
+
+    let branchLabel = fallbackBranchLabel || '';
+    const branchMatch = modalText.match(/สาขา\s*[:：]?\s*([0-9]+\s*-\s*[^\s·•|]+(?:\s*\([^)]+\))?|[^\n·•|]{2,32})/);
+    if (branchMatch) {
+      branchLabel = branchMatch[1].trim();
+    }
+
+    return {
+      url,
+      message,
+      caseName,
+      stockCount,
+      branchLabel
+    };
+  }
+
+  let isAutoCaseLinkRunning = false;
+
+  async function executeAutoCaseLink({ setCode, branchId = '1', reqId, prevUrl = '', isWarmReuse = false }) {
+    if (!setCode || !reqId) return;
+
+    // Wait briefly if a previous run is just finishing its cleanup
+    for (let i = 0; i < 20 && isAutoCaseLinkRunning; i++) {
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    if (isAutoCaseLinkRunning) {
+      sendCaseLinkResult(reqId, { ok: false, error: 'BUSY' });
+      return;
+    }
+
+    isAutoCaseLinkRunning = true;
+
+    try {
+      if (isAdmetaLoginPage()) {
+        sendCaseLinkResult(reqId, { ok: false, error: 'NOT_LOGGED_IN' });
+        return;
+      }
+
+      if (!isSpecBuilderPage()) {
+        sendCaseLinkResult(reqId, { ok: false, error: 'NOT_SPEC_BUILDER' });
+        return;
+      }
+
+      // 0. On warm tab reuse: close any open case-link modal and return to set search view
+      if (isWarmReuse) {
+        await closeCaseLinkModalIfOpen();
+
+        const resetBtn = findSelectNewSpecButton();
+        if (resetBtn) {
+          resetBtn.click();
+          for (let i = 0; i < 25; i++) {
+            await new Promise((r) => setTimeout(r, 120));
+            if (!isAlreadyOnSpecDetail() && findSearchInput()) break;
+          }
+        }
+      }
+
+      // 1. Wait for Spec Builder UI (search input or detail page)
+      let searchInput = null;
+      const waitPollMs = isWarmReuse ? 120 : 220;
+      const waitMaxLoops = isWarmReuse ? 45 : 55;
+      for (let i = 0; i < waitMaxLoops; i++) {
+        if (isAdmetaLoginPage()) {
+          sendCaseLinkResult(reqId, { ok: false, error: 'NOT_LOGGED_IN' });
+          return;
+        }
+        if (!isWarmReuse && isAlreadyOnSpecDetail()) break;
+        searchInput = findSearchInput();
+        if (searchInput) break;
+        if (isWarmReuse && isAlreadyOnSpecDetail()) {
+          const resetBtn = findSelectNewSpecButton();
+          if (resetBtn) resetBtn.click();
+        }
+        await new Promise((r) => setTimeout(r, waitPollMs));
+      }
+
+      if (!isAlreadyOnSpecDetail() && !searchInput) {
+        sendCaseLinkResult(reqId, { ok: false, error: 'PAGE_NOT_READY' });
+        return;
+      }
+
+      // 2. Select requested branch if selector is available
+      let branchInfo = await selectBranchIfNeeded(branchId);
+
+      // 3. Search and select the target set if not already on detail page
+      if (!isAlreadyOnSpecDetail() && searchInput) {
+        if (searchInput.value === setCode) {
+          setNativeInputValue(searchInput, '');
+          await new Promise((r) => setTimeout(r, 80));
+        }
+        setNativeInputValue(searchInput, setCode);
+        await new Promise((r) => setTimeout(r, isWarmReuse ? 220 : 450));
+
+        let clickedOnce = false;
+        const searchPollMs = isWarmReuse ? 140 : 220;
+        const searchMaxLoops = isWarmReuse ? 50 : 40;
+        for (let i = 0; i < searchMaxLoops; i++) {
+          if (isAdmetaLoginPage()) {
+            sendCaseLinkResult(reqId, { ok: false, error: 'NOT_LOGGED_IN' });
+            return;
+          }
+          if (isAlreadyOnSpecDetail()) break;
+          if (!clickedOnce || i % 3 === 0) {
+            if (findAndClickComsetCard(setCode)) {
+              clickedOnce = true;
+            }
+          }
+          await new Promise((r) => setTimeout(r, searchPollMs));
+        }
+
+        if (!isAlreadyOnSpecDetail()) {
+          sendCaseLinkResult(reqId, { ok: false, error: 'SET_NOT_FOUND' });
+          return;
+        }
+      }
+
+      // 4. Re-check branch on spec detail view (in case branch selector renders here)
+      await new Promise((r) => setTimeout(r, isWarmReuse ? 120 : 250));
+      const detailBranchInfo = await selectBranchIfNeeded(branchId);
+      if (detailBranchInfo.matched) {
+        branchInfo = detailBranchInfo;
+      }
+
+      // 5. Find and click "ลิงก์เลือกเคส" button
+      let caseLinkBtn = null;
+      const btnPollMs = isWarmReuse ? 120 : 200;
+      for (let i = 0; i < 30; i++) {
+        caseLinkBtn = findCaseLinkButton();
+        if (caseLinkBtn) break;
+        await new Promise((r) => setTimeout(r, btnPollMs));
+      }
+      if (!caseLinkBtn) {
+        sendCaseLinkResult(reqId, { ok: false, error: 'CASE_LINK_BTN_NOT_FOUND' });
+        return;
+      }
+      caseLinkBtn.click();
+
+      // 6. Wait for "ส่งให้ลูกค้าเลือกเคส" modal textarea with /case-picker/s/... URL
+      let modalResult = null;
+      const modalStart = Date.now();
+      const modalPollMs = isWarmReuse ? 120 : 200;
+      const modalMaxLoops = isWarmReuse ? 75 : 50;
+      for (let i = 0; i < modalMaxLoops; i++) {
+        const elapsedMs = Date.now() - modalStart;
+        modalResult = findCaseLinkModalResult(branchInfo.label, setCode, prevUrl, elapsedMs);
+        if (modalResult) break;
+        await new Promise((r) => setTimeout(r, modalPollMs));
+      }
+
+      if (!modalResult) {
+        sendCaseLinkResult(reqId, { ok: false, error: 'MODAL_TIMEOUT' });
+        return;
+      }
+
+      sendCaseLinkResult(reqId, {
+        ok: true,
+        data: {
+          setCode: setCode.toUpperCase(),
+          branchId,
+          url: modalResult.url,
+          message: modalResult.message,
+          caseName: modalResult.caseName,
+          stockCount: modalResult.stockCount,
+          branchLabel: modalResult.branchLabel || branchInfo.label
+        }
+      });
+      if (!isWarmReuse) {
+        clearHashIfMatches('tts_case_link');
+      }
+    } catch (err) {
+      sendCaseLinkResult(reqId, {
+        ok: false,
+        error: 'SCRIPT_ERROR',
+        detail: String(err?.message || err)
+      });
+    } finally {
+      isAutoCaseLinkRunning = false;
+    }
+  }
+
+  async function runAutoCaseLink() {
+    const setCode = getHashParam('tts_case_link');
+    const reqId = getHashParam('tts_req');
+    if (!setCode || !reqId) return;
+    const branchId = getHashParam('tts_branch') || '1';
+    await executeAutoCaseLink({ setCode, branchId, reqId, prevUrl: '', isWarmReuse: false });
+  }
+
+  if (chrome?.runtime?.onMessage) {
+    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (!msg || typeof msg !== 'object') return false;
+      if (msg.type === 'ADMETA_CASE_LINK_RUN') {
+        const setCode = String(msg.setCode || '').trim();
+        const branchId = String(msg.branchId || '1').trim();
+        const reqId = String(msg.reqId || '').trim();
+        const prevUrl = String(msg.prevUrl || '').trim();
+        if (!setCode || !reqId) {
+          sendResponse({ ok: false, error: 'INVALID_ARGS' });
+          return false;
+        }
+        sendResponse({ ok: true, accepted: true });
+        executeAutoCaseLink({
+          setCode,
+          branchId,
+          reqId,
+          prevUrl,
+          isWarmReuse: true
+        }).catch(() => {});
+        return false;
+      }
+      return false;
+    });
+  }
+
   let copyFeedbackTimer = null;
 
   function showCopyFeedback(btn, label, bgColor) {
@@ -1032,11 +1544,13 @@
   function start() {
     loadCopySpecBtnSetting();
     initSpecObserver();
+    runAutoCaseLink().catch(() => {});
     runAutoSelect().catch(() => {});
     runInventoryAutoSearch().catch(() => {});
   }
 
   window.addEventListener('hashchange', () => {
+    runAutoCaseLink().catch(() => {});
     runAutoSelect().catch(() => {});
     runInventoryAutoSearch().catch(() => {});
   });

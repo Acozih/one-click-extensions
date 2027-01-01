@@ -9,6 +9,13 @@
 
   const DEFAULT_SEARCH_URL = 'https://ihavecpu.com/product/search/{query}';
   const OLD_PLACEHOLDER_URL = 'https://ihavecpu.com/search?q={query}';
+  const DEFAULT_ADMETA_CASE_BRANCH = '1';
+  const CACHE_STORAGE_KEY = 'admetaCaseLinkCache';
+  const CACHE_TTL_STORAGE_KEY = 'admetaCaseCacheTtlDays';
+  const CASE_MSG_TEMPLATE_STORAGE_KEY = 'admetaCaseMessageTemplate';
+  const DEFAULT_CACHE_TTL_DAYS = 1;
+  const ALLOWED_CACHE_TTL_DAYS = [1, 3, 7];
+  const DAY_MS = 24 * 60 * 60 * 1000;
   const CASE_PICKER_URL = 'https://admeta.me/case-picker';
   const CASE_ZONES = ['ZONE D', 'ZONE C', 'ZONE A', 'ZONE B'];
   let lastSelectedCaseZone = 'ZONE B';
@@ -32,12 +39,85 @@
 
   const DEFAULT_SETTINGS = {
     searchUrl: DEFAULT_SEARCH_URL,
+    showCodeBtn: true,
+    showFullBtn: true,
     showSearchBtn: true,
+    showAdmetaBtn: true,
+    showCaseBtn: true,
+    showViewFullBtn: true,
     stripBrandPrefix: true,
-    hoverOnlyBar: true
+    hoverOnlyBar: true,
+    admetaCaseBranch: DEFAULT_ADMETA_CASE_BRANCH,
+    admetaCaseCacheTtlDays: DEFAULT_CACHE_TTL_DAYS,
+    admetaCaseMessageTemplate: ''
   };
 
+  let lastRawCaseCache = null;
+  const cachedCaseLinkMap = new Map();
+
+  function normalizeCacheTtlDays(raw) {
+    const n = Number(raw);
+    return ALLOWED_CACHE_TTL_DAYS.includes(n) ? n : DEFAULT_CACHE_TTL_DAYS;
+  }
+
   const settings = { ...DEFAULT_SETTINGS };
+
+  function rebuildCachedCaseLinkMap(rawCache) {
+    cachedCaseLinkMap.clear();
+    if (!rawCache || typeof rawCache !== 'object') return;
+    const branchId = String(settings.admetaCaseBranch || DEFAULT_ADMETA_CASE_BRANCH);
+    const ttlMs = normalizeCacheTtlDays(settings[CACHE_TTL_STORAGE_KEY]) * DAY_MS;
+    const now = Date.now();
+
+    for (const [key, entry] of Object.entries(rawCache)) {
+      if (!entry || typeof entry !== 'object' || !entry.url || !entry.message) continue;
+      const parts = String(key).split('::');
+      const keyCode = parts[0] ? parts[0].trim().toUpperCase() : '';
+      const keyBranch = parts.length > 1 ? String(parts[1]) : String(entry.branchId || '');
+      if (!keyCode || keyBranch !== branchId) continue;
+
+      const expiresAt =
+        typeof entry.createdAt === 'number'
+          ? entry.createdAt + ttlMs
+          : (typeof entry.expiresAt === 'number' ? entry.expiresAt : 0);
+      if (expiresAt <= now) continue;
+
+      const daysLeft = Math.max(1, Math.ceil((expiresAt - now) / DAY_MS));
+      cachedCaseLinkMap.set(keyCode, { daysLeft, expiresAt });
+    }
+  }
+
+  function applyCaseCacheDotToButton(caseBtn) {
+    if (!caseBtn) return;
+    const code = (caseBtn.dataset.setCode || '').trim().toUpperCase();
+    const info = code ? cachedCaseLinkMap.get(code) : null;
+    if (info && info.expiresAt > Date.now()) {
+      caseBtn.classList.add('tts-cached');
+      caseBtn.title = `พร้อมคัดลอกทันที (แคชแล้ว · เหลือ ${info.daysLeft} วัน) | คลิกขวา = เมนูเสริม`;
+    } else {
+      caseBtn.classList.remove('tts-cached');
+      caseBtn.title = 'คลิกซ้าย = สร้าง/คัดลอกลิงก์เลือกเคส Admeta | คลิกขวา = เปิดลิงก์ / รีเฟรช / ZONE สำรอง';
+    }
+  }
+
+  function refreshCaseCacheDots() {
+    const buttons = document.querySelectorAll('.tts-case-btn[data-set-code]');
+    for (const btn of buttons) {
+      applyCaseCacheDotToButton(btn);
+    }
+  }
+
+  function loadCaseCacheFromStorage() {
+    if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+    chrome.storage.local.get([CACHE_STORAGE_KEY], (items) => {
+      if (chrome.runtime?.lastError) return;
+      lastRawCaseCache = items?.[CACHE_STORAGE_KEY] && typeof items[CACHE_STORAGE_KEY] === 'object'
+        ? items[CACHE_STORAGE_KEY]
+        : {};
+      rebuildCachedCaseLinkMap(lastRawCaseCache);
+      refreshCaseCacheDots();
+    });
+  }
 
   function syncHoverRevealMode() {
     if (document.documentElement) {
@@ -51,26 +131,137 @@
   const cardsWithClickGuard = new WeakSet();
 
   if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
-    chrome.storage.sync.get(DEFAULT_SETTINGS, (items) => {
-      if (chrome.runtime?.lastError || !items) return;
-      if (items.searchUrl === OLD_PLACEHOLDER_URL) {
-        items.searchUrl = DEFAULT_SEARCH_URL;
-        chrome.storage.sync.set({ searchUrl: DEFAULT_SEARCH_URL });
-      }
-      Object.assign(settings, items);
-      syncHoverRevealMode();
-      refreshEnhancedRecords();
-    });
-    chrome.storage.onChanged?.addListener((changes, area) => {
-      if (area !== 'sync') return;
-      for (const [key, change] of Object.entries(changes)) {
-        if (key in DEFAULT_SETTINGS) {
-          settings[key] = change.newValue !== undefined ? change.newValue : DEFAULT_SETTINGS[key];
+    chrome.storage.sync.get(Object.keys(DEFAULT_SETTINGS), (items) => {
+      const syncOk = !chrome.runtime?.lastError && items;
+      if (syncOk) {
+        if (items.searchUrl === OLD_PLACEHOLDER_URL) {
+          items.searchUrl = DEFAULT_SEARCH_URL;
+          chrome.storage.sync.set({ searchUrl: DEFAULT_SEARCH_URL });
+        }
+        for (const key of Object.keys(DEFAULT_SETTINGS)) {
+          if (items[key] !== undefined) {
+            settings[key] = items[key];
+          }
         }
       }
-      syncHoverRevealMode();
-      refreshEnhancedRecords();
+
+      const needLocalFallback =
+        !syncOk ||
+        items.admetaCaseBranch === undefined ||
+        items[CACHE_TTL_STORAGE_KEY] === undefined ||
+        items[CASE_MSG_TEMPLATE_STORAGE_KEY] === undefined;
+
+      const finishSyncLoad = () => {
+        settings[CACHE_TTL_STORAGE_KEY] = normalizeCacheTtlDays(settings[CACHE_TTL_STORAGE_KEY]);
+        syncHoverRevealMode();
+        if (lastRawCaseCache !== null) {
+          rebuildCachedCaseLinkMap(lastRawCaseCache);
+        } else {
+          loadCaseCacheFromStorage();
+        }
+        refreshEnhancedRecords();
+        refreshCaseCacheDots();
+      };
+
+      if (needLocalFallback && chrome.storage?.local) {
+        chrome.storage.local.get(
+          ['admetaCaseBranch', CACHE_TTL_STORAGE_KEY, CASE_MSG_TEMPLATE_STORAGE_KEY, CACHE_STORAGE_KEY],
+          (localItems) => {
+            if (!chrome.runtime?.lastError && localItems) {
+              if ((!syncOk || items.admetaCaseBranch === undefined) && localItems.admetaCaseBranch) {
+                settings.admetaCaseBranch = String(localItems.admetaCaseBranch);
+              }
+              if ((!syncOk || items[CACHE_TTL_STORAGE_KEY] === undefined) && localItems[CACHE_TTL_STORAGE_KEY] !== undefined) {
+                settings[CACHE_TTL_STORAGE_KEY] = normalizeCacheTtlDays(localItems[CACHE_TTL_STORAGE_KEY]);
+              }
+              if ((!syncOk || items[CASE_MSG_TEMPLATE_STORAGE_KEY] === undefined) && typeof localItems[CASE_MSG_TEMPLATE_STORAGE_KEY] === 'string') {
+                settings[CASE_MSG_TEMPLATE_STORAGE_KEY] = localItems[CASE_MSG_TEMPLATE_STORAGE_KEY];
+              }
+              if (localItems[CACHE_STORAGE_KEY] && typeof localItems[CACHE_STORAGE_KEY] === 'object') {
+                lastRawCaseCache = localItems[CACHE_STORAGE_KEY];
+              }
+            }
+            finishSyncLoad();
+          }
+        );
+      } else {
+        finishSyncLoad();
+      }
     });
+
+    chrome.storage.onChanged?.addListener((changes, area) => {
+      if (area === 'sync') {
+        let caseCacheDepsChanged = false;
+        for (const [key, change] of Object.entries(changes)) {
+          if (key in DEFAULT_SETTINGS) {
+            settings[key] = change.newValue !== undefined ? change.newValue : DEFAULT_SETTINGS[key];
+            if (key === 'admetaCaseBranch' || key === CACHE_TTL_STORAGE_KEY) {
+              caseCacheDepsChanged = true;
+            }
+          }
+        }
+        settings[CACHE_TTL_STORAGE_KEY] = normalizeCacheTtlDays(settings[CACHE_TTL_STORAGE_KEY]);
+        syncHoverRevealMode();
+        if (caseCacheDepsChanged) {
+          if (lastRawCaseCache !== null) {
+            rebuildCachedCaseLinkMap(lastRawCaseCache);
+            refreshCaseCacheDots();
+          } else {
+            loadCaseCacheFromStorage();
+          }
+        }
+        refreshEnhancedRecords();
+      } else if (area === 'local') {
+        let caseCacheChanged = false;
+        if (changes.admetaCaseBranch) {
+          settings.admetaCaseBranch = String(changes.admetaCaseBranch.newValue || DEFAULT_ADMETA_CASE_BRANCH);
+          caseCacheChanged = true;
+        }
+        if (changes[CACHE_TTL_STORAGE_KEY]) {
+          settings[CACHE_TTL_STORAGE_KEY] = normalizeCacheTtlDays(changes[CACHE_TTL_STORAGE_KEY].newValue);
+          caseCacheChanged = true;
+        }
+        if (changes[CASE_MSG_TEMPLATE_STORAGE_KEY]) {
+          settings[CASE_MSG_TEMPLATE_STORAGE_KEY] =
+            typeof changes[CASE_MSG_TEMPLATE_STORAGE_KEY].newValue === 'string'
+              ? changes[CASE_MSG_TEMPLATE_STORAGE_KEY].newValue
+              : '';
+        }
+        if (changes[CACHE_STORAGE_KEY]) {
+          const nextCache = changes[CACHE_STORAGE_KEY].newValue;
+          lastRawCaseCache = nextCache && typeof nextCache === 'object' ? nextCache : {};
+          caseCacheChanged = true;
+        }
+        if (caseCacheChanged) {
+          if (lastRawCaseCache !== null) {
+            rebuildCachedCaseLinkMap(lastRawCaseCache);
+            refreshCaseCacheDots();
+          } else {
+            loadCaseCacheFromStorage();
+          }
+        }
+      }
+    });
+  } else if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    chrome.storage.local.get(
+      ['admetaCaseBranch', CACHE_TTL_STORAGE_KEY, CASE_MSG_TEMPLATE_STORAGE_KEY, CACHE_STORAGE_KEY],
+      (localItems) => {
+        if (!chrome.runtime?.lastError && localItems) {
+          if (localItems.admetaCaseBranch) settings.admetaCaseBranch = String(localItems.admetaCaseBranch);
+          if (localItems[CACHE_TTL_STORAGE_KEY] !== undefined) {
+            settings[CACHE_TTL_STORAGE_KEY] = normalizeCacheTtlDays(localItems[CACHE_TTL_STORAGE_KEY]);
+          }
+          if (typeof localItems[CASE_MSG_TEMPLATE_STORAGE_KEY] === 'string') {
+            settings[CASE_MSG_TEMPLATE_STORAGE_KEY] = localItems[CASE_MSG_TEMPLATE_STORAGE_KEY];
+          }
+          if (localItems[CACHE_STORAGE_KEY] && typeof localItems[CACHE_STORAGE_KEY] === 'object') {
+            lastRawCaseCache = localItems[CACHE_STORAGE_KEY];
+            rebuildCachedCaseLinkMap(lastRawCaseCache);
+            refreshCaseCacheDots();
+          }
+        }
+      }
+    );
   }
 
   // ตัดส่วนหน้าจนถึงคำว่า iHAVECPU ออก (ถ้าเปิดตั้งค่าไว้) เพื่อคัดลอกเฉพาะชื่อสินค้าด้านหลัง
@@ -202,34 +393,35 @@
     return null;
   }
 
-  async function copyText(text, btn) {
-    let copied = false;
+  async function copyToClipboard(text) {
     try {
       await navigator.clipboard.writeText(text);
-      copied = true;
+      return true;
     } catch {
-      if (document.body) {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.setAttribute('data-tts-temp', '1');
-        ta.style.position = 'fixed';
-        ta.style.top = '0';
-        ta.style.left = '0';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        try {
-          ta.select();
-          copied = Boolean(document.execCommand('copy'));
-        } catch {
-          copied = false;
-        } finally {
-          ta.remove();
-        }
+      if (!document.body) return false;
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.setAttribute('data-tts-temp', '1');
+      ta.style.position = 'fixed';
+      ta.style.top = '0';
+      ta.style.left = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      try {
+        ta.select();
+        return Boolean(document.execCommand('copy'));
+      } catch {
+        return false;
+      } finally {
+        ta.remove();
       }
     }
+  }
 
-    if (!copied) return;
+  async function copyText(text, btn) {
+    const copied = await copyToClipboard(text);
+    if (!copied || !btn) return;
 
     if (!btn.dataset.ttsOrigLabel) {
       btn.dataset.ttsOrigLabel = btn.textContent;
@@ -252,8 +444,179 @@
     copyResetTimers.set(btn, tid);
   }
 
+  const BRANCH_LABEL_MAP = {
+    '1': '1 - นครนายก',
+    '21': '21 - คลังกรุงเทพ',
+    '2': '2 - รังสิต',
+    '3': '3 - รามอินทรา',
+    '4': '4 - บางนา',
+    '5': '5 - พระราม 2'
+  };
+
+  function formatBranchLabel(branchId) {
+    const id = String(branchId || DEFAULT_ADMETA_CASE_BRANCH);
+    return BRANCH_LABEL_MAP[id] || id;
+  }
+
+  function formatBranchWithPrefix(branchId) {
+    return `สาขา ${formatBranchLabel(branchId)}`;
+  }
+
+  function buildAdmetaCaseCopyText(data) {
+    if (!data || typeof data !== 'object') return '';
+    const rawTemplate = typeof settings[CASE_MSG_TEMPLATE_STORAGE_KEY] === 'string'
+      ? settings[CASE_MSG_TEMPLATE_STORAGE_KEY]
+      : '';
+    if (!rawTemplate.trim()) {
+      return String(data.message || '');
+    }
+    const urlVal = String(data.url || '').trim();
+    const codeVal = String(data.setCode || '').trim();
+    const caseVal = String(data.caseName || '').trim() || '-';
+    const stockVal =
+      typeof data.stockCount === 'number' && Number.isFinite(data.stockCount)
+        ? String(data.stockCount)
+        : (data.stockCount ? String(data.stockCount) : '');
+    const branchVal =
+      String(data.branchLabel || '').trim() ||
+      (data.branchId ? formatBranchLabel(data.branchId) : '');
+    return rawTemplate
+      .replace(/\{url\}/gi, urlVal)
+      .replace(/\{code\}/gi, codeVal)
+      .replace(/\{case\}/gi, caseVal)
+      .replace(/\{stock\}/gi, stockVal)
+      .replace(/\{branch\}/gi, branchVal);
+  }
+
+  function getDaysLeft(entry) {
+    const ttlDays = normalizeCacheTtlDays(settings[CACHE_TTL_STORAGE_KEY]);
+    const ttlMs = ttlDays * DAY_MS;
+    if (!entry) return ttlDays;
+    if (typeof entry.daysLeft === 'number' && Number.isFinite(entry.daysLeft)) {
+      return Math.max(1, entry.daysLeft);
+    }
+    const expiresAt =
+      typeof entry.createdAt === 'number'
+        ? entry.createdAt + ttlMs
+        : (typeof entry.expiresAt === 'number' ? entry.expiresAt : Date.now() + ttlMs);
+    return Math.max(1, Math.ceil((expiresAt - Date.now()) / DAY_MS));
+  }
+
+  function formatCaseLinkError(errorCode, setCode) {
+    switch (errorCode) {
+      case 'NOT_LOGGED_IN':
+        return 'กรุณาล็อกอิน Admeta ก่อน แล้วลองใหม่ (เปิดโหมด ZONE สำรองให้แล้ว)';
+      case 'SET_NOT_FOUND':
+        return `ไม่พบเซ็ต ${setCode} ใน Admeta (เปิดโหมด ZONE สำรองให้แล้ว)`;
+      case 'TIMEOUT':
+      case 'MODAL_TIMEOUT':
+        return 'สร้างลิงก์ Admeta หมดเวลา กรุณาลองใหม่ (เปิดโหมด ZONE สำรองให้แล้ว)';
+      case 'CASE_LINK_BTN_NOT_FOUND':
+        return 'ไม่พบปุ่มลิงก์เลือกเคสบนหน้า Admeta (เปิดโหมด ZONE สำรองให้แล้ว)';
+      default:
+        return `ไม่สามารถสร้างลิงก์ Admeta ได้ (${errorCode || 'ERROR'}) — เปิดโหมด ZONE สำรองให้แล้ว`;
+    }
+  }
+
+  function requestAdmetaCaseLink(setCode, forceRefresh = false) {
+    return new Promise((resolve) => {
+      if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) {
+        resolve({ ok: false, error: 'RUNTIME_UNAVAILABLE' });
+        return;
+      }
+      const branchId = settings.admetaCaseBranch || DEFAULT_ADMETA_CASE_BRANCH;
+      chrome.runtime.sendMessage(
+        {
+          type: 'ADMETA_CASE_LINK_GET',
+          setCode,
+          branchId,
+          forceRefresh: Boolean(forceRefresh)
+        },
+        (res) => {
+          if (chrome.runtime.lastError) {
+            resolve({ ok: false, error: 'MESSAGE_FAILED', detail: chrome.runtime.lastError.message });
+            return;
+          }
+          resolve(res || { ok: false, error: 'EMPTY_RESPONSE' });
+        }
+      );
+    });
+  }
+
+  function getCachedCaseLinkEntry(setCode, branchId) {
+    return new Promise((resolve) => {
+      if (typeof chrome === 'undefined' || !chrome.storage?.local) {
+        resolve(null);
+        return;
+      }
+      const key = `${String(setCode || '').trim().toUpperCase()}::${String(branchId || DEFAULT_ADMETA_CASE_BRANCH)}`;
+      chrome.storage.local.get([CACHE_STORAGE_KEY], (items) => {
+        if (chrome.runtime?.lastError) {
+          resolve(null);
+          return;
+        }
+        const cache = items?.[CACHE_STORAGE_KEY];
+        const entry = cache && typeof cache === 'object' ? cache[key] : null;
+        if (!entry || !entry.url || !entry.message) {
+          resolve(null);
+          return;
+        }
+        const ttlMs = normalizeCacheTtlDays(settings[CACHE_TTL_STORAGE_KEY]) * DAY_MS;
+        const expiresAt =
+          typeof entry.createdAt === 'number'
+            ? entry.createdAt + ttlMs
+            : (typeof entry.expiresAt === 'number' ? entry.expiresAt : 0);
+        if (expiresAt <= Date.now()) {
+          resolve(null);
+          return;
+        }
+        resolve(entry);
+      });
+    });
+  }
+
+  function getToastStack() {
+    if (!document.body) return null;
+    let stack = document.getElementById('tts-toast-stack');
+    if (!stack) {
+      stack = document.createElement('div');
+      stack.id = 'tts-toast-stack';
+      stack.className = 'tts-toast-stack';
+      stack.setAttribute('aria-live', 'polite');
+      document.body.appendChild(stack);
+    }
+    return stack;
+  }
+
+  function showToast(message, isWarn = false) {
+    const stack = getToastStack();
+    if (!stack) return;
+    const toast = document.createElement('div');
+    toast.className = isWarn ? 'tts-toast is-warn' : 'tts-toast';
+
+    const dot = document.createElement('span');
+    dot.className = 'tts-toast-dot';
+    const text = document.createElement('span');
+    text.textContent = message;
+
+    toast.appendChild(dot);
+    toast.appendChild(text);
+    stack.appendChild(toast);
+
+    requestAnimationFrame(() => {
+      toast.classList.add('is-visible');
+    });
+
+    setTimeout(() => {
+      toast.classList.remove('is-visible');
+      setTimeout(() => {
+        toast.remove();
+      }, 220);
+    }, isWarn ? 4200 : 3200);
+  }
+
   function isInsideTooltip(el) {
-    if (el.closest('.tts-floating-popup')) return true;
+    if (el.closest('.tts-floating-popup, .tts-case-popover')) return true;
     const tip = el.closest('[role="tooltip"], [class*="tooltip" i], [class*="popover" i]');
     if (!tip) return false;
     // ข้ามเฉพาะกล่อง tooltip/popover ที่ลอยจริง (position: fixed/absolute) และไม่ได้ครอบการ์ดสินค้าที่มีรูป
@@ -374,10 +737,12 @@
   }
 
   let activePopup = null;
+  let activePopupAnchor = null;
   function closeActivePopup() {
     if (activePopup) {
       activePopup.remove();
       activePopup = null;
+      activePopupAnchor = null;
     }
   }
 
@@ -418,18 +783,374 @@
     if (activePopup) closeActivePopup();
   });
 
-  function openZonePickerPopup(anchorBtn) {
+  function positionFloatingPopover(popup, anchorEl) {
+    const rect = anchorEl.getBoundingClientRect();
+    const popupRect = popup.getBoundingClientRect();
+    let top = rect.bottom + 6;
+    if (top + popupRect.height > window.innerHeight - 8) {
+      top = Math.max(8, rect.top - popupRect.height - 6);
+    }
+    let left = rect.right - popupRect.width;
+    if (left < 8) left = rect.left;
+    if (left + popupRect.width > window.innerWidth - 12) {
+      left = window.innerWidth - popupRect.width - 12;
+    }
+    if (left < 8) left = 8;
+
+    popup.style.top = `${Math.round(top)}px`;
+    popup.style.left = `${Math.round(left)}px`;
+  }
+
+  async function handleCaseLeftClick(caseBtn, setCode) {
+    const normalizedCode = String(setCode || '').trim().toUpperCase();
+    if (!normalizedCode || !caseBtn) return;
+    if (caseBtn.dataset.ttsBusy === '1') return;
+
+    const prevTimer = copyResetTimers.get(caseBtn);
+    if (prevTimer) {
+      clearTimeout(prevTimer);
+      copyResetTimers.delete(caseBtn);
+    }
+
+    const parentBar = caseBtn.closest('.tts-copy-bar');
+    caseBtn.dataset.ttsBusy = '1';
+    caseBtn.classList.add('is-loading');
+    caseBtn.textContent = 'กำลังสร้าง...';
+    if (parentBar) parentBar.classList.add('tts-bar-pinned');
+
+    try {
+      const res = await requestAdmetaCaseLink(normalizedCode, false);
+      if (res?.ok && res.data?.message) {
+        const copyTextValue = buildAdmetaCaseCopyText(res.data);
+        const copied = await copyToClipboard(copyTextValue);
+        const daysLeft = getDaysLeft(res.data);
+        if (copied) {
+          const suffix = res.fromCache ? `จากแคช · เหลือ ${daysLeft} วัน` : 'สร้างใหม่';
+          showToast(`คัดลอกลิงก์เลือกเคส ${normalizedCode} แล้ว (${suffix})`, false);
+          caseBtn.textContent = 'คัดลอกแล้ว ✓';
+          caseBtn.classList.add('tts-copied');
+          const tid = setTimeout(() => {
+            if (caseBtn.dataset.ttsBusy !== '1') {
+              caseBtn.textContent = 'เลือกเคส';
+            }
+            caseBtn.classList.remove('tts-copied');
+            if (parentBar) parentBar.classList.remove('tts-bar-pinned');
+            copyResetTimers.delete(caseBtn);
+          }, 1200);
+          copyResetTimers.set(caseBtn, tid);
+        } else {
+          caseBtn.textContent = 'เลือกเคส';
+          if (parentBar) parentBar.classList.remove('tts-bar-pinned');
+          showToast('ไม่สามารถคัดลอกลงคลิปบอร์ดได้', true);
+        }
+      } else {
+        caseBtn.textContent = 'เลือกเคส';
+        if (parentBar) parentBar.classList.remove('tts-bar-pinned');
+        showToast(formatCaseLinkError(res?.error, normalizedCode), true);
+        openCaseContextPopover(caseBtn, normalizedCode, { highlightFallback: true });
+      }
+    } finally {
+      delete caseBtn.dataset.ttsBusy;
+      caseBtn.classList.remove('is-loading');
+    }
+  }
+
+  async function openCaseContextPopover(anchorEl, setCode, opts = {}) {
+    if (!opts.highlightFallback && activePopup && activePopupAnchor === anchorEl) {
+      closeActivePopup();
+      return;
+    }
     closeActivePopup();
+    if (!document.body) return;
+
+    const normalizedCode = String(setCode || '').trim().toUpperCase();
+    const branchId = settings.admetaCaseBranch || DEFAULT_ADMETA_CASE_BRANCH;
+    let cachedEntry = await getCachedCaseLinkEntry(normalizedCode, branchId);
+    if (!anchorEl.isConnected) return;
 
     const popup = document.createElement('div');
-    popup.className = 'tts-zone-popup';
+    popup.className = 'tts-case-popover';
     popup.addEventListener('mousedown', (e) => e.stopPropagation());
     popup.addEventListener('click', (e) => e.stopPropagation());
+    popup.addEventListener('contextmenu', (e) => e.stopPropagation());
 
-    const title = document.createElement('div');
-    title.className = 'tts-zone-popup-title';
-    title.textContent = 'คลิก 1 ครั้ง=เลือก / คลิกซ้ำ=เปิดเว็บ';
-    popup.appendChild(title);
+    // 1. Compact Header: setCode + branch label
+    const header = document.createElement('div');
+    header.className = 'tts-pop-header';
+
+    const codeEl = document.createElement('span');
+    codeEl.className = 'tts-pop-code';
+    codeEl.textContent = normalizedCode;
+
+    const branchEl = document.createElement('span');
+    branchEl.className = 'tts-pop-branch';
+    branchEl.textContent = formatBranchWithPrefix(branchId);
+
+    header.appendChild(codeEl);
+    header.appendChild(branchEl);
+    popup.appendChild(header);
+
+    // 1b. Cache status + caseName
+    const metaBox = document.createElement('div');
+    metaBox.className = 'tts-pop-meta';
+
+    const statusEl = document.createElement('div');
+    statusEl.className = cachedEntry ? 'tts-pop-status is-cached' : 'tts-pop-status';
+    statusEl.textContent = cachedEntry
+      ? `แคชแล้ว · เหลือ ${getDaysLeft(cachedEntry)} วัน`
+      : 'ยังไม่มีแคช (จะสร้างลิงก์จริงจาก Admeta)';
+    metaBox.appendChild(statusEl);
+
+    if (cachedEntry?.caseName) {
+      const caseNameEl = document.createElement('div');
+      caseNameEl.className = 'tts-pop-casename';
+      caseNameEl.title = cachedEntry.caseName;
+      caseNameEl.textContent =
+        typeof cachedEntry.stockCount === 'number'
+          ? `${cachedEntry.caseName} · ${cachedEntry.stockCount} รุ่น`
+          : cachedEntry.caseName;
+      metaBox.appendChild(caseNameEl);
+    }
+    popup.appendChild(metaBox);
+
+    // 2. Quick Actions: Open link + Copy bare URL + Force Refresh
+    const actionList = document.createElement('div');
+    actionList.className = 'tts-pop-action-list';
+
+    const openLinkBtn = document.createElement('button');
+    openLinkBtn.type = 'button';
+    openLinkBtn.className = 'tts-pop-action-btn';
+    openLinkBtn.textContent = 'เปิดดูหน้าลิงก์เคส ↗';
+
+    const copyUrlBtn = document.createElement('button');
+    copyUrlBtn.type = 'button';
+    copyUrlBtn.className = 'tts-pop-action-btn';
+    copyUrlBtn.textContent = 'คัดลอกเฉพาะลิงก์';
+
+    const refreshBtn = document.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'tts-pop-action-btn';
+    refreshBtn.textContent = 'สร้างลิงก์ใหม่ (รีเฟรชสต็อก)';
+
+    const editBeforeSendBtn = document.createElement('button');
+    editBeforeSendBtn.type = 'button';
+    editBeforeSendBtn.className = 'tts-pop-action-btn';
+    editBeforeSendBtn.textContent = 'แก้ไขข้อความก่อนส่ง';
+
+    const setActionsDisabled = (disabled) => {
+      openLinkBtn.disabled = disabled;
+      copyUrlBtn.disabled = disabled;
+      refreshBtn.disabled = disabled;
+      editBeforeSendBtn.disabled = disabled;
+    };
+
+    const inlineEditor = document.createElement('div');
+    inlineEditor.className = 'tts-pop-inline-editor';
+    inlineEditor.hidden = true;
+
+    const inlineTextarea = document.createElement('textarea');
+    inlineTextarea.className = 'tts-pop-inline-textarea';
+    inlineTextarea.rows = 6;
+    inlineTextarea.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') e.stopPropagation();
+    });
+
+    const inlineActions = document.createElement('div');
+    inlineActions.className = 'tts-pop-inline-actions';
+
+    const inlineCancelBtn = document.createElement('button');
+    inlineCancelBtn.type = 'button';
+    inlineCancelBtn.className = 'tts-pop-inline-cancel-btn';
+    inlineCancelBtn.textContent = 'ซ่อน';
+
+    const inlineCopyBtn = document.createElement('button');
+    inlineCopyBtn.type = 'button';
+    inlineCopyBtn.className = 'tts-pop-inline-copy-btn';
+    inlineCopyBtn.textContent = 'คัดลอกข้อความที่แก้ไข';
+
+    inlineActions.appendChild(inlineCancelBtn);
+    inlineActions.appendChild(inlineCopyBtn);
+    inlineEditor.appendChild(inlineTextarea);
+    inlineEditor.appendChild(inlineActions);
+
+    const fallbackBox = document.createElement('div');
+    fallbackBox.className = opts.highlightFallback
+      ? 'tts-fallback-box tts-fallback-attention'
+      : 'tts-fallback-box';
+
+    openLinkBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (cachedEntry?.url) {
+        window.open(cachedEntry.url, '_blank', 'noopener');
+        closeActivePopup();
+        return;
+      }
+      setActionsDisabled(true);
+      openLinkBtn.textContent = 'กำลังสร้างลิงก์...';
+      const res = await requestAdmetaCaseLink(normalizedCode, false);
+      if (res?.ok && res.data?.url) {
+        cachedEntry = res.data;
+        window.open(res.data.url, '_blank', 'noopener');
+        closeActivePopup();
+      } else {
+        setActionsDisabled(false);
+        openLinkBtn.textContent = 'เปิดดูหน้าลิงก์เคส ↗';
+        fallbackBox.classList.add('tts-fallback-attention');
+        showToast(formatCaseLinkError(res?.error, normalizedCode), true);
+      }
+    });
+
+    copyUrlBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (cachedEntry?.url) {
+        const copied = await copyToClipboard(cachedEntry.url);
+        if (copied) {
+          showToast(`คัดลอกเฉพาะลิงก์ ${normalizedCode} แล้ว`, false);
+        } else {
+          showToast('ไม่สามารถคัดลอกลงคลิปบอร์ดได้', true);
+        }
+        closeActivePopup();
+        return;
+      }
+      setActionsDisabled(true);
+      copyUrlBtn.textContent = 'กำลังสร้างลิงก์...';
+      const res = await requestAdmetaCaseLink(normalizedCode, false);
+      if (res?.ok && res.data?.url) {
+        cachedEntry = res.data;
+        const copied = await copyToClipboard(res.data.url);
+        if (copied) {
+          showToast(`คัดลอกเฉพาะลิงก์ ${normalizedCode} แล้ว`, false);
+        } else {
+          showToast('ไม่สามารถคัดลอกลงคลิปบอร์ดได้', true);
+        }
+        closeActivePopup();
+      } else {
+        setActionsDisabled(false);
+        copyUrlBtn.textContent = 'คัดลอกเฉพาะลิงก์';
+        fallbackBox.classList.add('tts-fallback-attention');
+        showToast(formatCaseLinkError(res?.error, normalizedCode), true);
+      }
+    });
+
+    refreshBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setActionsDisabled(true);
+      refreshBtn.textContent = 'กำลังสร้างลิงก์ใหม่...';
+      const res = await requestAdmetaCaseLink(normalizedCode, true);
+      if (res?.ok && res.data?.message) {
+        cachedEntry = res.data;
+        const copied = await copyToClipboard(buildAdmetaCaseCopyText(res.data));
+        if (copied) {
+          showToast(`คัดลอกลิงก์เลือกเคส ${normalizedCode} แล้ว (สร้างใหม่)`, false);
+        } else {
+          showToast('สร้างลิงก์ใหม่แล้ว แต่คัดลอกลงคลิปบอร์ดไม่สำเร็จ', true);
+        }
+        closeActivePopup();
+      } else {
+        setActionsDisabled(false);
+        refreshBtn.textContent = 'สร้างลิงก์ใหม่ (รีเฟรชสต็อก)';
+        fallbackBox.classList.add('tts-fallback-attention');
+        showToast(formatCaseLinkError(res?.error, normalizedCode), true);
+      }
+    });
+
+    const openInlineEditorWithEntry = (entry) => {
+      inlineTextarea.value = buildAdmetaCaseCopyText(entry);
+      inlineEditor.hidden = false;
+      popup.classList.add('has-inline-editor');
+      if (popup.isConnected) {
+        positionFloatingPopover(popup, anchorEl);
+      }
+      inlineTextarea.focus();
+    };
+
+    editBeforeSendBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!inlineEditor.hidden) {
+        inlineEditor.hidden = true;
+        popup.classList.remove('has-inline-editor');
+        if (popup.isConnected) positionFloatingPopover(popup, anchorEl);
+        return;
+      }
+      if (cachedEntry?.message) {
+        openInlineEditorWithEntry(cachedEntry);
+        return;
+      }
+      setActionsDisabled(true);
+      editBeforeSendBtn.textContent = 'กำลังสร้างข้อความ...';
+      const res = await requestAdmetaCaseLink(normalizedCode, false);
+      if (res?.ok && res.data?.message) {
+        cachedEntry = res.data;
+        statusEl.className = 'tts-pop-status is-cached';
+        statusEl.textContent = `แคชแล้ว · เหลือ ${getDaysLeft(cachedEntry)} วัน`;
+        setActionsDisabled(false);
+        editBeforeSendBtn.textContent = 'แก้ไขข้อความก่อนส่ง';
+        openInlineEditorWithEntry(cachedEntry);
+      } else {
+        setActionsDisabled(false);
+        editBeforeSendBtn.textContent = 'แก้ไขข้อความก่อนส่ง';
+        fallbackBox.classList.add('tts-fallback-attention');
+        showToast(formatCaseLinkError(res?.error, normalizedCode), true);
+      }
+    });
+
+    inlineCancelBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      inlineEditor.hidden = true;
+      popup.classList.remove('has-inline-editor');
+      if (popup.isConnected) positionFloatingPopover(popup, anchorEl);
+    });
+
+    inlineCopyBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const editedText = inlineTextarea.value;
+      if (!editedText.trim()) {
+        showToast('ข้อความว่างเปล่า กรุณาพิมพ์ข้อความก่อนคัดลอก', true);
+        inlineTextarea.focus();
+        return;
+      }
+      const copied = await copyToClipboard(editedText);
+      if (copied) {
+        showToast(`คัดลอกข้อความที่แก้ไขของ ${normalizedCode} แล้ว`, false);
+        closeActivePopup();
+      } else {
+        showToast('ไม่สามารถคัดลอกลงคลิปบอร์ดได้', true);
+      }
+    });
+
+    actionList.appendChild(openLinkBtn);
+    actionList.appendChild(copyUrlBtn);
+    actionList.appendChild(refreshBtn);
+    actionList.appendChild(editBeforeSendBtn);
+    popup.appendChild(actionList);
+    popup.appendChild(inlineEditor);
+
+    // 3. Divider + ZONE A/B/C/D fallback
+    const divider = document.createElement('div');
+    divider.className = 'tts-pop-divider';
+    popup.appendChild(divider);
+
+    const sublabel = document.createElement('div');
+    sublabel.className = 'tts-pop-sublabel';
+    const subLeft = document.createElement('span');
+    subLeft.textContent = 'สำรอง: เลือกแบบ ZONE A/B/C/D';
+    const subRight = document.createElement('span');
+    subRight.className = 'tts-pop-sublabel-accent';
+    subRight.textContent = '';
+    sublabel.appendChild(subLeft);
+    sublabel.appendChild(subRight);
+    fallbackBox.appendChild(sublabel);
+
+    const zoneHint = document.createElement('div');
+    zoneHint.className = 'tts-zone-hint';
+    zoneHint.textContent = 'คลิก 1 ครั้ง = เลือกโซน / คลิกซ้ำ = เปิดเว็บเลือกเคส';
+    fallbackBox.appendChild(zoneHint);
 
     let selectedZone = null;
     const zoneButtons = [];
@@ -452,7 +1173,6 @@
         e.preventDefault();
         e.stopPropagation();
 
-        // คลิกซ้ำที่โซนเดิมที่เลือกอยู่แล้ว -> เปิดเว็บเลือกเคสอัตโนมัติ (เรียก window.open ทันทีในจังหวะคลิกเพื่อไม่ให้ Chrome บล็อก popup)
         if (selectedZone === zone) {
           const url = `${CASE_PICKER_URL}#tts_zone=${encodeURIComponent(zone)}`;
           if (typeof chrome !== 'undefined' && chrome.storage?.local) {
@@ -465,8 +1185,14 @@
           return;
         }
 
-        // คลิกครั้งแรก -> เลือกโซนนี้ไว้ก่อน (ยังไม่เปิดเว็บ)
         selectedZone = zone;
+        lastSelectedCaseZone = zone;
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          try {
+            chrome.storage.local.set({ lastSelectedCaseZone: zone });
+          } catch {}
+        }
+        subRight.textContent = zone;
         for (const item of zoneButtons) {
           item.btn.classList.toggle('tts-zone-active', item.zone === selectedZone);
         }
@@ -476,42 +1202,28 @@
       zoneButtons.push({ zone, btn: zBtn });
       grid.appendChild(zBtn);
     }
-    popup.appendChild(grid);
+    fallbackBox.appendChild(grid);
 
-    const divider = document.createElement('div');
-    divider.className = 'tts-zone-divider';
-    popup.appendChild(divider);
-
-    copyBtn.addEventListener('click', (e) => {
+    copyBtn.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
       if (!selectedZone) return;
       const msg = CASE_COPY_TEXT_BY_ZONE[selectedZone];
       if (msg) {
-        copyText(msg, anchorBtn);
+        const copied = await copyToClipboard(msg);
+        if (copied) {
+          showToast(`คัดลอกข้อความสำรอง ${selectedZone} แล้ว`, false);
+        }
       }
       closeActivePopup();
     });
-    popup.appendChild(copyBtn);
+    fallbackBox.appendChild(copyBtn);
+    popup.appendChild(fallbackBox);
 
     document.body.appendChild(popup);
-
-    const rect = anchorBtn.getBoundingClientRect();
-    const popupRect = popup.getBoundingClientRect();
-    let top = rect.bottom + 6;
-    if (top + popupRect.height > window.innerHeight - 8) {
-      top = Math.max(8, rect.top - popupRect.height - 6);
-    }
-    let left = rect.left;
-    if (left + popupRect.width > window.innerWidth - 12) {
-      left = window.innerWidth - popupRect.width - 12;
-    }
-    if (left < 8) left = 8;
-
-    popup.style.top = `${top}px`;
-    popup.style.left = `${left}px`;
-
+    positionFloatingPopover(popup, anchorEl);
     activePopup = popup;
+    activePopupAnchor = anchorEl;
   }
 
   function openTitlePopup(anchorEl, fullTitle, cleanedTitle, code, isComset) {
@@ -658,7 +1370,15 @@
   }
 
   function getSettingsSignature() {
-    return `${settings.showSearchBtn ? 1 : 0}|${settings.stripBrandPrefix ? 1 : 0}`;
+    return [
+      settings.showCodeBtn !== false ? 1 : 0,
+      settings.showFullBtn !== false ? 1 : 0,
+      settings.showSearchBtn !== false ? 1 : 0,
+      settings.showAdmetaBtn !== false ? 1 : 0,
+      settings.showCaseBtn !== false ? 1 : 0,
+      settings.showViewFullBtn !== false ? 1 : 0,
+      settings.stripBrandPrefix ? 1 : 0
+    ].join('|');
   }
 
   function populateBarButtons(bar, card, fullTitle, virtualized) {
@@ -669,7 +1389,7 @@
     const isComset = /คอมประกอบ|comset/i.test(fullTitle) || Boolean(comsetAdmetaCode);
     const cleanedTitle = cleanProductTitle(fullTitle);
 
-    if (code) {
+    if (code && settings.showCodeBtn !== false) {
       const codeBtn = document.createElement('button');
       codeBtn.type = 'button';
       codeBtn.className = 'tts-copy-btn tts-code-btn';
@@ -687,18 +1407,20 @@
       bar.appendChild(codeBtn);
     }
 
-    const fullBtn = document.createElement('button');
-    fullBtn.type = 'button';
-    fullBtn.className = 'tts-copy-btn';
-    fullBtn.textContent = virtualized ? 'ชื่อเต็ม' : 'คัดลอกชื่อเต็ม';
-    fullBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      copyText(cleanedTitle, fullBtn);
-    });
-    bar.appendChild(fullBtn);
+    if (settings.showFullBtn !== false) {
+      const fullBtn = document.createElement('button');
+      fullBtn.type = 'button';
+      fullBtn.className = 'tts-copy-btn';
+      fullBtn.textContent = virtualized ? 'ชื่อเต็ม' : 'คัดลอกชื่อเต็ม';
+      fullBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        copyText(cleanedTitle, fullBtn);
+      });
+      bar.appendChild(fullBtn);
+    }
 
-    if (settings.showSearchBtn) {
+    if (settings.showSearchBtn !== false) {
       const searchBtn = document.createElement('button');
       searchBtn.type = 'button';
       searchBtn.className = 'tts-copy-btn tts-search-btn';
@@ -712,28 +1434,39 @@
     }
 
     if (comsetAdmetaCode) {
-      const admetaBtn = document.createElement('button');
-      admetaBtn.type = 'button';
-      admetaBtn.className = 'tts-copy-btn tts-admeta-btn';
-      admetaBtn.textContent = 'Admeta';
-      admetaBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openAdmetaTab(comsetAdmetaCode);
-      });
-      bar.appendChild(admetaBtn);
+      if (settings.showAdmetaBtn !== false) {
+        const admetaBtn = document.createElement('button');
+        admetaBtn.type = 'button';
+        admetaBtn.className = 'tts-copy-btn tts-admeta-btn';
+        admetaBtn.textContent = 'Admeta';
+        admetaBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openAdmetaTab(comsetAdmetaCode);
+        });
+        bar.appendChild(admetaBtn);
+      }
 
-      const caseBtn = document.createElement('button');
-      caseBtn.type = 'button';
-      caseBtn.className = 'tts-copy-btn tts-case-btn';
-      caseBtn.textContent = 'เลือกเคส';
-      caseBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openZonePickerPopup(caseBtn);
-      });
-      bar.appendChild(caseBtn);
-    } else if (!isComset) {
+      if (settings.showCaseBtn !== false) {
+        const caseBtn = document.createElement('button');
+        caseBtn.type = 'button';
+        caseBtn.className = 'tts-copy-btn tts-case-btn';
+        caseBtn.dataset.setCode = String(comsetAdmetaCode).trim().toUpperCase();
+        caseBtn.textContent = 'เลือกเคส';
+        applyCaseCacheDotToButton(caseBtn);
+        caseBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          handleCaseLeftClick(caseBtn, comsetAdmetaCode);
+        });
+        caseBtn.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openCaseContextPopover(caseBtn, comsetAdmetaCode);
+        });
+        bar.appendChild(caseBtn);
+      }
+    } else if (!isComset && settings.showAdmetaBtn !== false) {
       // สินค้าแยกชิ้น (ไม่ใช่เซ็ตคอม) -> เปิดหน้า Admeta Inventory แล้วค้นหาให้อัตโนมัติ
       const invQuery = code && !/^SKU-/i.test(code) ? code : cleanedTitle;
       const admetaBtn = document.createElement('button');
@@ -748,7 +1481,7 @@
       bar.appendChild(admetaBtn);
     }
 
-    if (virtualized) {
+    if (virtualized && settings.showViewFullBtn !== false) {
       const viewBtn = document.createElement('button');
       viewBtn.type = 'button';
       viewBtn.className = 'tts-copy-btn';
@@ -760,6 +1493,8 @@
       });
       bar.appendChild(viewBtn);
     }
+
+    bar.classList.toggle('tts-copy-bar-empty', bar.childElementCount === 0);
   }
 
   function refreshEnhancedRecords() {
@@ -1140,8 +1875,11 @@
       node.classList.contains('tts-copy-bar') ||
       node.classList.contains('tts-floating-popup') ||
       node.classList.contains('tts-zone-popup') ||
+      node.classList.contains('tts-case-popover') ||
+      node.classList.contains('tts-toast-stack') ||
+      node.classList.contains('tts-toast') ||
       node.hasAttribute('data-tts-temp') ||
-      Boolean(node.closest('.tts-copy-bar, .tts-floating-popup, .tts-zone-popup'))
+      Boolean(node.closest('.tts-copy-bar, .tts-floating-popup, .tts-zone-popup, .tts-case-popover, .tts-toast-stack'))
     );
   }
 
