@@ -9,12 +9,12 @@
 <link href="https://cdn.jsdelivr.net/gh/lazywasabi/thai-web-fonts@7/fonts/LINESeedSansTH/LINESeedSansTH.css" rel="stylesheet">
 <style>
 /* ตัวแปรสีและธีม (Crimson Glass / Obsidian Pro) */
-:root{--bg:#f2f2f7;--glass:rgba(255,255,255,.88);--tx:#1d1d1f;--sub:#6e6e73;--ln:rgba(15,23,42,.075);--red:#9f1d26;--red2:#d23a45;--trk:rgba(15,23,42,.07);--sh:0 2px 6px rgba(15,23,42,.04),0 12px 28px -6px rgba(15,23,42,.08),inset 0 1px 0 rgba(255,255,255,.92);--b1:#d9d9de;--b2:#f0c9cc;--b3:#c4c4ca}
-:root[data-theme=dark]{--bg:#0b0c10;--glass:rgba(28,30,38,.72);--tx:#f5f5f7;--sub:#a1a1aa;--ln:rgba(255,255,255,.11);--trk:rgba(255,255,255,.11);--sh:0 12px 36px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);--b1:#2a2a2e;--b2:#4a1519;--b3:#3a3a3f}
-@media(prefers-color-scheme:dark){:root[data-theme=auto]{--bg:#0b0c10;--glass:rgba(28,30,38,.72);--tx:#f5f5f7;--sub:#a1a1aa;--ln:rgba(255,255,255,.11);--trk:rgba(255,255,255,.11);--sh:0 12px 36px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);--b1:#2a2a2e;--b2:#4a1519;--b3:#3a3a3f}}
+:root{--bg:#f2f2f7;--glass:#ffffff;--dock-bg:rgba(255,255,255,.78);--tx:#1d1d1f;--sub:#6e6e73;--ln:rgba(15,23,42,.075);--red:#9f1d26;--red2:#d23a45;--trk:rgba(15,23,42,.07);--sh:0 2px 6px rgba(15,23,42,.04),0 12px 28px -6px rgba(15,23,42,.08),inset 0 1px 0 rgba(255,255,255,.92);--b1:#d9d9de;--b2:#f0c9cc;--b3:#c4c4ca}
+:root[data-theme=dark]{--bg:#0b0c10;--glass:#191b23;--dock-bg:rgba(28,30,38,.78);--tx:#f5f5f7;--sub:#a1a1aa;--ln:rgba(255,255,255,.11);--trk:rgba(255,255,255,.11);--sh:0 12px 36px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);--b1:#2a2a2e;--b2:#4a1519;--b3:#3a3a3f}
+@media(prefers-color-scheme:dark){:root[data-theme=auto]{--bg:#0b0c10;--glass:#191b23;--dock-bg:rgba(28,30,38,.78);--tx:#f5f5f7;--sub:#a1a1aa;--ln:rgba(255,255,255,.11);--trk:rgba(255,255,255,.11);--sh:0 12px 36px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.08);--b1:#2a2a2e;--b2:#4a1519;--b3:#3a3a3f}}
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--tx);font-family:"LINE Seed Sans TH","SF Pro Display","SF Pro Text","Sukhumvit Set",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"LINE Seed Sans TH","SF Pro Display","SF Pro Text","Sukhumvit Set",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh;overflow-x:hidden}
 
 /* พื้นหลัง (Pure White Classic & Obsidian Pro Dark) */
 .bg{position:fixed;inset:0;overflow:hidden;z-index:-1;background:var(--bg)}
@@ -27,19 +27,23 @@ body{margin:0;background:var(--bg);color:var(--tx);font-family:"LINE Seed Sans T
 .itec-q-clr:hover{background:rgba(127,127,127,.30);color:var(--tx)}
 .itec-q-clr.on{display:inline-flex}
 .itec-speed{display:none;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700;background:rgba(22,163,74,.13);color:#15803d}
-.itec-speed .pdot{width:7px;height:7px;border-radius:99px;background:#16a34a;box-shadow:0 0 0 0 rgba(22,163,74,.5);animation:okPulse 1.8s infinite}
-@keyframes okPulse{0%,100%{box-shadow:0 0 0 0 rgba(22,163,74,.45)}55%{box-shadow:0 0 0 6px rgba(22,163,74,0)}}
+.itec-speed .pdot{width:7px;height:7px;border-radius:99px;background:#16a34a;animation:okPulse 1.8s infinite}
+@keyframes okPulse{0%,100%{opacity:1}50%{opacity:.45}}
 :root[data-theme=dark] .itec-speed{color:#4ade80;background:rgba(74,222,128,.14)}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .itec-speed{color:#4ade80;background:rgba(74,222,128,.14)}}
 /* Shimmer Skeleton Loading */
 @keyframes shimmerSlide{0%{background-position:-200% 0}100%{background-position:200% 0}}
 .shimmer-box{display:none;flex-direction:column;gap:8px;padding:12px;border-radius:16px;border:1px solid var(--ln);background:rgba(127,127,127,.05)}
 .shimmer-box.on{display:flex}
-.shimmer-bar{height:12px;border-radius:99px;background:linear-gradient(90deg,rgba(127,127,127,.10) 25%,rgba(127,127,127,.24) 50%,rgba(127,127,127,.10) 75%);background-size:200% 100%;animation:shimmerSlide 1.4s infinite linear}
+.shimmer-bar{height:12px;border-radius:99px;background:linear-gradient(90deg,rgba(127,127,127,.10) 25%,rgba(127,127,127,.24) 50%,rgba(127,127,127,.10) 75%);background-size:200% 100%}
 .shimmer-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.shimmer-tile{height:44px;border-radius:12px;background:linear-gradient(90deg,rgba(127,127,127,.08) 25%,rgba(127,127,127,.20) 50%,rgba(127,127,127,.08) 75%);background-size:200% 100%;animation:shimmerSlide 1.4s infinite linear}
+.shimmer-tile{height:44px;border-radius:12px;background:linear-gradient(90deg,rgba(127,127,127,.08) 25%,rgba(127,127,127,.20) 50%,rgba(127,127,127,.08) 75%);background-size:200% 100%}
+.shimmer-box.on .shimmer-bar,.shimmer-box.on .shimmer-tile{animation:shimmerSlide 1.4s infinite linear}
 .out-wbadge{display:none;align-items:center;gap:4px;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:700;background:rgba(22,163,74,.14);color:#15803d}
 .out-wbadge.warn{background:rgba(245,158,11,.16);color:#b45309}
+.out-date-badge{display:none;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font:700 11.5px inherit;font-family:inherit;background:rgba(127,127,127,.10);border:1px solid var(--ln);color:var(--tx);cursor:pointer;transition:border-color .15s,background .15s}
+.out-date-badge:hover{border-color:var(--red2);background:rgba(159,29,38,.08)}
+.out-date-badge svg{width:12px;height:12px;stroke:var(--red2);fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;flex:none}
 :root[data-theme=dark] .out-wbadge{color:#4ade80}
 :root[data-theme=dark] .out-wbadge.warn{color:#fbbf24}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .out-wbadge{color:#4ade80}:root[data-theme=auto] .out-wbadge.warn{color:#fbbf24}}
@@ -48,13 +52,13 @@ body{margin:0;background:var(--bg);color:var(--tx);font-family:"LINE Seed Sans T
 .itec-info-grid .kv.kv-price b{color:var(--red2)}
 
 /* โครงสร้างหลัก */
-main{max-width:560px;margin:0 auto;padding:28px 16px 120px}
-.page{display:none}.page.on{display:block;animation:up .5s cubic-bezier(.2,.8,.2,1)}
+main{max-width:560px;margin:0 auto;padding:28px 16px 144px}
+.page{display:none}.page.on{display:block;animation:up .18s cubic-bezier(.22,1,.36,1)}.page.on.slide-r{animation:pgSlideR .18s cubic-bezier(.22,1,.36,1)}.page.on.slide-l{animation:pgSlideL .18s cubic-bezier(.22,1,.36,1)}
 h1{font-size:30px;letter-spacing:-.02em;margin:6px 4px 2px}
 .sub{color:var(--sub);margin:0 4px 18px;font-size:14px}
 
-/* การ์ดกระจก (Glassmorphism) */
-.glass{background:var(--glass);backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid var(--ln);border-radius:22px;box-shadow:var(--sh);padding:14px;margin-bottom:14px}
+/* การ์ดพื้นผิวคมชัด (Pure Surface — ไม่ใช้ backdrop-filter บนการ์ดเพื่อประหยัด GPU) */
+.glass{background:var(--glass);border:1px solid var(--ln);border-radius:22px;box-shadow:var(--sh);padding:14px;margin-bottom:14px}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:15px}
 textarea{width:100%;height:170px;border:1px solid var(--ln);background:rgba(127,127,127,.08);color:var(--tx);border-radius:14px;padding:12px;font:13px/1.6 inherit;font-family:inherit;resize:vertical;outline:0}
 textarea:focus,input:focus{border-color:var(--red)}
@@ -69,6 +73,19 @@ textarea:focus,input:focus{border-color:var(--red)}
 .btn.sec.on{background:#1d1d1f;color:#fff}
 :root[data-theme=dark] .btn.sec.on{background:#f5f5f7;color:#1d1d1f}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .btn.sec.on{background:#f5f5f7;color:#1d1d1f}}
+.btn.ghost{background:transparent;color:var(--sub);border:1px solid var(--ln);padding:5px 11px;font-size:11.5px;transition:color .15s,background-color .15s,border-color .15s,transform .15s}
+.btn.ghost:hover{color:var(--tx);background:rgba(127,127,127,.10);border-color:rgba(15,23,42,.18)}
+:root[data-theme=dark] .btn.ghost:hover{border-color:rgba(255,255,255,.22)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .btn.ghost:hover{border-color:rgba(255,255,255,.22)}}
+.btn.ghost.on{background:#1d1d1f;color:#fff;border-color:transparent}
+:root[data-theme=dark] .btn.ghost.on{background:#f5f5f7;color:#1d1d1f}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .btn.ghost.on{background:#f5f5f7;color:#1d1d1f}}
+.hd-clean-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:11px}
+.hd-clean-left{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.hd-clean-right{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.hd-clean-sub{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 0 11px;border-top:1px solid var(--ln)}
+.hd-sub-lbl{font-size:11px;font-weight:700;color:var(--sub);letter-spacing:.02em;opacity:.82}
+.hd-sub-acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .btn.danger{background:rgba(220,38,38,.12);color:#dc2626;border:1px solid rgba(220,38,38,.38);display:inline-flex;align-items:center;gap:5px;padding:6px 14px;font-size:13px;font-weight:700;transition:background .15s,color .15s,border-color .15s,transform .15s}
 .btn.danger:hover{background:#dc2626;color:#fff;border-color:#dc2626}
 .btn.danger svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -86,13 +103,32 @@ textarea:focus,input:focus{border-color:var(--red)}
 .out-row.copied .ocp{background:#16a34a;color:#fff}
 .lnk{border:0;background:none;color:var(--red2);font:600 14px inherit;font-family:inherit;cursor:pointer;padding:2px 4px}
 .lnk.sub-lnk{color:var(--sub);font-weight:500}
-#stg,#dbtg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#stg,#dbtg,.dbtg-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tgs{display:flex;flex-wrap:wrap;gap:8px}
 .tgs .tg{flex:1 1 calc(50% - 8px);min-width:136px}
 #stg{margin-top:8px}
-.tg{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.08);font-size:14px;cursor:pointer;user-select:none}
-.sw{width:42px;height:25px;border-radius:99px;background:var(--trk);position:relative;transition:.3s;flex:none}
-.sw:after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.3);transition:.3s cubic-bezier(.3,1.4,.5,1)}
+.tg{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.08);font-size:14px;cursor:pointer;user-select:none;border:1px solid transparent;transition:border-color .16s,background .16s}
+.tg.auto-flash{border-color:var(--red2);background:rgba(210,58,69,.11)}
+.tg-grp-title{font-size:11.5px;font-weight:800;letter-spacing:.04em;color:var(--sub);margin:12px 0 7px;text-transform:uppercase}
+.tg-grp-title:first-child{margin-top:2px}
+.date-ctrl{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.thai-date-pill{font-size:12px;font-weight:700;color:var(--tx);background:rgba(127,127,127,.10);border:1px solid var(--ln);padding:5px 10px;border-radius:99px;font-variant-numeric:tabular-nums;white-space:nowrap;transition:background-color .18s ease,color .18s ease,border-color .18s ease}
+.thai-date-pill.manual{background:rgba(159,29,38,.10);color:var(--red);border-color:rgba(159,29,38,.22)}
+:root[data-theme=dark] .thai-date-pill.manual{background:rgba(244,63,94,.16);color:#fda4af;border-color:rgba(244,63,94,.32)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .thai-date-pill.manual{background:rgba(244,63,94,.16);color:#fda4af;border-color:rgba(244,63,94,.32)}}
+.clear-btn-wrap{display:inline-flex;align-items:center;overflow:hidden;max-width:0;opacity:0;transform:scale(.9);margin-left:-7px;pointer-events:none;transition:max-width .24s cubic-bezier(.22,1,.36,1),opacity .2s ease,transform .22s cubic-bezier(.22,1,.36,1),margin-left .24s cubic-bezier(.22,1,.36,1)}
+.clear-btn-wrap.show{max-width:72px;opacity:1;transform:scale(1);margin-left:0;pointer-events:auto}
+.kbd-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--ln);font-size:12px;color:var(--sub)}
+.kbd-item{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:10px;background:rgba(127,127,127,.08);color:var(--tx);font-weight:600}
+kbd{display:inline-flex;align-items:center;justify-content:center;min-width:26px;padding:2px 7px;border-radius:7px;background:var(--glass);border:1px solid rgba(15,23,42,.15);box-shadow:0 1.5px 0 rgba(15,23,42,.10);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:800;color:var(--tx)}
+:root[data-theme=dark] kbd{border-color:rgba(255,255,255,.20);box-shadow:0 1.5px 0 rgba(0,0,0,.4)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] kbd{border-color:rgba(255,255,255,.20);box-shadow:0 1.5px 0 rgba(0,0,0,.4)}}
+.about-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ver-pill{display:inline-flex;align-items:center;padding:3px 10px;border-radius:99px;background:rgba(159,29,38,.11);color:var(--red);font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+:root[data-theme=dark] .ver-pill{background:rgba(210,58,69,.22);color:#fda4af}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .ver-pill{background:rgba(210,58,69,.22);color:#fda4af}}
+.sw{width:42px;height:25px;border-radius:99px;background:var(--trk);position:relative;transition:background-color .18s ease;flex:none}
+.sw:after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.3);transition:transform .18s cubic-bezier(.34,1.56,.64,1);will-change:transform}
 .tg.on .sw{background:linear-gradient(135deg,var(--red),var(--red2))}.tg.on .sw:after{transform:translateX(17px)}
 
 /* ฟอร์มตั้งค่า */
@@ -115,16 +151,20 @@ select option{background:var(--bg);color:var(--tx)}
 .dbh{padding:0}.dbh h1{margin:2px 0 0;line-height:1.15}.dbh p{margin:4px 0 0;color:var(--sub);font-size:13.5px}
 .dbh .brand{display:inline-block;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--red2);font-weight:800}
 .dbh .bill-meta-pill{display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:2px 10px;border-radius:99px;background:rgba(127,127,127,.10);color:var(--tx);font-size:12px;font-weight:600;vertical-align:middle}
+.dbh .date-edit-btn{border:1px solid var(--ln);background:rgba(127,127,127,.08);color:var(--tx);padding:2px 10px;border-radius:99px;font:600 12.5px inherit;font-family:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:border-color .15s,background .15s;vertical-align:middle}
+.dbh .date-edit-btn:hover{border-color:var(--red2);background:rgba(159,29,38,.08)}
+.dbh .date-edit-btn svg{width:11.5px;height:11.5px;stroke:var(--red2);fill:none;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
 .dbt-seg{position:relative;display:inline-flex;padding:3px;border-radius:99px;background:#f1f3f7;gap:2px}
 :root[data-theme=dark] .dbt-seg{background:rgba(255,255,255,.08)}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .dbt-seg{background:rgba(255,255,255,.08)}}
-.dbt-seg button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:5px 12px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer;transition:color .2s ease;outline:0}
-.dbt-seg button.on{color:#ffffff}
-:root[data-theme=dark] .dbt-seg button.on{color:#111827}
-@media(prefers-color-scheme:dark){:root[data-theme=auto] .dbt-seg button.on{color:#111827}}
-.pill-ind{position:absolute;top:3px;bottom:3px;left:0;border-radius:99px;background:#1d1d1f;box-shadow:0 2px 6px rgba(0,0,0,.16);transition:transform .28s cubic-bezier(.3,1.25,.5,1),width .28s cubic-bezier(.3,1.25,.5,1);pointer-events:none;z-index:0}
-:root[data-theme=dark] .pill-ind{background:#ffffff;box-shadow:0 2px 8px rgba(0,0,0,.32)}
-@media(prefers-color-scheme:dark){:root[data-theme=auto] .pill-ind{background:#ffffff;box-shadow:0 2px 8px rgba(0,0,0,.32)}}
+.dbt-seg button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:5px 12px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer;transition:color .18s ease;outline:0}
+.dbt-seg button.on{color:var(--tx);font-weight:700}
+:root[data-theme=dark] .dbt-seg button.on{color:#f5f5f7}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .dbt-seg button.on{color:#f5f5f7}}
+.pill-ind{position:absolute;top:3px;bottom:3px;left:0;border-radius:99px;background:#ffffff;box-shadow:0 1px 4px rgba(15,23,42,.13),0 1px 2px rgba(15,23,42,.06);transition:transform .18s cubic-bezier(.22,1,.36,1),width .18s cubic-bezier(.22,1,.36,1);will-change:transform;pointer-events:none;z-index:0}
+:root[data-theme=dark] .pill-ind{background:rgba(255,255,255,.16);box-shadow:0 2px 8px rgba(0,0,0,.34)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .pill-ind{background:rgba(255,255,255,.16);box-shadow:0 2px 8px rgba(0,0,0,.34)}}
+.subbar-lbl{font-size:11.5px;font-weight:700;color:var(--sub);white-space:nowrap}
 /* SV7: Compact Quality Chips (⬇ บันทึก [HD] [กลาง] [ต่ำ]) */
 .dbt-save-grp{display:inline-flex;align-items:center;gap:5px;padding:4px 6px 4px 12px;border-radius:99px;background:#ffffff;border:1px solid #e2e8f0;box-shadow:0 2px 6px rgba(15,23,42,.05)}
 :root[data-theme=dark] .dbt-save-grp{background:var(--glass);border-color:rgba(255,255,255,.12)}
@@ -141,19 +181,18 @@ select option{background:var(--bg);color:var(--tx)}
 .db-subbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px;background:#ffffff;border:1px solid rgba(15,23,42,.07);border-radius:16px;padding:8px 12px;box-shadow:0 2px 10px rgba(15,23,42,.045)}
 :root[data-theme=dark] .db-subbar{background:var(--glass);border-color:rgba(255,255,255,.10);box-shadow:0 6px 20px rgba(0,0,0,.35)}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .db-subbar{background:var(--glass);border-color:rgba(255,255,255,.10);box-shadow:0 6px 20px rgba(0,0,0,.35)}}
-.tb-vdiv{width:1px;height:20px;background:var(--ln);display:inline-block;flex:none}
+.tb-vdiv{width:1px;height:20px;background:rgba(15,23,42,.14);display:inline-block;flex:none}
+:root[data-theme=dark] .tb-vdiv{background:rgba(255,255,255,.18)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .tb-vdiv{background:rgba(255,255,255,.18)}}
 .ftabs{position:relative;display:flex;gap:4px;background:#f1f3f7;padding:3px;border-radius:99px;margin-bottom:0;width:fit-content;max-width:100%;overflow-x:auto}
 :root[data-theme=dark] .ftabs{background:rgba(255,255,255,.08)}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .ftabs{background:rgba(255,255,255,.08)}}
-.ftabs button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:5.5px 13px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer;white-space:nowrap;transition:color .2s ease;outline:0}
+.ftabs button{position:relative;z-index:1;border:0;background:none;color:var(--sub);padding:5.5px 13px;border-radius:99px;font:600 12px inherit;font-family:inherit;cursor:pointer;white-space:nowrap;transition:color .18s ease;outline:0}
 .ftabs button.on{color:#ffffff}
 .ftabs .pill-ind{top:3px;bottom:3px;background:linear-gradient(135deg,var(--red),var(--red2));box-shadow:0 3px 10px rgba(159,29,38,.28)}
-/* การ์ดสินค้าแบบ 1 — Apple Watch Activity Ring (96px) + 3-Layer Apple Depth Shadow + VisionOS Hover Sheen */
-.card{position:relative;overflow:hidden;display:flex;align-items:center;gap:20px;background:#ffffff;border:1px solid rgba(15,23,42,.065);border-radius:24px;padding:20px 22px;margin-bottom:14px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 20px -2px rgba(15,23,42,.06),0 20px 42px -12px rgba(15,23,42,.09),inset 0 1px 0 rgba(255,255,255,.95);opacity:0;animation:up .5s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:var(--d);transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s ease,border-color .22s ease}
-.card::after{content:"";position:absolute;inset:0;background:radial-gradient(360px circle at var(--mx,50%) var(--my,50%),rgba(15,23,42,.032),transparent 65%);opacity:0;transition:opacity .24s ease;pointer-events:none}
-.card:hover{transform:translateY(-3px);border-color:rgba(15,23,42,.11);box-shadow:0 2px 4px rgba(15,23,42,.05),0 14px 30px -4px rgba(15,23,42,.09),0 28px 54px -14px rgba(15,23,42,.13),inset 0 1px 0 rgba(255,255,255,1)}
-.card:hover::after{opacity:1}
-:root[data-theme=dark] .card::after{background:radial-gradient(360px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.045),transparent 65%)}
+/* การ์ดสินค้าแบบ 1 — Apple Watch Activity Ring (96px) + 3-Layer Apple Depth Shadow + Pure GPU Hover */
+.card{position:relative;overflow:hidden;contain:layout paint;display:flex;align-items:center;gap:20px;background:#ffffff;border:1px solid rgba(15,23,42,.065);border-radius:24px;padding:20px 22px;margin-bottom:14px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 20px -2px rgba(15,23,42,.06),0 20px 42px -12px rgba(15,23,42,.09),inset 0 1px 0 rgba(255,255,255,.95);opacity:0;animation:up .22s cubic-bezier(.22,1,.36,1) forwards;animation-delay:var(--d);transition:transform .18s cubic-bezier(.22,1,.36,1),box-shadow .18s ease,border-color .18s ease;will-change:transform}
+.card:hover{transform:translateY(-4px) scale(1.012);border-color:rgba(15,23,42,.11);box-shadow:0 2px 4px rgba(15,23,42,.05),0 14px 30px -4px rgba(15,23,42,.09),0 28px 54px -14px rgba(15,23,42,.13),inset 0 1px 0 rgba(255,255,255,1)}
 :root[data-theme=dark] .card{background:var(--glass);border-color:rgba(255,255,255,.10);box-shadow:0 2px 6px rgba(0,0,0,.35),0 14px 32px -4px rgba(0,0,0,.52),0 26px 52px -12px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.09)}
 :root[data-theme=dark] .card:hover{border-color:rgba(255,255,255,.18);box-shadow:0 4px 10px rgba(0,0,0,.45),0 20px 42px -6px rgba(0,0,0,.64),0 34px 64px -14px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.14)}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .card{background:var(--glass);border-color:rgba(255,255,255,.10);box-shadow:0 2px 6px rgba(0,0,0,.35),0 14px 32px -4px rgba(0,0,0,.52),0 26px 52px -12px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.09)}}
@@ -162,21 +201,49 @@ select option{background:var(--bg);color:var(--tx)}
 .exp-stamp{position:absolute;right:20px;top:50%;transform:translateY(-50%) rotate(-8deg);border:2px solid rgba(159,29,38,.36);color:rgba(159,29,38,.56);padding:3px 10px;border-radius:7px;font-size:11px;font-weight:900;letter-spacing:.09em;pointer-events:none;z-index:2}
 :root[data-theme=dark] .exp-stamp{border-color:rgba(248,113,113,.38);color:rgba(248,113,113,.60)}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .exp-stamp{border-color:rgba(248,113,113,.38);color:rgba(248,113,113,.60)}}
-.card.sum-fill{flex-direction:column;align-items:stretch;justify-content:center;gap:12px;padding:18px 24px}
-.card.sum-fill .sf-hd{display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid var(--ln);font-size:13px;font-weight:800;color:var(--tx)}
-.card.sum-fill .sf-hd .sf-brand{font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--red2)}
-.card.sum-fill .sf-cols{display:grid;grid-template-columns:repeat(3,1fr);align-items:center}
-.card.sum-fill .sf-col{text-align:center;padding:2px 6px;border-right:1px solid var(--ln)}
-.card.sum-fill .sf-col:last-child{border-right:0}
-.card.sum-fill .sf-col b{display:block;font-size:24px;font-weight:800;line-height:1.05;letter-spacing:-.02em}
-.card.sum-fill .sf-col span{display:block;font-size:11px;color:var(--sub);margin-top:4px;font-weight:500}
+.card.sum-fill{flex-direction:column;align-items:stretch;justify-content:space-between;gap:0;padding:0}
+.card.sum-fill.st-v8{padding:0;gap:0}
+.card.sum-fill.sum-full{grid-column:1 / -1}
+.sum-lt3-body{padding:18px 22px 20px;display:flex;flex-direction:column;gap:14px;flex:1;justify-content:center}
+.card.sum-fill:not(.sum-full) .sum-lt3-body{padding:16px 18px 18px}
+.sum-lt3-hd{display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:800;color:var(--tx);letter-spacing:-.01em}
+.sum-lt3-cols{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;align-items:center}
+.sum-lt3-cols.cols-5{grid-template-columns:1.15fr 1fr 1fr 1fr 1fr}
+.sum-lt3-col{text-align:center;padding:4px 8px;border-right:1px solid var(--ln)}
+.sum-lt3-col:last-child{border-right:0}
+.sum-lt3-col b{display:block;font-size:28px;font-weight:800;line-height:1.05;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.card.sum-fill:not(.sum-full) .sum-lt3-col b{font-size:22px}
+.sum-lt3-lbl{display:inline-flex;align-items:center;justify-content:center;gap:5px;margin-top:6px;font-size:11.5px;font-weight:600;color:var(--sub);white-space:nowrap}
+.sdot{width:7px;height:7px;border-radius:999px;flex:none;display:inline-block}
+.sdot.green{background:#16a34a}.sdot.blue{background:#0284c7}.sdot.red{background:#dc2626}.sdot.muted{background:#9ca3af}.sdot.amber{background:#f59e0b}
+:root[data-theme=dark] .sdot.green{background:#4ade80}:root[data-theme=dark] .sdot.blue{background:#38bdf8}:root[data-theme=dark] .sdot.red{background:#f87171}:root[data-theme=dark] .sdot.amber{background:#fbbf24}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .sdot.green{background:#4ade80}:root[data-theme=auto] .sdot.blue{background:#38bdf8}:root[data-theme=auto] .sdot.red{background:#f87171}:root[data-theme=auto] .sdot.amber{background:#fbbf24}}
+.sum-lt3-strip{background:linear-gradient(90deg,#2a0b0e 0%,#58131a 100%);padding:10px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.card.sum-fill:not(.sum-full) .sum-lt3-strip{padding:9px 18px}
+:root[data-theme=dark] .sum-lt3-strip{background:linear-gradient(90deg,#24090c 0%,#4d1117 100%)}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .sum-lt3-strip{background:linear-gradient(90deg,#24090c 0%,#4d1117 100%)}}
+.sum-lt3-strip .strip-left{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:rgba(255,255,255,.94);font-variant-numeric:tabular-nums}
+.sum-lt3-strip .strip-left svg{width:13px;height:13px;stroke:rgba(255,255,255,.78);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sum-lt3-strip .strip-right{font-size:11.5px;font-weight:600;color:rgba(255,255,255,.72);font-variant-numeric:tabular-nums}
+@media(max-width:560px){.sum-lt3-cols,.sum-lt3-cols.cols-5{grid-template-columns:repeat(2,1fr);row-gap:14px}.sum-lt3-col:nth-child(2n){border-right:0}}
+.card.unset-card{border-color:rgba(245,158,11,.40)}
+.qs-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;background:rgba(245,158,11,.10);border:1px dashed rgba(245,158,11,.44);border-radius:11px;padding:5px 9px}
+.qs-lbl{font-size:11px;font-weight:700;color:#b45309;white-space:nowrap}
+:root[data-theme=dark] .qs-lbl{color:#fbbf24}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .qs-lbl{color:#fbbf24}}
+.qs-chips{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.qs-chip{border:1px solid var(--ln);background:var(--glass);color:var(--tx);padding:3px 8px;border-radius:99px;font:700 11px inherit;font-family:inherit;cursor:pointer;transition:.14s}
+.qs-chip:hover{background:linear-gradient(135deg,var(--red),var(--red2));color:#fff;border-color:transparent;transform:translateY(-1px)}
+.qs-chip:active{transform:scale(.94)}
+.qs-chip.qs-more{background:transparent;color:var(--sub);padding:3px 6px}
 .ring{position:relative;width:96px;height:96px;flex:none;display:flex;align-items:center;justify-content:center}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
-.ring circle.tr,.ring circle.p{fill:none;stroke-width:9.5}
+.ring circle.tr{fill:none;stroke-width:9.5}
+.ring circle.p{fill:none}
 .ring .dial-bg{fill:#ffffff;stroke:#cbd5e1;stroke-width:1.4}
 .ring .tr{stroke:#d8e0ea}
-.ring .p-outline{stroke:rgba(15,23,42,.24);stroke-width:11.8;stroke-linecap:round;stroke-dasharray:245;stroke-dashoffset:245;transition:stroke-dashoffset 1.25s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d)}
-.ring .p{stroke-linecap:round;stroke-dasharray:245;stroke-dashoffset:245;transition:stroke-dashoffset 1.25s cubic-bezier(.2,.8,.2,1);transition-delay:var(--d)}
+.ring .p-outline{stroke:rgba(15,23,42,.24);stroke-width:11.8;stroke-linecap:round;stroke-dasharray:var(--c,245);stroke-dashoffset:var(--c,245);transition:stroke-dashoffset .45s cubic-bezier(.22,1,.36,1);transition-delay:var(--d)}
+.ring .p{stroke-linecap:round;stroke-dasharray:var(--c,245);stroke-dashoffset:var(--c,245);transition:stroke-dashoffset .45s cubic-bezier(.22,1,.36,1);transition-delay:var(--d)}
 .go .ring .p,.go .ring .p-outline{stroke-dashoffset:var(--o)}
 .ring-dome{position:absolute;width:64%;height:64%;border-radius:99px;background:#ffffff;box-shadow:0 3px 10px rgba(15,23,42,.08);border:1px solid rgba(226,232,240,.85);pointer-events:none}
 :root[data-theme=dark] .ring .dial-bg{fill:#1f2937;stroke:#64748b;stroke-width:2.4}
@@ -188,8 +255,7 @@ select option{background:var(--bg);color:var(--tx)}
 .ct b{font-size:18px;font-weight:800;letter-spacing:-.03em;color:#0f172a}.ct i{font-style:normal;font-size:9.5px;font-weight:600;color:#64748b;margin-top:3px}
 :root[data-theme=dark] .ct b{color:#f8fafc}:root[data-theme=dark] .ct i{color:#9ca3af}
 @media(prefers-color-scheme:dark){:root[data-theme=auto] .ct b{color:#f8fafc}:root[data-theme=auto] .ct i{color:#9ca3af}}
-.lt .ring svg{animation:spin 10s linear infinite}
-.low .ring .p{animation:pl 1.8s ease-in-out infinite 2s}
+.low .ring .p{animation:pl 1.8s ease-in-out infinite .6s}
 .inf{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
 
 .card-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
@@ -239,7 +305,7 @@ select option{background:var(--bg);color:var(--tx)}
 
 /* V8: White 3D Soft Clay on Apple Light Gray (#f2f2f7) */
 .card.st-v8{border-radius:28px;padding:16px 22px;gap:18px;background:#ffffff;border:1px solid rgba(255,255,255,.95);box-shadow:8px 8px 18px rgba(148,163,184,.28),-6px -6px 14px rgba(255,255,255,.95)}
-.card.st-v8:hover{transform:translateY(-3px);box-shadow:11px 12px 24px rgba(148,163,184,.36),-8px -8px 18px #ffffff}
+.card.st-v8:hover{transform:translateY(-4px) scale(1.012);box-shadow:11px 12px 24px rgba(148,163,184,.36),-8px -8px 18px #ffffff}
 .card.st-v8 .v8-well{border-radius:99px;padding:6px;background:#f5f5f7;flex:none;box-shadow:inset 4px 4px 8px rgba(148,163,184,.26),inset -4px -4px 8px #ffffff}
 .card.st-v8 .ring{width:84px;height:84px}
 :root[data-theme=dark] .card.st-v8{background:linear-gradient(155deg,#252c3f 0%,#1a1f2e 100%);border-color:rgba(255,255,255,.11);box-shadow:0 2px 6px rgba(0,0,0,.45),10px 14px 26px rgba(0,0,0,.68),-6px -6px 16px rgba(255,255,255,.055),inset 0 1.5px 0 rgba(255,255,255,.14),inset 0 -3px 7px rgba(0,0,0,.42)}
@@ -248,21 +314,29 @@ select option{background:var(--bg);color:var(--tx)}
 .plain{font-size:13.5px;color:var(--sub);padding:28px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
 .plain-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 
-/* เมนูนำทาง (Dock — Sliding Pill) */
-.dock{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(400px,92vw);display:flex;background:var(--glass);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);border:1px solid var(--ln);border-radius:30px;padding:6px;box-shadow:0 12px 40px rgba(0,0,0,.18);z-index:5}
-.dock-slider{position:absolute;top:6px;bottom:6px;left:0;border-radius:24px;background:linear-gradient(135deg,#2c2c2e,var(--red));box-shadow:0 4px 16px rgba(159,29,38,.38);transition:transform .32s cubic-bezier(.3,1.25,.5,1),width .32s cubic-bezier(.3,1.25,.5,1);pointer-events:none;z-index:0}
-.dock button{position:relative;z-index:1;flex:1;border:0;background:none;color:var(--sub);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border-radius:24px;font:11px inherit;font-family:inherit;cursor:pointer;transition:color .24s ease;outline:0}
-.dock svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.dock button.on{color:#fff}
-.dock-badge{display:none;position:absolute;top:4px;right:calc(50% - 24px);min-width:17px;height:17px;padding:0 5px;border-radius:99px;background:var(--red2);color:#fff;font-size:10px;font-weight:800;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+/* เมนูนำทาง (Dock — P1 iOS 26 Liquid Glass Pill, คง backdrop-filter เฉพาะ Floating Dock) */
+.dock{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:fit-content;max-width:calc(100vw - 24px);height:70px;display:inline-flex;align-items:center;gap:5px;padding:6px;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.64) 0%,rgba(255,255,255,.44) 100%);backdrop-filter:blur(28px) saturate(200%);-webkit-backdrop-filter:blur(28px) saturate(200%);border:.5px solid rgba(255,255,255,.78);box-shadow:0 12px 30px rgba(0,0,0,.11),0 2px 8px rgba(0,0,0,.05),inset 0 1px 1px rgba(255,255,255,.92),inset 0 -.5px 1px rgba(0,0,0,.06);user-select:none;z-index:5}
+.dock-slider{position:absolute;top:0;left:0;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.86) 0%,rgba(255,255,255,.64) 100%);border:.5px solid rgba(255,255,255,.95);box-shadow:0 3px 10px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,1);transition:transform .18s cubic-bezier(.22,1,.36,1),width .18s cubic-bezier(.22,1,.36,1);will-change:transform,width;pointer-events:none;z-index:0}
+.dock button{position:relative;z-index:1;min-width:124px;height:58px;flex:0 1 auto;border:0;background:none;color:rgba(28,28,30,.64);display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0 22px;border-radius:999px;font-family:inherit;font-size:14px;cursor:pointer;transition:color .18s ease,transform .14s ease;outline:0}
+.dock button:active{transform:scale(.95)}
+.dock button.on{color:var(--red)}
+.dock .dock-ic{position:relative;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;line-height:0}
+.dock svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block}
+.dock-lbl{font-size:14px;font-weight:700;line-height:1;letter-spacing:-.01em;white-space:nowrap}
+.dock-badge{display:none;position:absolute;top:-7px;right:-12px;min-width:21px;height:21px;padding:0 5px;border-radius:999px;background:#e02424;color:#fff;font-size:11.5px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(224,36,36,.35)}
 .dock-badge.on{display:inline-flex}
-.dock button.on .dock-badge{background:#fff;color:var(--red)}
+@media(max-width:560px){.dock button{min-width:74px;padding:0 12px}}
+:root[data-theme=dark] .dock{background:linear-gradient(180deg,rgba(46,48,58,.62) 0%,rgba(28,30,38,.54) 100%);border:.5px solid rgba(255,255,255,.22);box-shadow:0 16px 38px rgba(0,0,0,.52),0 2px 8px rgba(0,0,0,.30),inset 0 1px .5px rgba(255,255,255,.24),inset 0 -.5px 1px rgba(0,0,0,.45)}
+:root[data-theme=dark] .dock-slider{background:linear-gradient(180deg,rgba(255,255,255,.18) 0%,rgba(255,255,255,.10) 100%);border:.5px solid rgba(255,255,255,.22);box-shadow:0 4px 12px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.22)}
+:root[data-theme=dark] .dock button{color:rgba(235,235,245,.60)}
+:root[data-theme=dark] .dock button.on{color:#ff5c67}
+@media(prefers-color-scheme:dark){:root[data-theme=auto] .dock{background:linear-gradient(180deg,rgba(46,48,58,.62) 0%,rgba(28,30,38,.54) 100%);border:.5px solid rgba(255,255,255,.22);box-shadow:0 16px 38px rgba(0,0,0,.52),0 2px 8px rgba(0,0,0,.30),inset 0 1px .5px rgba(255,255,255,.24),inset 0 -.5px 1px rgba(0,0,0,.45)}:root[data-theme=auto] .dock-slider{background:linear-gradient(180deg,rgba(255,255,255,.18) 0%,rgba(255,255,255,.10) 100%);border:.5px solid rgba(255,255,255,.22);box-shadow:0 4px 12px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.22)}:root[data-theme=auto] .dock button{color:rgba(235,235,245,.60)}:root[data-theme=auto] .dock button.on{color:#ff5c67}}
 
 /* แจ้งเตือน Toast & Modal พรีวิวรูป */
-#toast{position:fixed;top:20px;left:50%;transform:translate(-50%,-80px);background:#000;color:#fff;padding:10px 20px;border-radius:99px;font-size:14px;transition:.4s cubic-bezier(.3,1.4,.5,1);z-index:20}
+#toast{position:fixed;top:20px;left:50%;transform:translate(-50%,-80px);background:#000;color:#fff;padding:10px 20px;border-radius:99px;font-size:14px;transition:transform .22s cubic-bezier(.22,1,.36,1);z-index:20}
 #toast.on{transform:translate(-50%,0)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;z-index:30}
-.modal.on{display:flex;animation:up .3s ease}
+.modal.on{display:flex;animation:up .18s cubic-bezier(.22,1,.36,1)}
 .modal img{max-width:100%;max-height:75vh;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.5);object-fit:contain}
 .modal-bar{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;justify-content:center}
 .edit-box{background:var(--bg);border:1px solid var(--ln);border-radius:24px;padding:20px;width:min(420px,92vw);box-shadow:0 20px 50px rgba(0,0,0,.4)}
@@ -276,11 +350,12 @@ select option{background:var(--bg);color:var(--tx)}
 .edit-field input{width:100%!important}
 
 /* แอนิเมชัน */
-body.noanim *,body.noanim *:after{animation:none!important;transition:none!important}body.noanim .card{opacity:1}body.noanim .card.exp{opacity:.72}
-@keyframes up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-@keyframes upExp{from{opacity:0;transform:translateY(16px)}to{opacity:.72;transform:none}}
-@keyframes spin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}
-@keyframes pl{50%{filter:drop-shadow(0 0 9px rgba(224,65,76,.95))}}
+body.noanim *,body.noanim *:after,body.noanim .page.on{animation:none!important;transition:none!important}body.noanim .card{opacity:1}body.noanim .card.exp{opacity:.78}body.noanim .ring .p,body.noanim .ring .p-outline{stroke-dashoffset:var(--o)}
+@keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes pgSlideR{from{opacity:0;transform:translate3d(16px,0,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes pgSlideL{from{opacity:0;transform:translate3d(-16px,0,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes upExp{from{opacity:0;transform:translateY(10px)}to{opacity:.78;transform:none}}
+@keyframes pl{50%{opacity:.68}}
 
 /* การซ่อนสินค้า */
 .addrow{display:flex;gap:8px}.addrow input{flex:1;width:auto}
@@ -352,10 +427,8 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
   :root[data-theme=auto] .itec-info-grid .kv.copied .kv-cp{color:#4ade80;background:rgba(74,222,128,.18)}
 }
 @media(min-width:640px){
-  .itec-info-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
-  .itec-info-grid .kv{grid-column:span 2}
-  .itec-info-grid .kv.kv-wide{grid-column:span 2}
-  .itec-info-grid .kv.kv-full{grid-column:span 4}
+  .itec-info-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .itec-info-grid .kv,.itec-info-grid .kv.kv-wide,.itec-info-grid .kv.kv-full{grid-column:auto}
 }
 .manual-grid{display:grid;grid-template-columns:1fr;gap:12px}
 .manual-col{display:flex;flex-direction:column;gap:6px}
@@ -379,10 +452,8 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
 
 /* หน้าจอคอมพิวเตอร์ (Desktop) */
 @media(min-width:900px){
-  main{max-width:1180px;margin:0 auto;padding:36px 36px 115px}
+  main{max-width:1180px;margin:0 auto;padding:36px 36px 144px}
   h1{font-size:36px}.sub{font-size:15px}
-  .dock{width:min(460px,92vw)}
-  .dock button{padding:9px 0;font-size:12px}
   #p-in.on{display:flex;flex-direction:column;gap:14px}
   #p-in .glass{margin-bottom:0}
   .manual-grid{grid-template-columns:1.4fr 1fr}
@@ -394,9 +465,9 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
   .stats{grid-template-columns:repeat(3,minmax(0,1fr));max-width:720px}
   .add-grid{grid-template-columns:1.6fr 1fr 130px auto;align-items:center}
   .add-grid-row{display:contents}
-  #list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  #list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:stretch}
   #list .card{margin:0}
-  #p-st.on{max-width:680px}
+  #p-st.on{max-width:680px;margin:0 auto}
 }
 </style>
 </head>
@@ -422,6 +493,7 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
           <input id="itecQuery" type="text" placeholder="พิมพ์หรือวาง ชื่อลูกค้า / เบอร์มือถือ / เลขคำสั่งซื้อ Shopee, Lazada, TikTok…" autocomplete="off">
           <button id="itecClearQueryBtn" class="itec-q-clr" type="button" title="ล้างช่องค้นหา (Esc)">×</button>
         </div>
+        <button id="itecPasteFetchBtn" class="btn sm sec" type="button" title="วางจากคลิปบอร์ดแล้วดึงบิลทันที">วาง &amp; ดึง</button>
         <button id="itecFetchBillBtn" class="btn sm" type="button">ดึงบิลจาก iTec</button>
       </div>
       <div class="itec-opts">
@@ -454,17 +526,23 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
       <div id="tg" class="tgs"></div>
     </div>
     <div class="glass">
-      <div class="hd">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <b>ข้อความที่จัดเรียงแล้ว</b>
+      <div class="hd-clean-top">
+        <div class="hd-clean-left">
+          <b style="font-size:15px">ข้อความที่จัดเรียงแล้ว</b>
           <span id="outWarrantyBadge" class="out-wbadge"></span>
+          <button id="outStartDateBadge" type="button" class="out-date-badge" title="คลิกเพื่อแก้ไขวันเริ่มประกัน"></button>
         </div>
-        <div class="hd-acts">
+        <div class="hd-clean-right">
           <button id="goDashBtn" class="btn sm sec" type="button" title="เปิดหน้าแดชบอร์ดประกัน">ดูแดชบอร์ด ↗</button>
-          <button id="cpSnAll" class="btn sm sec" type="button" title="คัดลอกเฉพาะชื่อสินค้า + S/N ทุกชิ้น">คัดลอก S/N</button>
-          <button id="modeBtn" class="btn sm sec">คัดลอกรายชิ้น</button>
-          <button id="cpPc" class="btn sm sec">คัดลอกเฉพาะคอมประกอบ</button>
           <button id="cp" class="btn sm">คัดลอกทั้งหมด</button>
+        </div>
+      </div>
+      <div class="hd-clean-sub">
+        <span class="hd-sub-lbl">ตัวเลือกคัดลอกเพิ่มเติม</span>
+        <div class="hd-sub-acts">
+          <button id="cpSnAll" class="btn sm ghost" type="button" title="คัดลอกเฉพาะชื่อสินค้า + S/N ทุกชิ้น">คัดลอก S/N</button>
+          <button id="modeBtn" class="btn sm ghost" type="button">คัดลอกรายชิ้น</button>
+          <button id="cpPc" class="btn sm ghost" type="button">คัดลอกเฉพาะคอมประกอบ</button>
         </div>
       </div>
       <textarea id="out" readonly placeholder="ผลลัพธ์จะแสดงที่นี่"></textarea>
@@ -473,7 +551,7 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
     <div id="manualInputBox" class="glass fold">
       <button type="button" class="fold-hd" aria-expanded="false">
         <span class="fl"><svg viewBox="0 0 24 24"><path d="M8 4h8l4 4v12H4V4h4zM8 12h8M8 16h5"/></svg><span>วางข้อความเอง / แก้ไขข้อมูลดิบ (Manual)</span></span>
-        <span class="fr"><span id="stl" class="fold-badge">ยังไม่พบวันที่</span><svg class="fold-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+        <span class="fr"><svg class="fold-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
       </button>
       <div class="fold-body">
         <div class="hd" style="margin-bottom:10px">
@@ -551,8 +629,10 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
         <button data-f="all" class="on">ทั้งหมด</button>
         <button data-f="low">ใกล้หมด / หมดประกัน</button>
         <button data-f="lt">Lifetime (LT)</button>
+        <button data-f="unset" style="display:none">ยังไม่ระบุ</button>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="subbar-lbl">ธีมภาพ:</span>
         <div id="exportTplPills" class="dbt-seg" title="สไตล์ภาพส่งลูกค้า">
           <button type="button" class="on" data-tpl="classic">ธีมสว่าง</button>
           <button type="button" data-tpl="carbon">ธีมมืด</button>
@@ -615,16 +695,29 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
   <!-- หน้า 3: ตั้งค่า -->
   <section id="p-st" class="page">
     <h1>ตั้งค่า</h1>
+    <p class="sub">จัดการธีมหน้าจอแอป วันเริ่มประกัน การเชื่อมต่อ Windows Bridge และรูปแบบภาพส่งลูกค้า</p>
     <div class="glass">
-      <div class="row"><span>ธีม</span>
-        <div class="seg" id="theme"><button data-v="auto">อัตโนมัติ</button><button data-v="light">Crimson Glass</button><button data-v="dark">Obsidian Pro</button></div>
+      <div class="row"><span>ธีมหน้าจอแอป</span>
+        <div class="seg" id="theme"><button data-v="auto">อัตโนมัติ</button><button data-v="light">สว่าง</button><button data-v="dark">มืด</button></div>
       </div>
       <div class="row"><span>ชื่อร้าน (แสดงบนกราฟฟิก)</span><input id="shop" type="text"></div>
-      <div class="row"><span>วันเริ่มประกัน (ว่าง = อ่านจากข้อความ)</span><input id="start" type="date"></div>
+      <div class="row">
+        <span>วันเริ่มประกัน (ว่าง = อ่านจากข้อความ)</span>
+        <div class="date-ctrl">
+          <input id="start" type="date">
+          <span id="startThaiReadout" class="thai-date-pill">อัตโนมัติ</span>
+          <span id="startClearWrap" class="clear-btn-wrap">
+            <button id="startClearBtn" class="btn sm sec" type="button" title="ล้างวันเริ่มประกัน" tabindex="-1">ล้าง</button>
+          </span>
+        </div>
+      </div>
       <div id="stg"></div>
     </div>
     <div class="glass">
-      <div class="hd"><b>One Click iTec (Windows Bridge)</b></div>
+      <div class="hd">
+        <b>One Click iTec (Windows Bridge)</b>
+        <span id="stBridgePill" class="itec-pill">กำลังตรวจสอบ…</span>
+      </div>
       <div class="tg" id="itecAutoStartTg">
         <span>เปิดทำงานอัตโนมัติพร้อม Windows (ซ่อนใน System Tray)</span>
         <div class="sw"></div>
@@ -633,21 +726,42 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
         <span>เปิดใช้งาน เช็กสต็อก iTec (แท็บเช็กสต็อก + คีย์ลัด F10)</span>
         <div class="sw"></div>
       </div>
+      <div class="kbd-bar">
+        <span>คีย์ลัดทั่วเครื่อง:</span>
+        <span class="kbd-item"><kbd>F9</kbd> ดึงบิล</span>
+        <span class="kbd-item"><kbd>F10</kbd> เช็กสต็อก</span>
+      </div>
     </div>
     <div class="glass">
       <div class="hd"><b>เปิด / ปิด หัวข้อหน้าแดชบอร์ด</b></div>
-      <p class="sub" style="margin:0 0 10px;font-size:12.5px">เลือกแสดงหรือซ่อนส่วนประกอบต่างๆ บนหน้าแดชบอร์ดและภาพที่บันทึก</p>
-      <div id="dbtg"></div>
+      <p class="sub" style="margin:0 0 10px;font-size:12.5px">เลือกแสดงหรือซ่อนส่วนประกอบต่างๆ แยกตามหน้าจอแดชบอร์ดและภาพส่งลูกค้า</p>
+      <div class="tg-grp-title">หน้าจอแดชบอร์ด</div>
+      <div id="dbtgScreen" class="dbtg-grid"></div>
+      <div class="tg-grp-title">ภาพส่งลูกค้า</div>
+      <div id="dbtgExport" class="dbtg-grid"></div>
+    </div>
+    <div class="glass">
+      <div class="hd"><b>เกี่ยวกับ / รีเซ็ต</b></div>
+      <div class="about-row">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="ver-pill">v1.7.34</span>
+          <span style="font-size:12.5px;color:var(--sub)">One Click iTec • iCheck</span>
+        </div>
+        <div class="hd-acts">
+          <button id="stCheckUpdateBtn" class="btn sm sec" type="button">ตรวจอัปเดต</button>
+          <button id="stResetDefaultsBtn" class="btn sm danger" type="button">รีเซ็ตค่าเริ่มต้น</button>
+        </div>
+      </div>
     </div>
   </section>
 </main>
 
 <!-- แถบนำทางด้านล่าง / ด้านข้าง -->
 <nav class="dock">
-  <button data-p="p-in" class="on"><svg viewBox="0 0 24 24"><path d="M8 4h8l4 4v12H4V4h4zM8 12h8M8 16h5"/></svg><span>ดึงบิล</span></button>
-  <button data-p="p-stock"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg><span>เช็กสต็อก</span></button>
-  <button data-p="p-db"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>แดชบอร์ด</span><span id="dockDbBadge" class="dock-badge"></span></button>
-  <button data-p="p-st"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><span>ตั้งค่า</span></button>
+  <button data-p="p-in" class="on"><span class="dock-ic"><svg viewBox="0 0 24 24"><path d="M8 4h8l4 4v12H4V4h4zM8 12h8M8 16h5"/></svg></span><span class="dock-lbl">ดึงบิล</span></button>
+  <button data-p="p-stock"><span class="dock-ic"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg></span><span class="dock-lbl">เช็กสต็อก</span></button>
+  <button data-p="p-db"><span class="dock-ic"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span id="dockDbBadge" class="dock-badge"></span></span><span class="dock-lbl">แดชบอร์ด</span></button>
+  <button data-p="p-st"><span class="dock-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="dock-lbl">ตั้งค่า</span></button>
 </nav>
 
 <!-- แจ้งเตือน & หน้าต่างพรีวิวรูปภาพสำหรับมือถือ -->
@@ -672,6 +786,7 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
         <button data-w="2Y">2 ปี</button>
         <button data-w="3Y">3 ปี</button>
         <button data-w="5Y">5 ปี</button>
+        <button data-w="7Y">7 ปี</button>
         <button data-w="10Y">10 ปี</button>
         <button data-w="LT">Lifetime (LT)</button>
         <button data-w="6M">6 เดือน</button>
@@ -683,10 +798,28 @@ body.noanim *,body.noanim *:after{animation:none!important;transition:none!impor
       <label>Serial Number (SN)</label>
       <input id="editSn" type="text" placeholder="ระบุ SN (ถ้ามี)">
     </div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap">
       <button id="editDel" class="btn sec" style="margin-right:auto;display:none;background:rgba(220,38,38,.14);color:#dc2626">ลบรายการนี้</button>
+      <button id="editHide" class="btn sec" type="button" style="margin-right:auto" title="ซ่อนสินค้ารายการนี้จากแดชบอร์ดและภาพ">ซ่อนจากแดชบอร์ด</button>
       <button id="editCancel" class="btn sec">ยกเลิก</button>
       <button id="editSave" class="btn">บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- หน้าต่างแก้ไขวันเริ่มประกันด่วน -->
+<div id="dateModal" class="modal">
+  <div class="edit-box" style="width:min(360px,92vw)">
+    <h3>แก้ไขวันเริ่มประกัน</h3>
+    <p>วันที่นี้ใช้คำนวณวันหมดประกันและเปอร์เซ็นต์คงเหลือทั้งแอป</p>
+    <div class="edit-field">
+      <label>เลือกวันเริ่มประกัน</label>
+      <input id="quickDateInput" type="date">
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap">
+      <button id="quickDateClear" class="btn sm sec" type="button" style="margin-right:auto">ใช้วันที่ในบิล</button>
+      <button id="quickDateCancel" class="btn sm sec" type="button">ยกเลิก</button>
+      <button id="quickDateSave" class="btn sm" type="button">บันทึกวันที่</button>
     </div>
   </div>
 </div>
@@ -716,6 +849,7 @@ let itemCopyMode = false;
 let editingKey = null;
 let editingManualId = null;
 let editingRawSn = '';
+let editingName = '';
 let editingW = 'AUTO';
 let lastBlobUrl = null;
 let toastTimer = null;
@@ -1012,12 +1146,31 @@ function toast(t) {
 }
 
 function toggles(box, list) {
+  if (!box) return;
   box.innerHTML = list.map(([k, n]) => '<div class="tg' + (S[k] ? ' on' : '') + '" data-k="' + k + '"><span>' + n + '</span><div class="sw"></div></div>').join('');
   box.querySelectorAll('.tg').forEach(e => e.onclick = () => {
     const k = e.dataset.k;
-    S[k] = !S[k]; e.classList.toggle('on'); save(); apply();
-    if (['num', 'sn', 'nos', 'warr', 'dt', 'be'].includes(k)) refresh();
-    else if (k.startsWith('db')) renderDash();
+    S[k] = !S[k]; e.classList.toggle('on', S[k]);
+    if (k === 'dt' && S.dt && !S.warr) {
+      S.warr = true;
+      const wEl = box.querySelector('.tg[data-k="warr"]');
+      if (wEl) {
+        wEl.classList.add('on', 'auto-flash');
+        setTimeout(() => wEl.classList.remove('auto-flash'), 900);
+      }
+      toast("เปิด 'ข้อมูลประกัน' อัตโนมัติเพื่อแสดงวันหมดประกัน");
+    } else if (k === 'warr' && !S.warr && S.dt) {
+      S.dt = false;
+      const dtEl = box.querySelector('.tg[data-k="dt"]');
+      if (dtEl) dtEl.classList.remove('on');
+    }
+    save(); apply();
+    if (['num', 'sn', 'nos', 'warr', 'dt', 'be'].includes(k)) {
+      refresh();
+      if (k === 'be' && typeof window.__reRenderBillInfo === 'function') window.__reRenderBillInfo();
+    } else if (k.startsWith('db')) {
+      renderDash();
+    }
   });
 }
 
@@ -1027,10 +1180,21 @@ function apply() {
   document.querySelectorAll('#theme button').forEach(b => b.classList.toggle('on', b.dataset.v === S.theme));
 }
 
-function count(el, to) {
-  if (!S.anim) { el.textContent = to; return; }
+let activeCountRafs = [];
+function cancelCounts() {
+  if (!activeCountRafs.length) return;
+  activeCountRafs.forEach(id => cancelAnimationFrame(id));
+  activeCountRafs = [];
+}
+
+function count(el, to, suffix = '') {
+  if (!S.anim) { el.textContent = to + suffix; return; }
   const t0 = performance.now();
-  (function f(t) { const k = Math.min(1, (t - t0) / 900); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0);
+  (function f(t) {
+    const k = Math.min(1, (t - t0) / 350);
+    el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))) + suffix;
+    if (k < 1) activeCountRafs.push(requestAnimationFrame(f));
+  })(t0);
 }
 
 // กำหนดสีกราฟ % ประกันแบบไล่เฉดต่อเนื่อง เขียวมรกต (90-100%) → เขียวอมเหลือง (70%) → เหลืองอำพัน (52%) → ส้ม (32%) → แดง (0%)
@@ -1118,24 +1282,26 @@ function buildRingHtml(i, pct, p, col, isLt, isExp, isUndated, hasW, dark, rs) {
     const liftUp = !onLiquid && frac > 0.18;
     const tyMain = liftUp ? 43 : 52;
     const tySub = liftUp ? 55 : 65;
+    const pctAttr = (hasW && !isUndated && !isLt && !isExp && pct > 0) ? ' class="ring-pct" data-pct="' + pct + '"' : '';
     return '<div class="ring"><svg viewBox="0 0 100 100" style="transform:none">' +
       '<defs><clipPath id="cp_' + gid + '"><circle cx="50" cy="50" r="42"/></clipPath>' +
       '<linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="' + c0 + '"/><stop offset="55%" stop-color="' + c1 + '"/><stop offset="100%" stop-color="' + c2 + '"/></linearGradient></defs>' +
       '<circle cx="50" cy="50" r="44" fill="' + orbBg + '" stroke="' + orbRim + '" stroke-width="2"/>' +
       '<g clip-path="url(#cp_' + gid + ')">' + waveSvg + '</g>' +
       '<ellipse cx="50" cy="24" rx="19" ry="6.5" fill="rgba(255,255,255,.38)"/>' +
-      '<text x="50" y="' + tyMain + '" text-anchor="middle" font-size="18" font-weight="800" fill="' + lTx + '">' + mainTxt + '</text>' +
+      '<text' + pctAttr + ' x="50" y="' + tyMain + '" text-anchor="middle" font-size="18" font-weight="800" fill="' + lTx + '">' + mainTxt + '</text>' +
       '<text x="50" y="' + tySub + '" text-anchor="middle" font-size="9.5" font-weight="600" fill="' + lSub + '">' + subTxt + '</text>' +
     '</svg></div>';
   }
 
   // G6 (Default / หลัก): Bold Apple Activity Thick Ring (13.5px + Soft Status Track)
-  const r = 38, circ = 2 * Math.PI * r, dash = (frac * circ).toFixed(1);
+  const r = 38, circ = 2 * Math.PI * r, offset = (circ * (1 - frac)).toFixed(1);
+  const pctAttr = (hasW && !isUndated && !isLt && !isExp && pct > 0) ? ' class="ring-pct" data-pct="' + pct + '"' : '';
   return '<div class="ring"><svg viewBox="0 0 100 100" style="transform:none">' +
     '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="' + c0 + '"/><stop offset="50%" stop-color="' + c1 + '"/><stop offset="100%" stop-color="' + c2 + '"/></linearGradient></defs>' +
     '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="' + soft + '" stroke-width="13.5"/>' +
-    (frac > 0 ? '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="url(#' + gid + ')" stroke-width="13.5" stroke-dasharray="' + dash + ' ' + circ.toFixed(1) + '" stroke-linecap="round" transform="rotate(-90 50 50)"/>' : '') +
-    '<text x="50" y="51" text-anchor="middle" font-size="18" font-weight="800" fill="' + txCol + '">' + mainTxt + '</text>' +
+    (frac > 0 ? '<circle class="p" cx="50" cy="50" r="' + r + '" fill="none" stroke="url(#' + gid + ')" stroke-width="13.5" style="--c:' + circ.toFixed(1) + ';--o:' + offset + '" stroke-linecap="round" transform="rotate(-90 50 50)"/>' : '') +
+    '<text' + pctAttr + ' x="50" y="51" text-anchor="middle" font-size="18" font-weight="800" fill="' + txCol + '">' + mainTxt + '</text>' +
     '<text x="50" y="64" text-anchor="middle" font-size="9.5" font-weight="600" fill="' + subCol + '">' + subTxt + '</text>' +
   '</svg></div>';
 }
@@ -1145,6 +1311,7 @@ function openEdit(it) {
   editingKey = it.key;
   editingManualId = it.manual ? it.id : null;
   editingRawSn = it.rawSn || '';
+  editingName = it.name || '';
   if (it.manual) {
     const m = S.manualItems.find(x => x.id === it.id);
     editingW = m ? m.wCode : 'AUTO';
@@ -1155,8 +1322,69 @@ function openEdit(it) {
   $('#editName').textContent = it.name;
   $('#editSn').value = it.sn || '';
   $('#editDel').style.display = it.manual ? 'inline-block' : 'none';
+  const hideBtn = $('#editHide');
+  if (hideBtn) hideBtn.style.display = it.manual ? 'none' : 'inline-block';
   document.querySelectorAll('#wopts button').forEach(b => b.classList.toggle('on', b.dataset.w === editingW));
   $('#editModal').classList.add('on');
+}
+
+// ตั้งค่าระยะประกันด่วน 1 คลิกสำหรับรายการที่ยังไม่ระบุ
+function quickSetWarranty(it, wCode) {
+  if (!it) return;
+  if (it.manual) {
+    const m = S.manualItems.find(x => x.id === it.id);
+    if (m) m.wCode = wCode;
+  } else {
+    S.overrides[it.key] = Object.assign({}, S.overrides[it.key], { w: wCode });
+  }
+  save();
+  refresh();
+  const parsed = parseWStr(wCode);
+  toast('ตั้งค่าประกันเป็น ' + (parsed ? parsed.label : wCode) + ' แล้ว ✓');
+}
+
+function openDateModal() {
+  const inp = $('#quickDateInput');
+  if (inp) {
+    if (S.start) {
+      inp.value = S.start;
+    } else if (D.start instanceof Date && !isNaN(D.start.getTime())) {
+      inp.value = D.start.getFullYear() + '-' + String(D.start.getMonth() + 1).padStart(2, '0') + '-' + String(D.start.getDate()).padStart(2, '0');
+    } else {
+      inp.value = '';
+    }
+  }
+  $('#dateModal').classList.add('on');
+}
+
+function syncStartDateUI() {
+  const hasManualStart = !!(S.start && String(S.start).trim());
+  const readout = $('#startThaiReadout');
+  if (readout) {
+    if (hasManualStart) {
+      const [y, m, d] = S.start.split('-').map(Number);
+      readout.textContent = fmt(new Date(y, m - 1, d));
+    } else if (D.start instanceof Date && !isNaN(D.start.getTime())) {
+      readout.textContent = 'ตามบิล (' + fmt(D.start) + ')';
+    } else {
+      readout.textContent = 'อัตโนมัติ';
+    }
+    readout.classList.toggle('manual', hasManualStart);
+  }
+  const clearWrap = $('#startClearWrap');
+  if (clearWrap) clearWrap.classList.toggle('show', hasManualStart);
+  const clearBtn = $('#startClearBtn');
+  if (clearBtn) clearBtn.tabIndex = hasManualStart ? 0 : -1;
+  const outDateBadge = $('#outStartDateBadge');
+  if (outDateBadge) {
+    if (D.start instanceof Date && !isNaN(D.start.getTime())) {
+      outDateBadge.style.display = 'inline-flex';
+      outDateBadge.innerHTML = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>วันเริ่มประกัน: ' + esc(fmt(D.start)) + '</span>';
+    } else {
+      outDateBadge.style.display = 'none';
+      outDateBadge.innerHTML = '';
+    }
+  }
 }
 
 // แสดงผลหน้าแดชบอร์ด
@@ -1171,13 +1399,42 @@ function renderDash() {
     dockBadge.classList.toggle('on', W.length > 0);
   }
 
-  const meta = window.__icheckBillMeta || null;
+  const meta = S.dbBillMeta ? (window.__icheckBillMeta || null) : null;
   const metaParts = [];
   if (meta?.customer) metaParts.push(meta.customer);
   if (meta?.docNo) metaParts.push('บิล #' + meta.docNo);
   const metaPillHtml = metaParts.length ? ('<span class="bill-meta-pill">' + esc(metaParts.join(' • ')) + '</span>') : '';
+  const editSvg = '<svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  const dateBtnHtml = D.start
+    ? '<button type="button" id="dbStartDateBtn" class="date-edit-btn" title="คลิกเพื่อแก้ไขวันเริ่มประกัน">เริ่มประกันวันที่ ' + esc(fmt(D.start)) + ' ' + editSvg + '</button> • ' + W.length + ' รายการ'
+    : (W.length ? '<button type="button" id="dbStartDateBtn" class="date-edit-btn" title="คลิกเพื่อกำหนดวันเริ่มประกัน">กำหนดวันเริ่มประกัน ' + editSvg + '</button> • ' + W.length + ' รายการ' : 'ยังไม่มีข้อมูล');
   $('#dbh').innerHTML = (S.dbBrand ? '<span class="brand">' + esc(S.shop) + '</span>' : '') +
-    '<h1>การรับประกันสินค้า</h1><p>' + (D.start ? 'เริ่มประกันวันที่ ' + fmt(D.start) + ' • ' + W.length + ' รายการ' : 'ยังไม่มีข้อมูล') + metaPillHtml + '</p>';
+    '<h1>การรับประกันสินค้า</h1><p>' + dateBtnHtml + metaPillHtml + '</p>';
+  const dbDateBtn = $('#dbStartDateBtn');
+  if (dbDateBtn) dbDateBtn.onclick = openDateModal;
+
+  // คำนวณตัวเลขแต่ละหมวดตัวกรอง
+  let cntLow = 0, cntLt = 0, cntUnset = 0;
+  W.forEach(it => {
+    if (!it.w) { cntUnset++; return; }
+    if (it.w.lt) { cntLt++; return; }
+    const isExpItem = !!(it.end && it.end <= now);
+    const dLeft = it.end ? Math.ceil((it.end - now) / 86400000) : 9999;
+    if (isExpItem || dLeft <= 30) cntLow++;
+  });
+  if (curFilter === 'unset' && cntUnset === 0) curFilter = 'all';
+  const ftAll = $('#ftabs button[data-f="all"]');
+  const ftLow = $('#ftabs button[data-f="low"]');
+  const ftLt = $('#ftabs button[data-f="lt"]');
+  const ftUnset = $('#ftabs button[data-f="unset"]');
+  if (ftAll) ftAll.textContent = 'ทั้งหมด (' + W.length + ')';
+  if (ftLow) ftLow.textContent = 'ใกล้หมด / หมดประกัน (' + cntLow + ')';
+  if (ftLt) ftLt.textContent = 'Lifetime (' + cntLt + ')';
+  if (ftUnset) {
+    ftUnset.textContent = 'ยังไม่ระบุ (' + cntUnset + ')';
+    ftUnset.style.display = cntUnset > 0 ? '' : 'none';
+  }
+  document.querySelectorAll('#ftabs button').forEach(x => x.classList.toggle('on', x.dataset.f === curFilter));
 
   $('#addBox').style.display = S.dbAddBox ? '' : 'none';
   $('#hideBox').style.display = S.dbHideBox ? '' : 'none';
@@ -1199,8 +1456,9 @@ function renderDash() {
     // กรองตามแท็บที่เลือก
     if (activeFilter === 'lt' && !isLt) return;
     if (activeFilter === 'low' && !isExp && !isUrgent) return;
+    if (activeFilter === 'unset' && it.w) return;
 
-    const d = (k++ * .07).toFixed(2) + 's';
+    const d = Math.min(k++ * .025, .25).toFixed(3) + 's';
     const isUndated = !!(it.w && !isLt && (!D.start || !it.end));
     let p = 100;
     if (!it.w || isUndated) p = 0;
@@ -1211,9 +1469,6 @@ function renderDash() {
     const pct = (!it.w || isUndated) ? 0 : isLt ? 100 : isExp ? 0 : Math.round(p);
     const off = (245 * (1 - (pct ? p : 0) / 100)).toFixed(1);
     const col = pctColor(pct, dark, isLt);
-    const c0 = col.c0;
-    const c1 = col.c1;
-    const c2 = col.c2;
     const iconSvg = getCatIcon(it.cat);
     const pastel = getCatPastel(it.cat, dark);
     const VALID_CS = ['n2', 'v8'];
@@ -1226,14 +1481,24 @@ function renderDash() {
         : 'ยังไม่กำหนด';
     const leftColor = !it.w || isExp || isUndated ? 'var(--sub)' : col.tx;
     const leftHtml = '<div class="left' + (!it.w || isUndated ? ' note' : '') + '" style="color:' + leftColor + '" title="' + esc(leftFull) + '">' + esc(leftShort) + '</div>';
-    const leftFullHtml = '<div class="left' + (!it.w || isUndated ? ' note' : '') + '" style="color:' + leftColor + '" title="' + esc(leftFull) + '">' + esc(leftFull) + '</div>';
     const dateBoxLbl = isLt ? 'เริ่มประกัน' : 'หมดประกัน';
     const dateBoxVal = !it.w ? '-' : isLt ? (D.start ? fmt(D.start) : '-') : (it.end ? fmt(it.end) : '-');
     const catText = pastel.lbl ? (pastel.lbl + ' #' + (i + 1)) : ('#' + (i + 1));
 
-    const tagHtml = it.w
-      ? '<button class="tag edit-hint" data-idx="' + i + '" title="แตะเพื่อแก้ไขระยะประกัน"><span>' + (isLt ? 'LT' : esc(it.w.label)) + '</span><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>'
-      : '<button class="tag edit-hint unset" data-idx="' + i + '" title="แตะเพื่อกำหนดระยะประกัน"><span>ตั้งค่า</span><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>';
+    const tagHtml = '<button class="tag edit-hint" data-idx="' + i + '" title="แตะเพื่อแก้ไขระยะประกัน"><span>' + (isLt ? 'LT' : esc(it.w ? it.w.label : 'ตั้งค่า')) + '</span><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>';
+    const footerHtml = it.w
+      ? '<div class="n2-ft">' + leftHtml + '<span class="dts-inline" style="font-weight:500;color:var(--sub)">' + dateBoxLbl + ' ' + dateBoxVal + '</span>' + tagHtml + '</div>'
+      : '<div class="qs-bar">' +
+          '<span class="qs-lbl">⚡ ตั้งค่า:</span>' +
+          '<div class="qs-chips">' +
+            '<button type="button" class="qs-chip" data-qidx="' + i + '" data-qw="1Y">1ปี</button>' +
+            '<button type="button" class="qs-chip" data-qidx="' + i + '" data-qw="2Y">2ปี</button>' +
+            '<button type="button" class="qs-chip" data-qidx="' + i + '" data-qw="3Y">3ปี</button>' +
+            '<button type="button" class="qs-chip" data-qidx="' + i + '" data-qw="5Y">5ปี</button>' +
+            '<button type="button" class="qs-chip" data-qidx="' + i + '" data-qw="LT">LT</button>' +
+            '<button type="button" class="qs-chip qs-more" data-idx="' + i + '" title="ตัวเลือกเพิ่มเติม / ซ่อน">⋯</button>' +
+          '</div>' +
+        '</div>';
 
     const snChip = (S.dbSn && it.sn)
       ? '<div class="sn" data-sn="' + esc(it.sn) + '" title="แตะเพื่อคัดลอก SN"><span>' + esc(it.sn) + '</span><svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></div>'
@@ -1243,25 +1508,15 @@ function renderDash() {
     const brandKickerHtml = cleanInfo.brand ? '<div class="brand-kicker">' + esc(cleanInfo.brand) + '</div>' : '';
     const metaAndName = '<div><div class="card-meta"><div class="n">' + iconSvg + '<span>' + catText + '</span></div>' + snChip + '</div>' + brandKickerHtml + '<div class="nm" title="' + esc(it.name) + '">' + esc(cleanInfo.title) + '</div></div>';
 
-    const cardCls = 'card st-' + cs + (isLt ? ' lt' : '') + (isExp ? ' exp' : '') + (it.w && !isUndated && pct < 20 && !isExp ? ' low' : '');
+    const cardCls = 'card st-' + cs + (!it.w ? ' unset-card' : '') + (isLt ? ' lt' : '') + (isExp ? ' exp' : '') + (it.w && !isUndated && pct < 20 && !isExp ? ' low' : '');
     const cardStyle = '--d:' + d + ';--o:' + off;
     const expStampHtml = isExp ? '<div class="exp-stamp">EXPIRED</div>' : '';
+    const wellCls = cs === 'v8' ? 'v8-well' : 'n2-well';
 
-    if (cs === 'v8') {
-      h += '<div class="' + cardCls + '" style="' + cardStyle + '">' + expStampHtml +
-        '<div class="v8-well">' + ringHtml + '</div>' +
-        '<div class="inf">' + metaAndName +
-          '<div class="n2-ft">' + leftHtml + '<span class="dts-inline" style="font-weight:500;color:var(--sub)">' + dateBoxLbl + ' ' + dateBoxVal + '</span>' + tagHtml + '</div>' +
-        '</div>' +
-      '</div>';
-    } else {
-      h += '<div class="' + cardCls + '" style="' + cardStyle + '">' + expStampHtml +
-        '<div class="n2-well">' + ringHtml + '</div>' +
-        '<div class="inf">' + metaAndName +
-          '<div class="n2-ft">' + leftHtml + '<span class="dts-inline" style="font-weight:500;color:var(--sub)">' + dateBoxLbl + ' ' + dateBoxVal + '</span>' + tagHtml + '</div>' +
-        '</div>' +
-      '</div>';
-    }
+    h += '<div class="' + cardCls + '" style="' + cardStyle + '">' + expStampHtml +
+      '<div class="' + wellCls + '">' + ringHtml + '</div>' +
+      '<div class="inf">' + metaAndName + footerHtml + '</div>' +
+    '</div>';
   });
 
   if (!W.length) {
@@ -1269,40 +1524,75 @@ function renderDash() {
   } else if (!h) {
     $('#list').innerHTML = '<div class="glass plain">ไม่พบรายการสินค้าในหมวดหมู่ที่เลือก</div>';
   } else {
-    if (k > 1 && k % 2 === 1 && S.dbSum && activeFilter === 'all') {
-      let sTimed = 0, sLt = 0, sExp = 0;
+    if (k > 0 && S.dbSum && activeFilter === 'all') {
+      let sTimed = 0, sLt = 0, sExp = 0, sUnset = 0;
       W.forEach(it => {
-        if (!it.w) return;
+        if (!it.w) { sUnset++; return; }
         if (it.w.lt) sLt++;
         else if (it.end && it.end <= now) sExp++;
         else sTimed++;
       });
       const VALID_CS = ['n2', 'v8'];
       const sumCs = VALID_CS.includes(S.cardStyle) ? S.cardStyle : 'n2';
-      const sumCls = 'card sum-fill' + (sumCs === 'v8' ? ' st-v8' : '');
+      const isFullRow = (k === 1 || k % 2 === 0);
+      const sumCls = 'card sum-fill' + (isFullRow ? ' sum-full' : '') + (sumCs === 'v8' ? ' st-v8' : '');
       const colOk = dark ? '#4ade80' : '#15803d';
       const colLt = dark ? '#38bdf8' : '#0284c7';
       const colEx = sExp > 0 ? (dark ? '#f87171' : '#dc2626') : 'var(--sub)';
-      h += '<div class="' + sumCls + '" style="--d:' + (k * .07).toFixed(2) + 's">' +
-        '<div class="sf-hd"><span>สรุปสถานะการรับประกัน</span></div>' +
-        '<div class="sf-cols">' +
-          '<div class="sf-col"><b style="color:' + colOk + '">' + sTimed + '</b><span>ประกันตามระยะเวลา</span></div>' +
-          '<div class="sf-col"><b style="color:' + colLt + '">' + sLt + '</b><span>Lifetime (LT)</span></div>' +
-          '<div class="sf-col"><b style="color:' + colEx + '">' + sExp + '</b><span>หมดประกันแล้ว</span></div>' +
+      const colUn = dark ? '#fbbf24' : '#b45309';
+      const activeCnt = sTimed + sLt;
+      const knownTotal = sTimed + sLt + sExp;
+      const activePct = knownTotal > 0 ? Math.round((activeCnt / knownTotal) * 100) : 0;
+      let ageStr = '';
+      if (D.start && D.start <= now) {
+        let ay = now.getFullYear() - D.start.getFullYear();
+        let am = now.getMonth() - D.start.getMonth();
+        let ad = now.getDate() - D.start.getDate();
+        if (ad < 0) { am -= 1; ad += new Date(now.getFullYear(), now.getMonth(), 0).getDate(); }
+        if (am < 0) { ay -= 1; am += 12; }
+        const ap = [];
+        if (ay > 0) ap.push(ay + ' ปี');
+        if (am > 0) ap.push(am + ' เดือน');
+        if (ap.length === 0 && ad > 0) ap.push(ad + ' วัน');
+        ageStr = ap.join(' ');
+      }
+      const corePcCats = new Set();
+      let hasNotebookOrPc = false;
+      W.forEach(it => {
+        const cat = String(it.cat || '').toUpperCase().trim();
+        const nm = String(it.name || '').toUpperCase();
+        if (['CPU','MB','MAINBOARD','VGA','VGA CARD','RAM','M.2','SSD','PSU','CASE'].includes(cat)) corePcCats.add(cat);
+        if (/\b(?:NOTEBOOK|LAPTOP|MINI\s*PC|ALL[\s-]*IN[\s-]*ONE|HANDHELD)\b|โน้ตบุ๊ค/i.test(nm)) hasNotebookOrPc = true;
+      });
+      const ageLabel = (corePcCats.size >= 3 || hasNotebookOrPc) ? 'อายุเครื่อง' : 'อายุการใช้งาน';
+      const stripLeft = ageStr
+        ? (ageLabel + ' ' + ageStr)
+        : ('ทั้งหมด ' + W.length + ' รายการ • อยู่ในประกัน ' + activeCnt + ' รายการ');
+      const stripHtml = S.dbSumNote
+        ? ('<div class="sum-lt3-strip">' +
+            '<span class="strip-left"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>' + esc(stripLeft) + '</span></span>' +
+            '<span class="strip-right">คำนวณ ณ วันที่ ' + esc(fmt(now)) + '</span>' +
+          '</div>')
+        : '';
+      h += '<div class="' + sumCls + '" style="--d:' + Math.min(k * .025, .25).toFixed(3) + 's">' +
+        '<div class="sum-lt3-body">' +
+          '<div class="sum-lt3-hd"><span>สรุปสถานะการรับประกัน</span></div>' +
+          '<div class="sum-lt3-cols' + (sUnset > 0 ? ' cols-5' : '') + '">' +
+            '<div class="sum-lt3-col"><b>' + activePct + '%</b><span class="sum-lt3-lbl">อยู่ในประกัน (' + activeCnt + '/' + knownTotal + ')</span></div>' +
+            '<div class="sum-lt3-col"><b style="color:' + colOk + '">' + sTimed + '</b><span class="sum-lt3-lbl"><i class="sdot green"></i>ตามระยะเวลา</span></div>' +
+            '<div class="sum-lt3-col"><b style="color:' + colLt + '">' + sLt + '</b><span class="sum-lt3-lbl"><i class="sdot blue"></i>Lifetime (LT)</span></div>' +
+            '<div class="sum-lt3-col"><b style="color:' + colEx + '">' + sExp + '</b><span class="sum-lt3-lbl"><i class="sdot ' + (sExp > 0 ? 'red' : 'muted') + '"></i>หมดประกันแล้ว</span></div>' +
+            (sUnset > 0 ? '<div class="sum-lt3-col"><b style="color:' + colUn + '">' + sUnset + '</b><span class="sum-lt3-lbl"><i class="sdot amber"></i>ยังไม่ระบุ</span></div>' : '') +
+          '</div>' +
         '</div>' +
+        stripHtml +
       '</div>';
     }
     $('#list').innerHTML = h;
   }
 
-  // ผูกเหตุการณ์คลิกคัดลอก SN (พร้อมฟีดแบ็กตรงจุด) + Hover Sheen + คลิกแก้ไขประกัน
-  $('#list').querySelectorAll('.card').forEach(card => {
-    card.onmousemove = (e) => {
-      const r = card.getBoundingClientRect();
-      card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
-      card.style.setProperty('--my', (e.clientY - r.top) + 'px');
-    };
-  });
+  // ผูกเหตุการณ์คลิกคัดลอก SN (พร้อมฟีดแบ็กตรงจุด) + คลิกแก้ไขประกัน + 1-Click Quick-Set (Pure GPU hover, ไม่มี JS mousemove)
+  cancelCounts();
   $('#list').querySelectorAll('.sn').forEach(el => el.onclick = () => {
     const sn = el.dataset.sn;
     copyText(sn, 'คัดลอก SN: ' + sn);
@@ -1317,12 +1607,16 @@ function renderDash() {
       }, 1250);
     }
   });
-  $('#list').querySelectorAll('.tag[data-idx]').forEach(el => el.onclick = () => openEdit(D.items[+el.dataset.idx]));
+  $('#list').querySelectorAll('[data-idx]').forEach(el => el.onclick = () => openEdit(D.items[+el.dataset.idx]));
+  $('#list').querySelectorAll('.qs-chip[data-qidx]').forEach(el => el.onclick = () => quickSetWarranty(D.items[+el.dataset.qidx], el.dataset.qw));
 
   $('#list').classList.remove('go');
   void $('#list').offsetWidth;
   requestAnimationFrame(() => {
     $('#list').classList.add('go');
+    if (S.anim) {
+      $('#list').querySelectorAll('.ring-pct[data-pct]').forEach(el => count(el, +el.dataset.pct, '%'));
+    }
     if (typeof syncAllSliders === 'function') syncAllSliders();
   });
 }
@@ -1380,16 +1674,31 @@ function updateOutWarrantyBadge() {
 
 function refresh() {
   D = parse($('#src').value + '\n' + $('#src2').value);
-  $('#stl').textContent = D.start ? 'วันเริ่มประกัน: ' + fmt(D.start) : 'ยังไม่พบวันที่ — วางข้อมูลวันที่ หรือกำหนดวันเริ่มในหน้าตั้งค่า';
+  const stlEl = $('#stl');
+  if (stlEl) stlEl.textContent = D.start ? 'วันเริ่มประกัน: ' + fmt(D.start) : 'ยังไม่พบวันที่ — วางข้อมูลวันที่ หรือกำหนดวันเริ่มในหน้าตั้งค่า';
   $('#out').value = build();
   if (itemCopyMode) renderOutList();
   updateOutWarrantyBadge();
+  syncStartDateUI();
   renderDash();
 }
 
 function go(id) {
-  document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === id));
-  document.querySelectorAll('.dock button').forEach(b => b.classList.toggle('on', b.dataset.p === id));
+  const dockBtns = Array.from(document.querySelectorAll('.dock button'));
+  const prevPage = document.querySelector('.page.on');
+  const prevId = prevPage ? prevPage.id : null;
+  const prevIdx = prevId ? dockBtns.findIndex(b => b.dataset.p === prevId) : -1;
+  const newIdx = dockBtns.findIndex(b => b.dataset.p === id);
+  const dirCls = (prevIdx >= 0 && newIdx >= 0 && newIdx !== prevIdx)
+    ? (newIdx > prevIdx ? 'slide-r' : 'slide-l')
+    : '';
+  document.querySelectorAll('.page').forEach(p => {
+    p.classList.remove('slide-r', 'slide-l');
+    const active = p.id === id;
+    p.classList.toggle('on', active);
+    if (active && dirCls) p.classList.add(dirCls);
+  });
+  dockBtns.forEach(b => b.classList.toggle('on', b.dataset.p === id));
   if (typeof syncAllSliders === 'function') syncAllSliders();
   if (id === 'p-db') renderDash();
   scrollTo(0, 0);
@@ -1487,10 +1796,13 @@ function rr(c, x, y, w, h, r) {
 }
 
 async function saveImage(quality = 'high', copyToClip = false) {
+  const unsetCount = D.items.filter(it => !it.w && (isPcPart(it) || it.manual) && !S.hide.some(k => it.name.toLowerCase().includes(k.toLowerCase()))).length;
   const V = D.items.map((it, i) => [it, i]).filter(([it]) => it.w && !S.hide.some(k => it.name.toLowerCase().includes(k.toLowerCase())));
   if (!V.length) return toast('ยังไม่มีสินค้าที่มีประกันสำหรับบันทึกเป็นภาพ');
   const qLabel = quality === 'high' ? 'ความละเอียดสูงสุด' : quality === 'med' ? 'ความละเอียดกลาง' : 'ความละเอียดต่ำ';
-  toast('กำลังสร้างภาพ (' + qLabel + ')…');
+  toast(unsetCount > 0
+    ? ('⚠️ ข้ามสินค้ายังไม่ระบุประกัน ' + unsetCount + ' รายการ — กำลังสร้างภาพ (' + qLabel + ')…')
+    : ('กำลังสร้างภาพ (' + qLabel + ')…'));
   try { await document.fonts.ready; } catch (e) {}
 
   const tpl = S.exportTpl === 'carbon' ? 'carbon' : 'classic';
@@ -2029,10 +2341,10 @@ async function saveImage(quality = 'high', copyToClip = false) {
       const stripTextY = bodyBot + 26;
       const corePcCats = new Set();
       let hasNotebookOrPc = false;
-      V.forEach(it => {
+      V.forEach(([it]) => {
         const cat = String(it.cat || '').toUpperCase().trim();
         const nm = String(it.name || '').toUpperCase();
-        if (['CPU','MB','MAINBOARD','VGA','RAM','M.2','SSD','PSU','CASE'].includes(cat)) corePcCats.add(cat);
+        if (['CPU','MB','MAINBOARD','VGA','VGA CARD','RAM','M.2','SSD','PSU','CASE'].includes(cat)) corePcCats.add(cat);
         if (/\b(?:NOTEBOOK|LAPTOP|MINI\s*PC|ALL[\s-]*IN[\s-]*ONE|HANDHELD)\b|โน้ตบุ๊ค/i.test(nm)) hasNotebookOrPc = true;
       });
       const ageLabel = (corePcCats.size >= 3 || hasNotebookOrPc) ? 'อายุเครื่อง' : 'อายุการใช้งาน';
@@ -2061,11 +2373,12 @@ async function saveImage(quality = 'high', copyToClip = false) {
 
   cv.toBlob(async b => {
     if (!b) return toast('สร้างภาพไม่สำเร็จ');
+    const skipNote = unsetCount > 0 ? (' (ข้ามยังไม่ระบุ ' + unsetCount + ' รายการ)') : '';
     if (copyToClip) {
       try {
         if (navigator.clipboard && typeof ClipboardItem !== 'undefined') {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]);
-          toast('คัดลอกรูปแดชบอร์ดแล้ว — กด Ctrl+V วางส่งลูกค้าได้เลย ✓');
+          toast('คัดลอกรูปแดชบอร์ดแล้ว — กด Ctrl+V วางส่งลูกค้าได้เลย ✓' + skipNote);
           return;
         }
       } catch (_) {}
@@ -2085,25 +2398,30 @@ async function saveImage(quality = 'high', copyToClip = false) {
     $('#imgModal').classList.add('on');
 
     const sz = b.size >= 1048576 ? (b.size / 1048576).toFixed(2) + ' MB' : Math.round(b.size / 1024) + ' KB';
-    toast('สร้างภาพแล้ว ' + cv.width + '×' + cv.height + ' px (' + sz + ')');
+    toast('สร้างภาพแล้ว ' + cv.width + '×' + cv.height + ' px (' + sz + ')' + skipNote);
   }, mime, jpgQ);
 }
 
 // เริ่มต้นระบบและผูกเหตุการณ์ทั้งหมด
-toggles($('#tg'), [['num', 'ลำดับเลข'], ['sn', 'SN'], ['nos', 'No Serial'], ['warr', 'ข้อมูลประกัน'], ['dt', 'วันหมดประกัน']]);
-toggles($('#stg'), [['be', 'ปี พ.ศ.'], ['anim', 'แอนิเมชัน']]);
-toggles($('#dbtg'), [
-  ['dbBrand', 'ชื่อร้าน (Brand)'],
-  ['dbBillMeta', 'ชื่อลูกค้า / เลขที่บิลบนภาพ'],
-  ['dbAddBox', 'กล่องเพิ่มสินค้าเอง'],
-  ['dbHideBox', 'กล่องซ่อนสินค้า'],
-  ['dbFilter', 'แท็บตัวกรองสถานะ'],
-  ['dbSn', 'เลข SN บนการ์ด'],
-  ['dbSum', 'การ์ดสรุปบนภาพ'],
-  ['dbCheckDate', 'วันที่ตรวจสอบบนภาพ'],
-  ['dbSumNote', 'หมายเหตุท้ายการ์ดสรุป'],
-  ['dbQr', 'QR เงื่อนไขการรับประกันบนภาพ']
-]);
+function renderAllSettingToggles() {
+  toggles($('#tg'), [['num', 'ลำดับเลข'], ['sn', 'SN'], ['nos', 'No Serial'], ['warr', 'ข้อมูลประกัน'], ['dt', 'วันหมดประกัน']]);
+  toggles($('#stg'), [['be', 'ปี พ.ศ.'], ['anim', 'แอนิเมชัน']]);
+  toggles($('#dbtgScreen'), [
+    ['dbBrand', 'ชื่อร้าน (Brand)'],
+    ['dbBillMeta', 'ชื่อลูกค้า / เลขที่บิล'],
+    ['dbAddBox', 'กล่องเพิ่มสินค้าเอง'],
+    ['dbHideBox', 'กล่องซ่อนสินค้า'],
+    ['dbFilter', 'แท็บตัวกรองสถานะ'],
+    ['dbSn', 'เลข SN บนการ์ด']
+  ]);
+  toggles($('#dbtgExport'), [
+    ['dbSum', 'การ์ดสรุปสถานะ'],
+    ['dbCheckDate', 'วันที่ตรวจสอบบนภาพ'],
+    ['dbSumNote', 'หมายเหตุท้ายการ์ดสรุป'],
+    ['dbQr', 'QR เงื่อนไขการรับประกันบนภาพ']
+  ]);
+}
+renderAllSettingToggles();
 
 $('#src').value = S.src || '';
 $('#src2').value = S.src2 || '';
@@ -2144,13 +2462,23 @@ function syncSlider(container, cls) {
   }
   sl.style.opacity = '1';
   sl.style.width = active.offsetWidth + 'px';
-  sl.style.transform = 'translateX(' + active.offsetLeft + 'px)';
+  if (cls === 'dock-slider') {
+    sl.style.height = active.offsetHeight + 'px';
+    sl.style.transform = 'translate3d(' + active.offsetLeft + 'px,' + active.offsetTop + 'px,0)';
+  } else {
+    sl.style.transform = 'translateX(' + active.offsetLeft + 'px)';
+  }
 }
 function syncAllSliders() {
   syncSlider(document.querySelector('.dock'), 'dock-slider');
   document.querySelectorAll('.dbt-seg, .ftabs').forEach(el => syncSlider(el, 'pill-ind'));
 }
 window.addEventListener('resize', syncAllSliders);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncAllSliders);
+if (typeof ResizeObserver !== 'undefined') {
+  const dockEl = document.querySelector('.dock');
+  if (dockEl) new ResizeObserver(() => syncSlider(dockEl, 'dock-slider')).observe(dockEl);
+}
 
 const syncExportTplPills = () => {
   const cur = S.exportTpl === 'carbon' ? 'carbon' : 'classic';
@@ -2204,7 +2532,7 @@ document.querySelectorAll('#ringStylePills button[data-rs]').forEach(b => {
 syncRingStylePills();
 $('#closeModal').onclick = () => $('#imgModal').classList.remove('on');
 $('#imgModal').onclick = e => { if (e.target === $('#imgModal')) $('#imgModal').classList.remove('on'); };
-// ปุ่มล้างข้อมูล (ล้างวันที่กำหนดเอง การแก้ไขรายชิ้น และสินค้าที่เพิ่มเองด้วย)
+// ปุ่มล้างข้อมูล (ล้างวันที่กำหนดเอง การแก้ไขรายชิ้น สินค้าที่เพิ่มเอง และข้อมูลบิล iTec ทั้งหมด)
 $('#clr').onclick = () => {
   $('#src').value = ''; S.src = '';
   $('#src2').value = ''; S.src2 = '';
@@ -2212,6 +2540,20 @@ $('#clr').onclick = () => {
   S.overrides = {};
   S.manualItems = [];
   window.__icheckBillMeta = null;
+  window.__lastActiveBill = null;
+  const qEl = $('#itecQuery');
+  if (qEl) qEl.value = '';
+  const infoEl = $('#itecBillInfoBox');
+  if (infoEl) { infoEl.classList.remove('on'); infoEl.innerHTML = ''; }
+  const billsEl = $('#itecBillsBox');
+  if (billsEl) { billsEl.style.display = 'none'; billsEl.innerHTML = ''; }
+  const claimsEl = $('#itecClaimsBox');
+  if (claimsEl) { claimsEl.style.display = 'none'; claimsEl.innerHTML = ''; }
+  const spdEl = $('#itecSpeedBadge');
+  if (spdEl) { spdEl.style.display = 'none'; spdEl.innerHTML = ''; }
+  const noteEl = $('#itecResultNote');
+  if (noteEl) noteEl.innerHTML = 'รองรับหน้า "Sell Bill View" — กด <b>F9</b> หลังคัดลอกชื่อ/เบอร์/เลขคำสั่งซื้อ เพื่อดึงบิลทันที';
+  if (typeof window.__syncClearQueryBtn === 'function') window.__syncClearQueryBtn();
   save(); refresh();
   toast('ล้างข้อมูลทั้งหมดแล้ว');
 };
@@ -2301,6 +2643,67 @@ $('#editDel').onclick = () => {
   $('#editModal').classList.remove('on');
   toast('ลบรายการสินค้าแล้ว');
 };
+const editHideBtn = $('#editHide');
+if (editHideBtn) {
+  editHideBtn.onclick = () => {
+    if (!editingName) return;
+    if (!S.hide.some(x => x.toLowerCase() === editingName.toLowerCase())) {
+      S.hide.push(editingName);
+      save(); renderHide(); renderDash();
+    }
+    $('#editModal').classList.remove('on');
+    toast('ซ่อนรายการนี้จากแดชบอร์ดแล้ว');
+  };
+}
+
+// หน้าต่างแก้ไขวันเริ่มประกันด่วน
+if ($('#outStartDateBadge')) $('#outStartDateBadge').onclick = openDateModal;
+if ($('#quickDateCancel')) $('#quickDateCancel').onclick = () => $('#dateModal').classList.remove('on');
+if ($('#dateModal')) $('#dateModal').onclick = e => { if (e.target === $('#dateModal')) $('#dateModal').classList.remove('on'); };
+if ($('#quickDateClear')) {
+  $('#quickDateClear').onclick = () => {
+    S.start = '';
+    $('#start').value = '';
+    save(); refresh();
+    $('#dateModal').classList.remove('on');
+    toast('ล้างวันเริ่มประกันแล้ว (กลับไปใช้วันที่ในบิล)');
+  };
+}
+if ($('#quickDateSave')) {
+  $('#quickDateSave').onclick = () => {
+    const val = ($('#quickDateInput')?.value || '').trim();
+    S.start = val;
+    $('#start').value = val;
+    save(); refresh();
+    $('#dateModal').classList.remove('on');
+    toast(val ? ('อัปเดตวันเริ่มประกันเป็น ' + fmt(D.start) + ' แล้ว') : 'ใช้วันที่ในบิลอัตโนมัติ');
+  };
+}
+if ($('#startClearBtn')) {
+  $('#startClearBtn').onclick = () => {
+    S.start = '';
+    $('#start').value = '';
+    save(); refresh();
+    toast('ล้างวันเริ่มประกันแล้ว');
+  };
+}
+if ($('#stResetDefaultsBtn')) {
+  $('#stResetDefaultsBtn').onclick = () => {
+    if (!confirm('รีเซ็ตการตั้งค่าทั้งหมดกลับเป็นค่าเริ่มต้น? (ไม่ลบข้อมูลบิลที่ดึงไว้)')) return;
+    const keepSrc = S.src, keepSrc2 = S.src2;
+    S = Object.assign({}, DEF, { hide: [...DEF.hide], overrides: {}, manualItems: [], src: keepSrc, src2: keepSrc2 });
+    $('#shop').value = S.shop;
+    $('#start').value = S.start;
+    renderAllSettingToggles();
+    renderHide();
+    syncExportTplPills();
+    syncCardStylePills();
+    syncRingStylePills();
+    save(); apply(); refresh();
+    if (typeof window.__reRenderBillInfo === 'function') window.__reRenderBillInfo();
+    toast('รีเซ็ตการตั้งค่าเป็นค่าเริ่มต้นแล้ว ✓');
+  };
+}
 
 $('#shop').oninput = e => { S.shop = e.target.value; save(); renderDash(); };
 $('#start').onchange = e => { S.start = e.target.value; save(); refresh(); };
@@ -2431,36 +2834,50 @@ setTimeout(syncAllSliders, 120);
     });
   }
 
+  function formatBillDateForDisplay(rawDate) {
+    const s = String(rawDate || '').trim();
+    if (!s) return '';
+    return s.replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/, (full, d, m, yStr) => {
+      let y = parseInt(yStr, 10);
+      if (isNaN(y)) return full;
+      if (y > 2400) y -= 543;
+      return String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0') + '/' + (y + (S.be ? 543 : 0));
+    });
+  }
+
   function renderBillInfo(bill) {
+    window.__lastActiveBill = bill || null;
     if (!billInfoBox) return;
     if (!bill) {
       billInfoBox.classList.remove('on');
       billInfoBox.innerHTML = '';
       return;
     }
+    const dispDate = formatBillDateForDisplay(bill.docDate || '');
     const copyLines = [
       bill.branch ? ('สาขา : ' + bill.branch) : '',
       bill.docNo ? ('DocNo : ' + bill.docNo) : '',
-      bill.docDate ? ('วันที่ : ' + bill.docDate) : '',
+      dispDate ? ('วันที่ : ' + dispDate) : '',
       bill.customerCode ? ('หมายเลขคำสั่งซื้อ : ' + bill.customerCode) : '',
-      bill.customerName ? ('ชื่อลูกค้า : ' + bill.customerName) : ''
+      bill.customerName ? ('ชื่อลูกค้า : ' + bill.customerName) : '',
+      bill.totalPrice ? ('ยอดสุทธิ : ' + bill.totalPrice) : ''
     ].filter(Boolean).join('\n');
 
     const copyIconSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
     const checkIconSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
 
     const fields = [
-      { label: 'ชื่อลูกค้า', val: bill.customerName || '', cls: 'kv-wide' },
-      ...(bill.totalPrice ? [{ label: 'ยอดสุทธิ', val: '฿' + bill.totalPrice, copyVal: bill.totalPrice, cls: 'kv-price' }] : []),
+      { label: 'ชื่อลูกค้า', val: bill.customerName || '', cls: '' },
+      { label: 'ยอดสุทธิ', val: bill.totalPrice ? ('฿' + bill.totalPrice) : '', copyVal: bill.totalPrice || '', cls: 'kv-price' },
       { label: 'หมายเลขคำสั่งซื้อ', val: bill.customerCode || '', copyVal: bill.customerCode ? ('หมายเลขคำสั่งซื้อ : ' + bill.customerCode) : '', cls: '' },
       { label: 'DocNo', val: bill.docNo || '', copyVal: bill.docNo ? ('DocNo : ' + bill.docNo) : '', cls: '' },
-      { label: 'วันที่', val: bill.docDate || '', cls: 'kv-wide' },
-      { label: 'สาขา', val: bill.branch || '', cls: 'kv-full' }
+      { label: 'วันที่', val: dispDate, cls: '' },
+      { label: 'สาขา', val: bill.branch || '', cls: '' }
     ];
 
     billInfoBox.classList.add('on');
     billInfoBox.innerHTML =
-      '<div class="itec-info-hd"><span>ข้อมูลบิลที่ดึงจาก iTec<span class="hd-sub">คลิกช่องเพื่อคัดลอก</span></span><button type="button" id="itecCopyBillInfoBtn" class="btn sm">คัดลอกทั้งหมด</button></div>' +
+      '<div class="itec-info-hd"><span>ข้อมูลบิลที่ดึงจาก iTec<span class="hd-sub">คลิกช่องเพื่อคัดลอก</span></span><button type="button" id="itecCopyBillInfoBtn" class="btn sm sec">คัดลอกข้อมูลบิล</button></div>' +
       '<div class="itec-info-grid">' +
       fields.map((f, idx) =>
         '<button type="button" class="kv' + (f.cls ? (' ' + f.cls) : '') + '" data-fidx="' + idx + '" title="คลิกเพื่อคัดลอก ' + esc(f.label) + '">' +
@@ -2490,6 +2907,9 @@ setTimeout(syncAllSliders, 120);
       };
     });
   }
+  window.__reRenderBillInfo = () => {
+    if (window.__lastActiveBill) renderBillInfo(window.__lastActiveBill);
+  };
 
   function renderStockResult(data) {
     if (!stockBox) return;
@@ -2598,9 +3018,16 @@ setTimeout(syncAllSliders, 120);
       '<button type="button" class="itec-chip" data-toggle-bhist="1" style="font-weight:600;color:var(--sub);background:transparent;border-style:dashed">' +
         'ล่าสุด (' + list.length + ') ' + (hideBillHist ? '▸ แสดง' : '▾ ซ่อน') +
       '</button>' +
-      (hideBillHist ? '' : list.map(it =>
-        '<button type="button" class="itec-chip" data-q="' + esc(it.q) + '" title="' + esc(it.label || it.q) + '">' + esc(it.q) + '</button>'
-      ).join(''));
+      (hideBillHist ? '' : list.map(it => {
+        const custClean = String(it.label || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+        let chipText = it.q;
+        if (custClean && custClean.toLowerCase() !== String(it.q || '').toLowerCase()) {
+          const shortCust = custClean.length > 18 ? (custClean.slice(0, 17) + '…') : custClean;
+          const tail = String(it.q || '').length > 6 ? ('…' + String(it.q).slice(-4)) : String(it.q || '');
+          chipText = shortCust + ' · ' + tail;
+        }
+        return '<button type="button" class="itec-chip" data-q="' + esc(it.q) + '" title="' + esc(it.label ? (it.label + ' — ' + it.q) : it.q) + '">' + esc(chipText) + '</button>';
+      }).join(''));
     const tgBtn = historyBox.querySelector('button[data-toggle-bhist]');
     if (tgBtn) {
       tgBtn.onclick = () => {
@@ -2770,10 +3197,14 @@ setTimeout(syncAllSliders, 120);
       toast(data?.error || 'ดึงข้อมูลไม่สำเร็จ');
       return;
     }
+    const activeBill = Array.isArray(data.bills) && data.bills.length > 0
+      ? (data.bills[Number(data.selectedBillIndex) || 0] || data.bills[0])
+      : null;
     if (data.query) {
       lastBillQuery = data.query;
       qInput.value = data.query;
-      saveRecentQuery(data.query, data.customerLabel || '');
+      syncClearQueryBtn();
+      saveRecentQuery(data.query, activeBill?.customerName || data.customerLabel || '');
     }
     $('#src').value = data.productsText || '';
     $('#src2').value = data.paymentText || '';
@@ -2783,18 +3214,13 @@ setTimeout(syncAllSliders, 120);
     $('#start').value = '';
     S.overrides = {};
     S.manualItems = [];
-    save();
-    refresh();
-    updateOutWarrantyBadge();
-    renderBillPicker(data.bills || [], Number(data.selectedBillIndex) || 0);
-    const activeBill = Array.isArray(data.bills) && data.bills.length > 0
-      ? (data.bills[Number(data.selectedBillIndex) || 0] || data.bills[0])
-      : null;
     window.__icheckBillMeta = {
       customer: activeBill?.customerName || (data.customerLabel ? String(data.customerLabel).replace(/\s*\([^)]*\)\s*$/, '').trim() : ''),
       docNo: activeBill?.docNo || ''
     };
-    renderDash();
+    save();
+    refresh();
+    renderBillPicker(data.bills || [], Number(data.selectedBillIndex) || 0);
     renderBillInfo(activeBill);
 
     const custText = activeBill?.customerName
@@ -2808,15 +3234,20 @@ setTimeout(syncAllSliders, 120);
   }
 
   async function checkBridgeStatus() {
-    const setPills = (cls, billTxt, stockTxt) => {
+    const stBridgePill = $('#stBridgePill');
+    const setPills = (cls, billTxt, stockTxt, stTxt) => {
       pill.className = cls;
       pill.textContent = billTxt;
       if (stockPill) {
         stockPill.className = cls;
         stockPill.textContent = stockTxt;
       }
+      if (stBridgePill && stTxt) {
+        stBridgePill.className = cls;
+        stBridgePill.textContent = stTxt;
+      }
     };
-    setPills('itec-pill', 'กำลังตรวจสอบ iTec…', 'กำลังตรวจสอบ iTec…');
+    setPills('itec-pill', 'กำลังตรวจสอบ iTec…', 'กำลังตรวจสอบ iTec…', 'กำลังตรวจสอบ…');
     try {
       const resp = await fetch(API_BASE + '/api/status', { cache: 'no-store' });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -2827,6 +3258,10 @@ setTimeout(syncAllSliders, 120);
         stockPill.className = data.hasStockWindow ? 'itec-pill ok' : 'itec-pill warn';
         stockPill.textContent = data.hasStockWindow ? '● พร้อมเช็กสต็อก (View Stock ✓)' : '○ ยังไม่เปิดหน้า View Stock';
       }
+      if (stBridgePill) {
+        stBridgePill.className = 'itec-pill ok';
+        stBridgePill.textContent = '● เชื่อมต่อแล้ว';
+      }
       const autoStartTg = $('#itecAutoStartTg');
       if (autoStartTg && typeof data.autoStart === 'boolean') {
         autoStartTg.classList.toggle('on', data.autoStart);
@@ -2835,7 +3270,7 @@ setTimeout(syncAllSliders, 120);
         applyStockFeatureUI(data.stockEnabled);
       }
     } catch (_) {
-      setPills('itec-pill warn', '○ ยังไม่เปิด One Click iTec.bat', '○ ยังไม่เปิด One Click iTec.bat');
+      setPills('itec-pill warn', '○ ยังไม่เปิด One Click iTec.bat', '○ ยังไม่เปิด One Click iTec.bat', '● ออฟไลน์');
     }
   }
 
@@ -2859,6 +3294,22 @@ setTimeout(syncAllSliders, 120);
   const syncClearQueryBtn = () => {
     if (clearQueryBtn && qInput) clearQueryBtn.classList.toggle('on', Boolean(qInput.value.trim()));
   };
+  window.__syncClearQueryBtn = syncClearQueryBtn;
+  const pasteFetchBtn = $('#itecPasteFetchBtn');
+  if (pasteFetchBtn) {
+    pasteFetchBtn.onclick = async () => {
+      try {
+        const txt = (await navigator.clipboard.readText() || '').replace(/[\r\n]+/g, ' ').trim();
+        if (!txt) return toast('ไม่พบข้อความในคลิปบอร์ด');
+        qInput.value = txt;
+        syncClearQueryBtn();
+        runFetchBill(txt, -1, false);
+      } catch (_) {
+        qInput.focus();
+        toast('กรุณากด Ctrl+V วางในช่องค้นหา');
+      }
+    };
+  }
   if (qInput) {
     qInput.addEventListener('input', syncClearQueryBtn);
     qInput.addEventListener('keydown', (e) => {
@@ -3122,10 +3573,10 @@ setTimeout(syncAllSliders, 120);
   };
 
   wireBranchControls(billBranchSelect, $('#itecBillBranchPills'), 'itecBillBranch', () => {
-    if (qInput && qInput.value.trim()) runFetchBill(qInput.value.trim(), -1, false);
+    toast('เลือกสาขาดึงบิลแล้ว');
   });
   wireBranchControls(stockBranchSelect, $('#itecBranchPills'), 'itecStockBranch', () => {
-    if (stockQInput && stockQInput.value.trim()) runSearchStock(stockQInput.value.trim());
+    toast('เลือกสาขาเช็กสต็อกแล้ว');
   });
 
   // สวิตช์เปิดอัตโนมัติพร้อม Windows ในหน้าตั้งค่า
@@ -3197,42 +3648,63 @@ setTimeout(syncAllSliders, 120);
   checkBridgeStatus();
   pollAutoBridge();
 
-  // เช็กอัปเดต One Click iTec จาก version.json บน GitHub (แคช 30 นาที)
-  (async function checkIcheckGithubUpdate() {
-    const LOCAL_VER = '1.7.30';
-    const CACHE_KEY = 'icheck_gh_update_cache_v1';
-    const cmp = (a, b) => {
-      const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
-      const pb = String(b || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
-      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-        if ((pa[i] || 0) > (pb[i] || 0)) return 1;
-        if ((pa[i] || 0) < (pb[i] || 0)) return -1;
-      }
-      return 0;
-    };
-    const showPill = (remoteVer) => {
-      if (document.getElementById('icheck-gh-update-pill')) return;
-      const pill = document.createElement('div');
-      pill.id = 'icheck-gh-update-pill';
-      pill.style.cssText = 'position:fixed;top:12px;right:14px;z-index:9999;display:inline-flex;align-items:center;gap:8px;background:#fffbeb;border:1px solid #f59e0b;color:#92400e;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,0.12);';
-      pill.innerHTML = `<span>🔔 มีอัปเดต iCheck v${esc(remoteVer)} (ของเครื่อง v${esc(LOCAL_VER)}) — รัน update.bat</span><button type="button" style="border:none;background:transparent;color:#b45309;font-size:14px;cursor:pointer;line-height:1;">×</button>`;
-      pill.querySelector('button').onclick = () => pill.remove();
-      document.body.appendChild(pill);
-    };
+  // เช็กอัปเดต One Click iTec จาก version.json บน GitHub (แคช 30 นาที + รองรับกดตรวจทันทีในหน้าตั้งค่า)
+  const LOCAL_VER = '1.7.34';
+  const CACHE_KEY = 'icheck_gh_update_cache_v1';
+  const cmpVer = (a, b) => {
+    const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+    const pb = String(b || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      if ((pa[i] || 0) > (pb[i] || 0)) return 1;
+      if ((pa[i] || 0) < (pb[i] || 0)) return -1;
+    }
+    return 0;
+  };
+  const showUpdatePill = (remoteVer) => {
+    if (document.getElementById('icheck-gh-update-pill')) return;
+    const upPill = document.createElement('div');
+    upPill.id = 'icheck-gh-update-pill';
+    upPill.style.cssText = 'position:fixed;top:12px;right:14px;z-index:9999;display:inline-flex;align-items:center;gap:8px;background:#fffbeb;border:1px solid #f59e0b;color:#92400e;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,0.12);';
+    upPill.innerHTML = `<span>🔔 มีอัปเดต iCheck v${esc(remoteVer)} (ของเครื่อง v${esc(LOCAL_VER)}) — รัน update.bat</span><button type="button" style="border:none;background:transparent;color:#b45309;font-size:14px;cursor:pointer;line-height:1;">×</button>`;
+    upPill.querySelector('button').onclick = () => upPill.remove();
+    document.body.appendChild(upPill);
+  };
+  async function checkIcheckGithubUpdate(force = false) {
     try {
-      const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-      if (cached && cached.local === LOCAL_VER && Date.now() - (cached.ts || 0) < 30 * 60 * 1000) {
-        if (cached.remote && cmp(cached.remote, LOCAL_VER) > 0) showPill(cached.remote);
-        return;
+      if (!force) {
+        const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+        if (cached && cached.local === LOCAL_VER && Date.now() - (cached.ts || 0) < 30 * 60 * 1000) {
+          if (cached.remote && cmpVer(cached.remote, LOCAL_VER) > 0) showUpdatePill(cached.remote);
+          return;
+        }
       }
       const resp = await fetch('https://raw.githubusercontent.com/Acozih/one-click-extensions/main/version.json?t=' + Date.now(), { cache: 'no-store' });
-      if (!resp.ok) return;
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const data = await resp.json();
       const remote = data?.versions?.['One Click iTec'] || '';
       localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), local: LOCAL_VER, remote }));
-      if (remote && cmp(remote, LOCAL_VER) > 0) showPill(remote);
-    } catch (_) {}
-  })();
+      if (remote && cmpVer(remote, LOCAL_VER) > 0) {
+        showUpdatePill(remote);
+        if (force) toast('พบเวอร์ชันใหม่ v' + remote + ' — รัน update.bat เพื่ออัปเดต');
+      } else if (force) {
+        toast('ใช้งานเวอร์ชันล่าสุดแล้ว (v' + LOCAL_VER + ') ✓');
+      }
+    } catch (_) {
+      if (force) toast('ตรวจสอบอัปเดตไม่สำเร็จ (โปรดตรวจสอบอินเทอร์เน็ต)');
+    }
+  }
+  const stUpdBtn = $('#stCheckUpdateBtn');
+  if (stUpdBtn) {
+    stUpdBtn.onclick = async () => {
+      stUpdBtn.disabled = true;
+      const oldTxt = stUpdBtn.textContent;
+      stUpdBtn.textContent = 'กำลังตรวจ…';
+      await checkIcheckGithubUpdate(true);
+      stUpdBtn.disabled = false;
+      stUpdBtn.textContent = oldTxt;
+    };
+  }
+  checkIcheckGithubUpdate(false);
 })();
 </script>
 </body>

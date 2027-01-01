@@ -1,6 +1,6 @@
 {
   "updatedAt": "2026-12-31",
-  "summary": "One Click iTec v1.7.33 (แยกอัตโนมัติ อายุเครื่อง สำหรับคอมประกอบ/โน้ตบุ๊ค vs อายุการใช้งาน สำหรับสินค้าแยกชิ้น/อุปกรณ์เสริม) & One Click ERP v3.26.0",
+  "summary": "One Click iTec v1.7.34 (อัปเกรด UX/UI ครบ 3 แท็บ: กริดบิล 3x2, วาง & ดึง, Quick-Set ประกัน 1 คลิก, แก้บั๊กคำนวณอายุเครื่อง Export, ตัวกรองพร้อมตัวเลข, การ์ดสรุปเต็มแถว, ตั้งค่าจัดกึ่งกลาง + Bridge Status + รีเซ็ตค่าเริ่มต้น) & One Click ERP v3.26.0",
   "versions": {
     "One Click ERP": "3.26.0",
     "One Click Zaapi": "2.1.10",
@@ -8,6 +8,6 @@
     "One Click Seller": "1.7.6",
     "One Click Admeta": "1.1.3",
     "One Click VAT SHP": "1.2.3",
-    "One Click iTec": "1.7.33"
+    "One Click iTec": "1.7.34"
   }
 }
