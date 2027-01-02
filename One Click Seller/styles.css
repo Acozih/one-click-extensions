@@ -28,7 +28,7 @@
 .tts-copy-bar {
   display: flex !important;
   flex-wrap: wrap !important;
-  gap: 4px !important;
+  gap: 3px !important;
   margin-top: 4px !important;
   margin-bottom: 4px !important;
   user-select: none !important;
@@ -48,7 +48,7 @@ html.tts-hover-reveal-enabled .tts-copy-bar {
 
 html.tts-hover-reveal-enabled .tts-hover-host:hover .tts-copy-bar,
 html.tts-hover-reveal-enabled .tts-copy-bar:hover,
-html.tts-hover-reveal-enabled .tts-copy-bar:focus-within,
+html.tts-hover-reveal-enabled .tts-copy-bar:has(:focus-visible),
 html.tts-hover-reveal-enabled .tts-copy-bar.tts-bar-pinned {
   opacity: 1 !important;
   pointer-events: auto !important;
@@ -59,7 +59,7 @@ html.tts-hover-reveal-enabled .tts-copy-bar.tts-bar-pinned {
   align-items: center !important;
   gap: 3px !important;
   margin: 0 !important;
-  padding: 2px 7px !important;
+  padding: 2px 6px !important;
   min-width: 0 !important;
   min-height: 0 !important;
   width: auto !important;
@@ -794,23 +794,49 @@ html.tts-hover-reveal-enabled .tts-copy-bar.tts-bar-pinned {
   bottom: 4px !important;
 }
 
-/* แถบปุ่มสำหรับการ์ด "สินค้า" เดี่ยวในแชท Shopee (วางมุมขวาบนข้างคำว่า สินค้า ไม่บังราคาและ 2-5 วัน) */
-.tts-copy-bar.tts-copy-bar-overlay.tts-copy-bar-shopee-top {
-  top: 7px !important;
-  right: 10px !important;
-  bottom: auto !important;
-  max-width: calc(100% - 62px) !important;
-  opacity: 1 !important;
+/* แถบปุ่มสำหรับการ์ด "สินค้า" เดี่ยวในแชท Shopee (ลอยในพื้นที่ว่างมุมขวาบนของแถวหัวข้อ "สินค้า" เพื่อไม่เพิ่มความสูงแถว Virtualized) */
+.tts-copy-bar.tts-copy-bar-shopee-bubble {
+  position: absolute !important;
+  top: 5px !important;
+  right: 8px !important;
+  z-index: 20 !important;
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  white-space: nowrap !important;
+  align-items: center !important;
+  gap: 3px !important;
+  margin: 0 !important;
+  padding: 2px 4px !important;
+  border-radius: 6px !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+  max-width: calc(100% - 54px) !important;
+  overflow-x: auto !important;
+  scrollbar-width: none !important;
+  box-sizing: border-box !important;
 }
 
-/* การ์ด Shopee แบบหลายชิ้นซ้อนกัน: โปร่งแสงบางๆ เพื่อให้อ่านราคาข้างใต้ได้ ชัดเต็มที่เมื่อเอาเมาส์ชี้ */
-.tts-card-hover-reveal .tts-copy-bar.tts-copy-bar-overlay:not(.tts-copy-bar-shopee-top):not(.tts-copy-bar-shopee-inquiry) {
+.tts-copy-bar.tts-copy-bar-shopee-bubble::-webkit-scrollbar {
+  display: none !important;
+}
+
+.tts-copy-bar.tts-copy-bar-shopee-bubble .tts-copy-btn {
+  padding: 1px 5px !important;
+  font-size: 10.5px !important;
+  height: 20px !important;
+  line-height: 18px !important;
+  flex-shrink: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* การ์ด Shopee แบบหลายชิ้นซ้อนกัน (เฉพาะเมื่อปิดโหมดซ่อนจนกว่าจะชี้เมาส์): โปร่งแสงบางๆ เพื่อให้อ่านราคาข้างใต้ได้ ชัดเต็มที่เมื่อเอาเมาส์ชี้ */
+html:not(.tts-hover-reveal-enabled) .tts-card-hover-reveal .tts-copy-bar.tts-copy-bar-overlay:not(.tts-copy-bar-shopee-inquiry) {
   opacity: 0.2 !important;
   transition: opacity 0.15s ease !important;
 }
 
-.tts-card-hover-reveal:hover .tts-copy-bar.tts-copy-bar-overlay:not(.tts-copy-bar-shopee-top):not(.tts-copy-bar-shopee-inquiry),
-.tts-copy-bar.tts-copy-bar-overlay:hover {
+html:not(.tts-hover-reveal-enabled) .tts-card-hover-reveal:hover .tts-copy-bar.tts-copy-bar-overlay:not(.tts-copy-bar-shopee-inquiry),
+html:not(.tts-hover-reveal-enabled) .tts-copy-bar.tts-copy-bar-overlay:hover {
   opacity: 1 !important;
 }
 
@@ -819,15 +845,15 @@ html.tts-hover-reveal-enabled .tts-copy-bar.tts-bar-pinned {
   display: flex !important;
   flex-wrap: wrap !important;
   justify-content: flex-end !important;
-  gap: 4px !important;
+  gap: 3px !important;
   margin: 4px 0 4px 0 !important;
-  padding: 2px 12px !important;
+  padding: 2px 8px !important;
   width: 100% !important;
   box-sizing: border-box !important;
 }
 
 .tts-copy-bar.tts-copy-bar-shopee-row .tts-copy-btn {
-  padding: 1px 6px !important;
+  padding: 1px 5px !important;
   font-size: 10.5px !important;
   white-space: nowrap !important;
 }

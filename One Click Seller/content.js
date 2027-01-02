@@ -740,9 +740,13 @@
   let activePopupAnchor = null;
   function closeActivePopup() {
     if (activePopup) {
+      const prevAnchor = activePopupAnchor;
       activePopup.remove();
       activePopup = null;
       activePopupAnchor = null;
+      if (prevAnchor && typeof prevAnchor.blur === 'function') {
+        prevAnchor.blur();
+      }
     }
   }
 
@@ -818,6 +822,7 @@
     caseBtn.textContent = 'กำลังสร้าง...';
     if (parentBar) parentBar.classList.add('tts-bar-pinned');
 
+    let keepPinnedForCopyReset = false;
     try {
       const res = await requestAdmetaCaseLink(normalizedCode, false);
       if (res?.ok && res.data?.message) {
@@ -829,6 +834,7 @@
           showToast(`คัดลอกลิงก์เลือกเคส ${normalizedCode} แล้ว (${suffix})`, false);
           caseBtn.textContent = 'คัดลอกแล้ว ✓';
           caseBtn.classList.add('tts-copied');
+          keepPinnedForCopyReset = true;
           const tid = setTimeout(() => {
             if (caseBtn.dataset.ttsBusy !== '1') {
               caseBtn.textContent = 'เลือกเคส';
@@ -852,6 +858,12 @@
     } finally {
       delete caseBtn.dataset.ttsBusy;
       caseBtn.classList.remove('is-loading');
+      if (!keepPinnedForCopyReset) {
+        if (caseBtn.textContent === 'กำลังสร้าง...') {
+          caseBtn.textContent = 'เลือกเคส';
+        }
+        if (parentBar) parentBar.classList.remove('tts-bar-pinned');
+      }
     }
   }
 
@@ -1402,6 +1414,7 @@
       codeBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        codeBtn.blur();
         copyText(code, codeBtn);
       });
       bar.appendChild(codeBtn);
@@ -1415,6 +1428,7 @@
       fullBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        fullBtn.blur();
         copyText(cleanedTitle, fullBtn);
       });
       bar.appendChild(fullBtn);
@@ -1428,6 +1442,7 @@
       searchBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        searchBtn.blur();
         openSearchTab(code || cleanedTitle);
       });
       bar.appendChild(searchBtn);
@@ -1442,6 +1457,7 @@
         admetaBtn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
+          admetaBtn.blur();
           openAdmetaTab(comsetAdmetaCode);
         });
         bar.appendChild(admetaBtn);
@@ -1457,11 +1473,13 @@
         caseBtn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
+          caseBtn.blur();
           handleCaseLeftClick(caseBtn, comsetAdmetaCode);
         });
         caseBtn.addEventListener('contextmenu', (e) => {
           e.preventDefault();
           e.stopPropagation();
+          caseBtn.blur();
           openCaseContextPopover(caseBtn, comsetAdmetaCode);
         });
         bar.appendChild(caseBtn);
@@ -1476,6 +1494,7 @@
       admetaBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        admetaBtn.blur();
         openAdmetaInventoryTab(invQuery);
       });
       bar.appendChild(admetaBtn);
@@ -1489,6 +1508,7 @@
       viewBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        viewBtn.blur();
         openTitlePopup(card, fullTitle, cleanedTitle, code, isComset);
       });
       bar.appendChild(viewBtn);
@@ -1573,13 +1593,13 @@
 
     const virtualized = isCompactOverlayMode();
 
-  // ตรวจจับการ์ด "สินค้า" เดี่ยวในแชท Shopee (มีหัวข้อ "สินค้า" อยู่ด้านบนซ้าย และมีพื้นที่โล่งมุมขวาบน)
+  // ตรวจจับการ์ด "สินค้า" เดี่ยวในแชท Shopee (มีหัวข้อ "สินค้า" อยู่ด้านบนซ้าย)
   function findShopeeSingleProductBubble(card) {
     if (!window.location.hostname.includes('shopee')) return null;
     let p = card;
     for (let d = 0; d < 4 && p && p !== document.body; d++) {
       const rect = p.getBoundingClientRect();
-      if (rect.width > 540 || rect.height > 260) break;
+      if (rect.width > 540 || rect.height > 320) break;
       const imgs = p.querySelectorAll('img');
       if (imgs.length === 1) {
         const nodes = p.querySelectorAll('div, span, p');
@@ -1659,8 +1679,9 @@
         insertInsideAnchor = true;
       }
     } else {
-      const cardSt = window.getComputedStyle(card);
-      cardNeedsRelative = cardSt.position === 'static';
+      const relativeTarget = shopeeTopBubble || card;
+      const targetSt = window.getComputedStyle(relativeTarget);
+      cardNeedsRelative = targetSt.position === 'static';
     }
 
     // เริ่มช่วงเขียน DOM
@@ -1683,17 +1704,15 @@
         p.classList.add('tts-card-auto');
       }
     } else {
-      if (cardNeedsRelative) {
-        card.classList.add('tts-card-relative');
-      }
-      card.style.isolation = 'isolate';
-      if (shopeeTopBubble) {
-        if (window.getComputedStyle(shopeeTopBubble).position === 'static') {
-          shopeeTopBubble.classList.add('tts-card-relative');
+      if (!shopeeActionRow && !shopeeOrderRow) {
+        const relativeTarget = shopeeTopBubble || card;
+        if (cardNeedsRelative) {
+          relativeTarget.classList.add('tts-card-relative');
         }
-        shopeeTopBubble.style.isolation = 'isolate';
-      } else if (!shopeeActionRow && !shopeeOrderRow && !isInquiryBanner) {
-        card.classList.add('tts-card-hover-reveal');
+        relativeTarget.style.isolation = 'isolate';
+        if (!isInquiryBanner && !shopeeTopBubble) {
+          card.classList.add('tts-card-hover-reveal');
+        }
       }
     }
 
@@ -1724,7 +1743,7 @@
     } else if (isInquiryBanner) {
       bar.className = 'tts-copy-bar tts-copy-bar-overlay tts-copy-bar-shopee-inquiry';
     } else if (shopeeTopBubble) {
-      bar.className = 'tts-copy-bar tts-copy-bar-overlay tts-copy-bar-shopee-top';
+      bar.className = 'tts-copy-bar tts-copy-bar-shopee-bubble';
     } else {
       bar.className = virtualized ? 'tts-copy-bar tts-copy-bar-overlay' : 'tts-copy-bar';
     }

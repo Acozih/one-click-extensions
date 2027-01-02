@@ -45,6 +45,8 @@ public class StockItemSummary
 {
     public string name { get; set; }
     public string number { get; set; }
+    public string lastCostBeforeVat { get; set; }
+    public string lastCostAfterVat { get; set; }
     public string setPrice { get; set; }
     public string minPrice { get; set; }
 }
@@ -120,6 +122,15 @@ public static class ITecNative
     public static extern bool SetCursorPos(int X, int Y);
 
     [DllImport("user32.dll")]
+    public static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(POINT pt);
+
+    [DllImport("user32.dll")]
+    public static extern bool ScreenToClient(IntPtr hWnd, ref POINT lpPoint);
+
+    [DllImport("user32.dll")]
     public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
 
     [DllImport("user32.dll")]
@@ -183,6 +194,13 @@ public static class ITecNative
 
     [DllImport("user32.dll")]
     private static extern IntPtr SetFocus(IntPtr hWnd);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT
+    {
+        public int X;
+        public int Y;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT
@@ -427,6 +445,34 @@ public static class ITecNative
         mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
         Thread.Sleep(12);
         mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+    }
+
+    public static bool SendClickAtScreenPoint(int x, int y)
+    {
+        POINT pt = new POINT { X = x, Y = y };
+        IntPtr hwnd = WindowFromPoint(pt);
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+        if (!ScreenToClient(hwnd, ref pt)) return false;
+        IntPtr lParam = MakeLParam(pt.X, pt.Y);
+        SendMessage(hwnd, WM_LBUTTONDOWN, (IntPtr)1, lParam);
+        Thread.Sleep(12);
+        SendMessage(hwnd, WM_LBUTTONUP, IntPtr.Zero, lParam);
+        return true;
+    }
+
+    public static void ClickPointRestore(int x, int y)
+    {
+        POINT oldPos;
+        bool hasOld = GetCursorPos(out oldPos);
+        SetCursorPos(x, y);
+        Thread.Sleep(10);
+        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(8);
+        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, UIntPtr.Zero);
+        if (hasOld)
+        {
+            SetCursorPos(oldPos.X, oldPos.Y);
+        }
     }
 
     // แคช element ของหน้าต่าง iTec เพื่อไม่ต้องสแกน UIA tree ซ้ำทุกรอบ (เร็วขึ้น 3-5 เท่า)
@@ -1028,7 +1074,12 @@ public static class ITecNative
                 var sr = searchBtn.Current.BoundingRectangle;
                 if (IsValidRect(sr))
                 {
-                    ClickPoint((int)(sr.Left + sr.Width / 2.0), (int)(sr.Top + sr.Height / 2.0));
+                    int sx = (int)(sr.Left + sr.Width / 2.0);
+                    int sy = (int)(sr.Top + sr.Height / 2.0);
+                    if (!SendClickAtScreenPoint(sx, sy))
+                    {
+                        ClickPointRestore(sx, sy);
+                    }
                 }
             }
         }
@@ -1070,7 +1121,8 @@ public static class ITecNative
             {
                 int cx = (int)(r.Left + Math.Min(30, r.Width / 2.0));
                 int cy = (int)(r.Top + (r.Height / 2.0));
-                ClickPoint(cx, cy);
+                try { editEl.SetFocus(); } catch { }
+                SendClickAtScreenPoint(cx, cy);
                 Thread.Sleep(50);
                 try { editEl.SetFocus(); } catch { }
                 SendCtrlKey(0x41); // Ctrl+A
@@ -1108,7 +1160,7 @@ public static class ITecNative
         return "";
     }
 
-    private static string CopyGridAtPoint(int x, int y)
+    private static void ClearClipboardSafe()
     {
         for (int attempt = 0; attempt < 3; attempt++)
         {
@@ -1119,14 +1171,13 @@ public static class ITecNative
             }
             catch { Thread.Sleep(15); }
         }
-        ClickPoint(x, y);
-        Thread.Sleep(55);
-        SendCtrlKey(0x41); // Ctrl+A
-        Thread.Sleep(50);
-        SendCtrlKey(0x43); // Ctrl+C
-        for (int i = 0; i < 14; i++)
+    }
+
+    private static string TryReadClipboardGridText(int maxPolls, int delayMs)
+    {
+        for (int i = 0; i < maxPolls; i++)
         {
-            Thread.Sleep(30);
+            Thread.Sleep(delayMs);
             try
             {
                 if (Clipboard.ContainsText())
@@ -1141,6 +1192,33 @@ public static class ITecNative
             catch { }
         }
         return "";
+    }
+
+    private static string CopyGridAtPoint(int x, int y)
+    {
+        // 1) Cursor-free click via SendMessage -> Ctrl+A -> Ctrl+C
+        ClearClipboardSafe();
+        if (SendClickAtScreenPoint(x, y))
+        {
+            Thread.Sleep(45);
+            SendCtrlKey(0x41); // Ctrl+A
+            Thread.Sleep(45);
+            SendCtrlKey(0x43); // Ctrl+C
+            string txt = TryReadClipboardGridText(14, 25);
+            if (!string.IsNullOrWhiteSpace(txt))
+            {
+                return txt;
+            }
+        }
+
+        // 2) Safety fallback: click with instant cursor restore (<20ms) -> Ctrl+A -> Ctrl+C
+        ClearClipboardSafe();
+        ClickPointRestore(x, y);
+        Thread.Sleep(55);
+        SendCtrlKey(0x41); // Ctrl+A
+        Thread.Sleep(50);
+        SendCtrlKey(0x43); // Ctrl+C
+        return TryReadClipboardGridText(14, 30);
     }
 
     public static bool IsLikelyProductName(string text)
@@ -1170,30 +1248,54 @@ public static class ITecNative
         var list = new List<StockItemSummary>();
         if (string.IsNullOrWhiteSpace(rawText)) return list;
         string[] lines = rawText.Split('\n');
-        int idxName = -1, idxNum = -1, idxSet = -1, idxMin = -1;
+        int idxName = -1, idxNum = -1, idxCostBefore = -1, idxCostAfter = -1, idxSet = -1, idxMin = -1;
+        bool foundHeader = false;
 
         foreach (string rawLine in lines)
         {
-            string line = rawLine.Trim();
-            if (string.IsNullOrEmpty(line)) continue;
+            string line = rawLine.TrimEnd('\r', '\n');
+            if (string.IsNullOrWhiteSpace(line)) continue;
             string[] cols = line.Split('\t');
             if (cols.Length < 3) continue;
 
-            if (idxName < 0 && (line.IndexOf("Name", StringComparison.OrdinalIgnoreCase) >= 0 || line.IndexOf("Number", StringComparison.OrdinalIgnoreCase) >= 0))
+            if (!foundHeader && (line.IndexOf("Name", StringComparison.OrdinalIgnoreCase) >= 0 || line.IndexOf("Number", StringComparison.OrdinalIgnoreCase) >= 0))
             {
                 for (int i = 0; i < cols.Length; i++)
                 {
                     string h = cols[i].Trim().Trim('"');
+                    string hCompact = h.Replace(" ", "").Replace("\t", "");
                     if (h.Equals("Name", StringComparison.OrdinalIgnoreCase) || h.Equals("Product (Name)", StringComparison.OrdinalIgnoreCase)) idxName = i;
                     else if (h.Equals("Number", StringComparison.OrdinalIgnoreCase)) idxNum = i;
+                    else if (idxCostBefore < 0 && (
+                        hCompact.IndexOf("ราคาทุนล่าสุดก่อน", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        (hCompact.IndexOf("ทุนล่าสุด", StringComparison.OrdinalIgnoreCase) >= 0 && hCompact.IndexOf("ก่อน", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                        (hCompact.IndexOf("ทุน", StringComparison.OrdinalIgnoreCase) >= 0 && hCompact.IndexOf("ก่อน", StringComparison.OrdinalIgnoreCase) >= 0 && hCompact.IndexOf("ลดหนี้", StringComparison.OrdinalIgnoreCase) < 0) ||
+                        (hCompact.IndexOf("LastCost", StringComparison.OrdinalIgnoreCase) >= 0 && (hCompact.IndexOf("Before", StringComparison.OrdinalIgnoreCase) >= 0 || hCompact.IndexOf("ExVat", StringComparison.OrdinalIgnoreCase) >= 0))
+                    )) idxCostBefore = i;
+                    else if (idxCostAfter < 0 && (
+                        hCompact.IndexOf("ราคาทุนล่าสุดหลัง", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        (hCompact.IndexOf("ทุนล่าสุด", StringComparison.OrdinalIgnoreCase) >= 0 && hCompact.IndexOf("หลัง", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                        (hCompact.IndexOf("ทุน", StringComparison.OrdinalIgnoreCase) >= 0 && hCompact.IndexOf("หลัง", StringComparison.OrdinalIgnoreCase) >= 0 && hCompact.IndexOf("ลดหนี้", StringComparison.OrdinalIgnoreCase) < 0) ||
+                        (hCompact.IndexOf("LastCost", StringComparison.OrdinalIgnoreCase) >= 0 && (hCompact.IndexOf("After", StringComparison.OrdinalIgnoreCase) >= 0 || hCompact.IndexOf("IncVat", StringComparison.OrdinalIgnoreCase) >= 0))
+                    )) idxCostAfter = i;
                     else if (idxSet < 0 && (h.Equals("Set Price1", StringComparison.OrdinalIgnoreCase) || h.Equals("Set Price", StringComparison.OrdinalIgnoreCase) || h.StartsWith("Set Price", StringComparison.OrdinalIgnoreCase))) idxSet = i;
                     else if (idxMin < 0 && (h.Equals("Min Price1", StringComparison.OrdinalIgnoreCase) || h.Equals("Min Price", StringComparison.OrdinalIgnoreCase) || h.StartsWith("Min Price", StringComparison.OrdinalIgnoreCase))) idxMin = i;
                 }
-                if (idxName >= 0 || idxNum >= 0) continue;
+                if (idxName >= 0 || idxNum >= 0)
+                {
+                    foundHeader = true;
+                    continue;
+                }
             }
 
             string name = (idxName >= 0 && idxName < cols.Length) ? cols[idxName].Trim().Trim('"') : (cols.Length > 1 ? cols[1].Trim().Trim('"') : "");
             string num = (idxNum >= 0 && idxNum < cols.Length) ? cols[idxNum].Trim().Trim('"') : (cols.Length > 2 ? cols[2].Trim().Trim('"') : "");
+            string costBefore = (idxCostBefore >= 0 && idxCostBefore < cols.Length)
+                ? cols[idxCostBefore].Trim().Trim('"')
+                : ((idxCostBefore < 0 && cols.Length > 3 && idxName != 3 && idxNum != 3 && idxSet != 3 && idxMin != 3) ? cols[3].Trim().Trim('"') : "");
+            string costAfter = (idxCostAfter >= 0 && idxCostAfter < cols.Length)
+                ? cols[idxCostAfter].Trim().Trim('"')
+                : ((idxCostAfter < 0 && cols.Length > 4 && idxName != 4 && idxNum != 4 && idxSet != 4 && idxMin != 4) ? cols[4].Trim().Trim('"') : "");
             string setP = (idxSet >= 0 && idxSet < cols.Length) ? cols[idxSet].Trim().Trim('"') : "";
             string minP = (idxMin >= 0 && idxMin < cols.Length) ? cols[idxMin].Trim().Trim('"') : "";
             if (string.IsNullOrEmpty(name)) continue;
@@ -1202,6 +1304,8 @@ public static class ITecNative
             {
                 name = name,
                 number = num,
+                lastCostBeforeVat = costBefore,
+                lastCostAfterVat = costAfter,
                 setPrice = setP,
                 minPrice = minP
             });
@@ -1324,7 +1428,7 @@ public static class ITecNative
                 catch { }
             }
 
-            // คัดลอกตารางผลลัพธ์สต็อก (Name, Number, Set Price1, Min Price1)
+            // คัดลอกตารางผลลัพธ์สต็อก (Name, Number, ทุนล่าสุดก่อน/หลัง Vat, Set Price1, Min Price1)
             var wr = win.Current.BoundingRectangle;
             if (IsValidRect(wr))
             {
